@@ -36,9 +36,9 @@ class MainActivity : ComponentActivity() {
     private val combinedCatalogStore by lazy { CombinedCatalogStore(applicationContext) }
     private val threadLibraryStore by lazy { ThreadLibraryStore(applicationContext) }
     private val savedMediaStore by lazy { SavedMediaStore(applicationContext) }
-    private val offlineArchiveStore by lazy { OfflineArchiveStore(applicationContext) }
+    private val offlineArchiveStore by lazy { OfflineArchiveStore.getInstance(applicationContext) }
     private val offlineDownloadManager by lazy {
-        OfflineDownloadManager(applicationContext, threadRepository, mediaRepository, offlineArchiveStore)
+        OfflineDownloadManager.getInstance(applicationContext, threadRepository, mediaRepository, offlineArchiveStore)
     }
     private val navigationStore by lazy { AppNavigationStore(applicationContext) }
     private val boardViewModel: BoardCatalogViewModel by lazy {

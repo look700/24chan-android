@@ -267,4 +267,19 @@ class OfflineDownloadManager(
             }
         }.getOrDefault(emptyList())
     }
+
+    companion object {
+        @Volatile private var instance: OfflineDownloadManager? = null
+
+        fun getInstance(
+            context: Context,
+            threadRepository: ThreadRepository,
+            mediaRepository: MediaRepository,
+            archiveStore: OfflineArchiveStore
+        ): OfflineDownloadManager = instance ?: synchronized(this) {
+            instance ?: OfflineDownloadManager(context, threadRepository, mediaRepository, archiveStore).also {
+                instance = it
+            }
+        }
+    }
 }

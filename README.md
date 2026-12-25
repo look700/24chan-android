@@ -21,6 +21,8 @@ The iOS application at [look700/24chan-ios](https://github.com/look700/24chan-io
 - Parser and media URL security regression tests; Android CI for unit tests, lint, and debug APK assembly.
 - Thread reader with 2ch/4chan parsing, incremental updates, cache-first loading, search, rich post markup, spoiler reveal, quote navigation, and read-position restoration.
 - Validated media URL resolution plus bounded memory/disk thumbnail and original-image caching, in-flight request coalescing, downsampled decoding, and a fullscreen image viewer with zoom, pan, retry, and paging.
+- Persistent offline thread archives with original-media storage, size estimate, per-file progress, pause/resume between files, cancellation, retries, interrupted-job recovery, safe shared-media cleanup, and offline reader fallback.
+- Media library with saved originals, downloaded-thread media, actual original cache, archive management, type filters, search, sorting, and persistent media favorites.
 - Detailed iOS-to-Android parity checklist covering browsing, organization, reading, media, downloads, posting, appearance, privacy, settings, and recovery.
 
 ## Planned product scope
@@ -29,7 +31,7 @@ The iOS application at [look700/24chan-ios](https://github.com/look700/24chan-io
 - Thread reader with quote navigation, reply backlinks, refresh, search, and read tracking.
 - Bookmarks and folders, activity indicators, history, hidden threads, and content filters.
 - Animated GIF, video, audio, and WebM playback; a dedicated full media gallery and drag-to-dismiss viewer gestures.
-- Downloads, exports, persistent offline archives, and storage management.
+- Archive export, granular storage dashboard, and additional offline-media recovery controls.
 - 2ch.su thread/reply posting and 4chan posting flows, including CAPTCHA and drafts.
 - Six appearance styles: Dvach Classic, 4chan Classic, Modern, AMOLED, Terminal, and Paper.
 - Searchable settings, typography/media/navigation preferences, privacy controls, and backup/restore.

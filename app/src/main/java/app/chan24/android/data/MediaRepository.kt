@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
  */
 class MediaRepository(context: Context) {
     private val cacheDirectory = File(context.cacheDir, "media-thumbnails").apply { mkdirs() }
-    private val archiveStore = OfflineArchiveStore(context)
+    private val archiveStore = OfflineArchiveStore.getInstance(context)
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)

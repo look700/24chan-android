@@ -136,16 +136,63 @@ class OfflineArchiveStore(context: Context) {
 
     suspend fun reconcile() = mutex.withLock {
         withContext(Dispatchers.IO) {
-            val knownFiles = mutableEntries.value.map { threadFile(it.boardId, it.threadNumber).name }.toSet()
-            root.listFiles()?.filter { it.isFile && it.name.endsWith(".thread.json") && it.name !in knownFiles }?.forEach { it.delete() }
-            val valid = mutableEntries.value.filter { entry ->
+            val threadFiles = root.listFiles()?.filter { it.isFile && it.name.endsWith(".thread.json") }.orEmpty()
+            val recovered = mutableListOf<OfflineArchiveEntry>()
+            val reconciled = mutableEntries.value.mapNotNull { entry ->
                 val file = threadFile(entry.boardId, entry.threadNumber)
-                file.isFile && file.length() in 1L..MAX_THREAD_BYTES
+                if (!file.isFile || file.length() !in 1L..MAX_THREAD_BYTES) return@mapNotNull null
+                val snapshot = runCatching { decodeSnapshot(JSONObject(file.readText(Charsets.UTF_8))) }.getOrNull()
+                    ?: return@mapNotNull entry
+                val keys = readMediaKeys(file)
+                val mediaFiles = snapshot.posts.flatMap { it.files }.filter { it.path.isNotBlank() }
+                    .distinctBy { MediaUrlResolver.resolve(entry.boardId, it.path)?.toString() ?: it.path }
+                val missing = mediaFiles.count { media ->
+                    val url = MediaUrlResolver.resolve(entry.boardId, media.path)
+                    url == null || !mediaFile(url.toString(), media.path).isFile
+                }
+                val bytes = file.length() + (keys ?: emptySet()).sumOf { key ->
+                    mediaFile(key, "").takeIf { it.isFile }?.length() ?: 0L
+                }
+                entry.copy(
+                    title = JSONObject(file.readText(Charsets.UTF_8)).optString("archiveTitle").ifBlank { entry.title },
+                    postCount = snapshot.posts.size,
+                    mediaCount = mediaFiles.size,
+                    totalBytes = bytes,
+                    missingFiles = missing
+                )
+            }.toMutableList()
+            val knownIDs = reconciled.mapTo(mutableSetOf()) { it.id }
+            for (file in threadFiles) {
+                val json = runCatching { JSONObject(file.readText(Charsets.UTF_8)) }.getOrNull() ?: continue
+                val snapshot = runCatching { decodeSnapshot(json) }.getOrNull() ?: continue
+                if (snapshot.boardId.isBlank() || snapshot.threadNumber <= 0) continue
+                val id = key(snapshot.boardId, snapshot.threadNumber)
+                if (!knownIDs.add(id)) continue
+                val keys = readMediaKeys(file)
+                val mediaFiles = snapshot.posts.flatMap { it.files }.filter { it.path.isNotBlank() }
+                    .distinctBy { MediaUrlResolver.resolve(snapshot.boardId, it.path)?.toString() ?: it.path }
+                val missing = mediaFiles.count { media ->
+                    val url = MediaUrlResolver.resolve(snapshot.boardId, media.path)
+                    url == null || !mediaFile(url.toString(), media.path).isFile
+                }
+                val title = json.optString("archiveTitle").ifBlank {
+                    snapshot.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №" + snapshot.threadNumber
+                }
+                val bytes = file.length() + (keys ?: emptySet()).sumOf { key ->
+                    mediaFile(key, "").takeIf { it.isFile }?.length() ?: 0L
+                }
+                recovered += OfflineArchiveEntry(
+                    id, snapshot.boardId, snapshot.threadNumber, title, file.lastModified(),
+                    snapshot.posts.size, mediaFiles.size, bytes, missing
+                )
             }
-            if (valid != mutableEntries.value) {
-                mutableEntries.value = valid
+            val combined = (reconciled + recovered).distinctBy { it.id }.sortedByDescending { it.archivedAt }
+            if (combined != mutableEntries.value) {
+                mutableEntries.value = combined
                 persist()
             }
+            // Never delete an unindexed archive file: it may be the only remaining copy
+            // after metadata loss. Valid manifests are used to recover entries above.
             if (activeDownloads == 0) cleanupUnreferencedMedia()
         }
     }
@@ -173,11 +220,13 @@ class OfflineArchiveStore(context: Context) {
 
     private fun mediaKeys(file: File): Set<String> = readMediaKeys(file) ?: emptySet()
 
-    private fun readMediaKeys(file: File): Set<String>? = try {
-        val array = JSONObject(file.readText(Charsets.UTF_8)).optJSONArray("archiveMediaKeys") ?: return emptySet()
-        (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }.toSet()
-    } catch (_: Exception) {
-        null
+    private fun readMediaKeys(file: File): Set<String>? {
+        return try {
+            val array = JSONObject(file.readText(Charsets.UTF_8)).optJSONArray("archiveMediaKeys") ?: return null
+            (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }.toSet()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun encodeSnapshot(snapshot: ThreadSnapshot): JSONObject = JSONObject().apply {
@@ -281,7 +330,14 @@ class OfflineArchiveStore(context: Context) {
         } finally { temporary.delete() }
     }
 
-    private companion object {
+    companion object {
+        @Volatile private var instance: OfflineArchiveStore? = null
+
+        fun getInstance(context: Context): OfflineArchiveStore =
+            instance ?: synchronized(this) {
+                instance ?: OfflineArchiveStore(context).also { instance = it }
+            }
+
         const val MAX_THREAD_BYTES = 16L * 1024 * 1024
         const val MAX_MEDIA_BYTES = 40 * 1024 * 1024
     }
