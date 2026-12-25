@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
                                         returnToFavoritesFeed = true
                                     }
                                 )
-                                AppTab.MEDIA -> MediaLibraryScreen(savedMediaStore, threadLibraryStore, threadRepository, mediaRepository, openLibraryThread)
+                                AppTab.MEDIA -> MediaLibraryScreen(savedMediaStore)
                                 AppTab.BOOKMARKS -> ThreadLibraryScreen(
                                     threadLibraryStore,
                                     onBack = null,

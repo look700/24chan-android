@@ -138,31 +138,33 @@ fun MediaLibraryScreen(
         }
     }
 
-    Scaffold(topBar = {
-        TopAppBar(title = {
-            Column {
-                Text("Медиатека", fontWeight = FontWeight.SemiBold)
-                Text(
-                    when (section) {
-                        "saved" -> "Сохранённые оригиналы · ${saved.size}"
-                        "cache" -> "Оригиналы из кэша · ${cachedMedia.size}"
-                        else -> "Офлайн-архивы"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }, actions = {
-            if (section == "cache") {
-                TextButton(onClick = {
-                    scope.launch {
-                        cacheScanning = true
-                        // Changing the library state triggers a fresh cache index without fetching network data.
-                        threadLibraryStore.clearHistory()
-                    }, enabled = !cacheScanning) { Text("Обновить") }
-            }
-        })
-    }) { insets ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Медиатека", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            when (section) {
+                                "saved" -> "Сохранённые оригиналы · ${saved.size}"
+                                "cache" -> "Оригиналы из кэша · ${cachedMedia.size}"
+                                else -> "Офлайн-архивы"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    if (section == "cache") {
+                        TextButton(onClick = { cacheRefresh++ }, enabled = !cacheScanning) {
+                            Text("Обновить")
+                        }
+                    }
+                }
+            )
+        }
+    ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             PrimaryTabRow(selectedTabIndex = when (section) { "cache" -> 1; "archives" -> 2; else -> 0 }) {
                 Tab(section == "saved", { section = "saved" }, text = { Text("Сохранённое") })
