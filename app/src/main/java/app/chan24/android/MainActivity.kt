@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private val threadRepository by lazy { DefaultThreadRepository(applicationContext, ThreadRemoteDataSource(httpClient)) }
     private val mediaRepository by lazy { MediaRepository(applicationContext) }
     private val boardLibraryStore by lazy { BoardLibraryStore(applicationContext) }
+    private val combinedCatalogStore by lazy { CombinedCatalogStore(applicationContext) }
     private val threadLibraryStore by lazy { ThreadLibraryStore(applicationContext) }
     private val navigationStore by lazy { AppNavigationStore(applicationContext) }
     private val boardViewModel: BoardCatalogViewModel by lazy {
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
             var selectedBoard by remember { mutableStateOf<Board?>(null) }
             var selectedThread by rememberSaveable { mutableIntStateOf(0) }
             var settingsCategory by rememberSaveable { mutableStateOf<String?>(null) }
+            var returnToFavoritesFeed by rememberSaveable { mutableStateOf(false) }
 
             LaunchedEffect(selectedTab, visibleTabs) {
                 if (selectedTab !in visibleTabs) selectedTab = visibleTabs.firstOrNull() ?: AppTab.BOARDS
@@ -82,7 +84,10 @@ class MainActivity : ComponentActivity() {
             BackHandler(enabled = settingsCategory != null || inReader || selectedBoard != null) {
                 when {
                     settingsCategory != null -> settingsCategory = null
-                    inReader -> selectedThread = 0
+                    inReader -> {
+                        selectedThread = 0
+                        if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
+                    }
                     selectedBoard != null -> selectedBoard = null
                 }
             }
@@ -130,7 +135,10 @@ class MainActivity : ComponentActivity() {
                                 val title = if (board.service == BoardService.FOUR_CHAN)
                                     "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
                                 ThreadReaderScreen(title, threadReaderViewModel(board.id, selectedThread),
-                                    mediaRepository, threadLibraryStore) { selectedThread = 0 }
+                                    mediaRepository, threadLibraryStore) {
+                                        selectedThread = 0
+                                        if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
+                                    }
                             }
                             board != null -> {
                                 val title = if (board.service == BoardService.FOUR_CHAN)
@@ -151,10 +159,21 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                                 AppTab.FAVORITES -> FavoritesScreen(
-                                    boardViewModel, boardLibraryStore,
+                                    viewModel = boardViewModel,
+                                    store = boardLibraryStore,
+                                    combinedCatalogStore = combinedCatalogStore,
+                                    catalogRepository = catalogRepository,
                                     onOpenBoard = { selected ->
-                                        boardLibraryStore.visit(selected.id)
+                                        boardLibraryStore.visit(selected.id, allowHistory = navigationState.historyEnabled)
                                         selectedBoard = selected
+                                    },
+                                    onOpenThread = { selected, thread ->
+                                        boardLibraryStore.visit(selected.id, allowHistory = navigationState.historyEnabled)
+                                        threadLibraryStore.visitThread(selected.id, thread.id, thread.title,
+                                            allowHistory = navigationState.historyEnabled)
+                                        selectedBoard = selected
+                                        selectedThread = thread.id
+                                        returnToFavoritesFeed = true
                                     }
                                 )
                                 AppTab.MEDIA -> MediaLibraryScreen()

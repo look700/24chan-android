@@ -13,6 +13,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.data.BoardLibraryStore
+import app.chan24.android.data.CombinedCatalogStore
+import app.chan24.android.domain.CatalogRepository
 import app.chan24.android.domain.Board
 import app.chan24.android.domain.BoardService
 
@@ -25,7 +27,10 @@ private enum class FavoriteSection(val title: String) {
 fun FavoritesScreen(
     viewModel: BoardCatalogViewModel,
     store: BoardLibraryStore,
-    onOpenBoard: (Board) -> Unit
+    combinedCatalogStore: CombinedCatalogStore,
+    catalogRepository: CatalogRepository,
+    onOpenBoard: (Board) -> Unit,
+    onOpenThread: (Board, app.chan24.android.domain.CatalogThread) -> Unit
 ) {
     val boardState by viewModel.state.collectAsStateWithLifecycle()
     val library by store.state.collectAsStateWithLifecycle()
@@ -60,7 +65,7 @@ fun FavoritesScreen(
     }
 
     Scaffold(topBar = {
-        TopAppBar(
+        if (section != FavoriteSection.CATALOG) TopAppBar(
             title = {
                 Column {
                     Text(selectedGroup ?: "Избранное", fontWeight = FontWeight.SemiBold)
@@ -159,9 +164,12 @@ fun FavoritesScreen(
                         }
                     }
                 }
-                else -> FavoriteEmptyState(
-                    "Общих каталогов пока нет",
-                    "Здесь будут пользовательские каталоги, объединяющие треды с выбранных досок. Их создание и общий поток добавим следующим этапом."
+                else -> CombinedCatalogScreen(
+                    store = combinedCatalogStore,
+                    boards = boardState.boards,
+                    boardsLoading = boardState.isLoading,
+                    repository = catalogRepository,
+                    onOpenThread = onOpenThread
                 )
             }
         }
