@@ -439,7 +439,7 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
             webView?.let { view ->
                 view.stopLoading()
                 view.webChromeClient = null
-                view.webViewClient = null
+                view.webViewClient = WebViewClient()
                 view.destroy()
             }
         }
