@@ -23,7 +23,7 @@ class HttpClient(
     suspend fun get(url: String): String {
         val uri = runCatching { URI(url) }.getOrNull()
         val host = uri?.host?.lowercase()
-        require(uri?.scheme.equals("https", ignoreCase = true) &&
+        require(uri != null && uri.scheme.equals("https", ignoreCase = true) &&
             uri.rawUserInfo == null && (uri.port == -1 || uri.port == 443) &&
             uri.rawFragment == null &&
             (host == TWO_CHAN_HOST || host == FOUR_CHAN_API_HOST)) {
