@@ -50,9 +50,10 @@ class SavedMediaStore(context: Context) {
         val url = MediaUrlResolver.resolve(boardId, file.path)
             ?: throw IOException("Недопустимый адрес вложения")
         val id = url.toString()
-        if (mutableEntries.value.any { it.id == id && File(it.localPath).isFile }) return@withLock false
+        if (mutableEntries.value.any { it.id == id && resolveLocalFile(it) != null }) return@withLock false
 
         val bytes = repository.loadOriginal(boardId, file.path)
+        if (bytes.isEmpty() || bytes.size > MAX_SAVED_MEDIA_BYTES) throw IOException("Недопустимый размер файла")
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(id.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
@@ -91,14 +92,14 @@ class SavedMediaStore(context: Context) {
     }
 
     suspend fun remove(entry: SavedMediaEntry) = mutex.withLock {
-        withContext(Dispatchers.IO) { File(entry.localPath).delete() }
+        withContext(Dispatchers.IO) { resolveLocalFile(entry)?.delete() }
         mutableEntries.value = mutableEntries.value.filterNot { it.id == entry.id }
         persist()
     }
 
     suspend fun reconcile() = mutex.withLock {
         val valid = withContext(Dispatchers.IO) {
-            mutableEntries.value.filter { File(it.localPath).isFile }
+            mutableEntries.value.filter { resolveLocalFile(it) != null }
         }
         if (valid.size != mutableEntries.value.size) {
             mutableEntries.value = valid
@@ -109,10 +110,13 @@ class SavedMediaStore(context: Context) {
     fun localFile(boardId: String, path: String): File? {
         val url = MediaUrlResolver.resolve(boardId, path)?.toString() ?: return null
         val entry = mutableEntries.value.firstOrNull { it.id == url } ?: return null
+        return resolveLocalFile(entry)
+    }
+
+    private fun resolveLocalFile(entry: SavedMediaEntry): File? {
         val file = runCatching { File(entry.localPath).canonicalFile }.getOrNull() ?: return null
         val root = runCatching { directory.canonicalFile }.getOrNull() ?: return null
-        if (file.parentFile != root || !file.isFile || file.length() !in 1..MAX_SAVED_MEDIA_BYTES.toLong()) return null
-        return file
+        return file.takeIf { it.parentFile == root && it.isFile && it.length() in 1..MAX_SAVED_MEDIA_BYTES.toLong() }
     }
 
     private fun persist() {
@@ -160,7 +164,18 @@ class SavedMediaStore(context: Context) {
                     savedAt = item.optLong("savedAt"),
                     localPath = item.getString("localPath")
                 )
-            }.filter { File(it.localPath).isFile }.sortedByDescending { it.savedAt }
+            }.filter { resolveLocalFile(it) != null }.sortedByDescending { it.savedAt }
         }.getOrDefault(emptyList())
+    }
+
+    companion object {
+        @Volatile private var instance: SavedMediaStore? = null
+
+        fun getInstance(context: Context): SavedMediaStore =
+            instance ?: synchronized(this) {
+                instance ?: SavedMediaStore(context).also { instance = it }
+            }
+
+        const val MAX_SAVED_MEDIA_BYTES = 40 * 1024 * 1024
     }
 }
