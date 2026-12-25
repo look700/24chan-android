@@ -1,0 +1,287 @@
+package app.chan24.android.presentation
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.chan24.android.data.MediaRepository
+import app.chan24.android.data.SavedMediaEntry
+import app.chan24.android.data.SavedMediaStore
+import app.chan24.android.data.ThreadLibraryStore
+import app.chan24.android.domain.MediaKind
+import app.chan24.android.domain.ThreadRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+
+private data class CachedMediaRow(
+    val id: String,
+    val boardId: String,
+    val threadNumber: Int,
+    val threadTitle: String,
+    val postNumber: Int,
+    val name: String,
+    val sizeKb: Int,
+    val kind: MediaKind,
+    val timestamp: Long
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MediaLibraryScreen(
+    store: SavedMediaStore,
+    threadLibraryStore: ThreadLibraryStore,
+    threadRepository: ThreadRepository,
+    mediaRepository: MediaRepository,
+    onOpenThread: (String, Int, String) -> Unit
+) {
+    val saved by store.entries.collectAsStateWithLifecycle()
+    val library by threadLibraryStore.state.collectAsStateWithLifecycle()
+    var section by rememberSaveable { mutableStateOf("saved") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("all") }
+    var sort by rememberSaveable { mutableStateOf("newest") }
+    var cachedMedia by remember { mutableStateOf<List<CachedMediaRow>>(emptyList()) }
+    var cacheScanning by remember { mutableStateOf(false) }
+    var cacheRefresh by rememberSaveable { mutableIntStateOf(0) }
+    var pendingRemoval by remember { mutableStateOf<SavedMediaEntry?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) { store.reconcile() }
+    LaunchedEffect(library.bookmarks, library.history, cacheRefresh) {
+        cacheScanning = true
+        try {
+            val threads = (library.bookmarks.map { Triple(it.boardId, it.number, it.title) } +
+                library.history.map { Triple(it.boardId, it.number, it.title) })
+                .distinctBy { "${it.first}/${it.second}" }
+            val indexed = mutableListOf<CachedMediaRow>()
+            for (batch in threads.chunked(3)) {
+                val results = coroutineScope {
+                    batch.map { (board, number, title) ->
+                        async {
+                            val snapshot = threadRepository.cachedThread(board, number) ?: return@async emptyList()
+                            snapshot.posts.flatMap { post ->
+                                post.files.mapNotNull { file ->
+                                    if (!mediaRepository.isOriginalCached(board, file.path)) return@mapNotNull null
+                                    CachedMediaRow(
+                                        id = "${board}/${number}/${post.number}/${file.path}",
+                                        boardId = board,
+                                        threadNumber = number,
+                                        threadTitle = title,
+                                        postNumber = post.number,
+                                        name = file.name,
+                                        sizeKb = file.sizeKb,
+                                        kind = file.kind,
+                                        timestamp = post.timestamp
+                                    )
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+                results.forEach(indexed::addAll)
+            }
+            cachedMedia = indexed.distinctBy { it.id }.sortedWith(
+                compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() }
+            )
+        } finally {
+            cacheScanning = false
+        }
+    }
+
+    fun matchesType(kind: MediaKind): Boolean = when (filter) {
+        "images" -> kind == MediaKind.IMAGE || kind == MediaKind.GIF
+        "video" -> kind == MediaKind.VIDEO || kind == MediaKind.VLC
+        "audio" -> kind == MediaKind.AUDIO
+        "other" -> kind == MediaKind.OTHER
+        else -> true
+    }
+    val visibleSaved = remember(saved, query, filter, sort) {
+        saved.filter { item ->
+            (query.isBlank() || item.name.contains(query, true) ||
+                item.boardId.contains(query, true) || item.threadTitle.contains(query, true) ||
+                item.postNumber.toString().contains(query)) && matchesType(item.kind)
+        }.let { values ->
+            when (sort) {
+                "oldest" -> values.sortedBy { it.savedAt }
+                "largest" -> values.sortedByDescending { it.sizeKb }
+                "name" -> values.sortedBy { it.name.lowercase() }
+                "source" -> values.sortedWith(compareBy<SavedMediaEntry> { it.boardId }.thenBy { it.threadNumber })
+                else -> values.sortedByDescending { it.savedAt }
+            }
+        }
+    }
+    val visibleCache = remember(cachedMedia, query, filter, sort) {
+        cachedMedia.filter { item ->
+            (query.isBlank() || item.name.contains(query, true) ||
+                item.boardId.contains(query, true) || item.threadTitle.contains(query, true) ||
+                item.postNumber.toString().contains(query)) && matchesType(item.kind)
+        }.let { values ->
+            when (sort) {
+                "oldest" -> values.sortedBy { it.timestamp }
+                "largest" -> values.sortedByDescending { it.sizeKb }
+                "name" -> values.sortedBy { it.name.lowercase() }
+                "source" -> values.sortedWith(compareBy<CachedMediaRow> { it.boardId }.thenBy { it.threadNumber })
+                else -> values.sortedByDescending { it.timestamp }
+            }
+        }
+    }
+
+    Scaffold(topBar = {
+        TopAppBar(title = {
+            Column {
+                Text("Медиатека", fontWeight = FontWeight.SemiBold)
+                Text(
+                    when (section) {
+                        "saved" -> "Сохранённые оригиналы · ${saved.size}"
+                        "cache" -> "Оригиналы из кэша · ${cachedMedia.size}"
+                        else -> "Офлайн-архивы"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }, actions = {
+            if (section == "cache") {
+                TextButton(onClick = {
+                    scope.launch {
+                        cacheScanning = true
+                        // Changing the library state triggers a fresh cache index without fetching network data.
+                        threadLibraryStore.clearHistory()
+                    }, enabled = !cacheScanning) { Text("Обновить") }
+            }
+        })
+    }) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets)) {
+            PrimaryTabRow(selectedTabIndex = when (section) { "cache" -> 1; "archives" -> 2; else -> 0 }) {
+                Tab(section == "saved", { section = "saved" }, text = { Text("Сохранённое") })
+                Tab(section == "cache", { section = "cache" }, text = { Text("Кэш") })
+                Tab(section == "archives", { section = "archives" }, text = { Text("Архивы") })
+            }
+            if (section != "archives") {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    singleLine = true, label = { Text("Поиск по имени, доске или треду") }
+                )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("all" to "Все", "images" to "Фото", "video" to "Видео", "audio" to "Аудио", "other" to "Другие").forEach { (key, title) ->
+                        FilterChip(selected = filter == key, onClick = { filter = key }, label = { Text(title) })
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    var expanded by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { expanded = true }) {
+                            Text("Сортировка: " + when (sort) {
+                                "oldest" -> "старые"; "largest" -> "размер"; "name" -> "имя"; "source" -> "источник"; else -> "новые"
+                            })
+                        }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            listOf("newest" to "Сначала новые", "oldest" to "Сначала старые",
+                                "largest" to "Сначала большие", "name" to "По имени", "source" to "По источнику").forEach { (key, title) ->
+                                DropdownMenuItem(text = { Text(title) }, onClick = { sort = key; expanded = false })
+                            }
+                        }
+                    }
+                }
+            }
+            when (section) {
+                "saved" -> if (visibleSaved.isEmpty()) {
+                    EmptyMediaState(if (saved.isEmpty()) "Пока нет сохранённых файлов. Сохраняйте вложения прямо из постов." else "Ничего не найдено.")
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(visibleSaved, key = { it.id }) { item ->
+                            MediaLibraryRow(
+                                name = item.name,
+                                source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
+                                details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()}",
+                                onOpen = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) },
+                                trailing = { TextButton(onClick = { pendingRemoval = item }) { Text("Удалить") } }
+                            )
+                        }
+                    }
+                }
+                "cache" -> when {
+                    cacheScanning -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CircularProgressIndicator()
+                            Text("Проверяем локальный кэш тредов и оригиналов…")
+                        }
+                    }
+                    visibleCache.isEmpty() -> EmptyMediaState(
+                        if (cachedMedia.isEmpty()) "В кэше пока нет оригиналов из известных закладок и истории. Миниатюры не считаются оригиналами."
+                        else "По запросу ничего не найдено."
+                    )
+                    else -> LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(visibleCache, key = { it.id }) { item ->
+                            MediaLibraryRow(
+                                name = item.name,
+                                source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
+                                details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · локальный оригинал",
+                                onOpen = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) }
+                            )
+                        }
+                    }
+                }
+                else -> EmptyMediaState("Офлайн-архивы тредов ещё не перенесены с iOS. Этот раздел подключим к отдельному постоянному хранилищу архивов; временный кэш сюда не подмешивается.")
+            }
+        }
+    }
+    pendingRemoval?.let { item ->
+        AlertDialog(
+            onDismissRequest = { pendingRemoval = null },
+            title = { Text("Удалить файл?") },
+            text = { Text(item.name + " будет удалён из медиатеки и локального хранилища.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val selected = item
+                    pendingRemoval = null
+                    scope.launch { store.remove(selected) }
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Отмена") } }
+        )
+    }
+}
+
+@Composable
+private fun MediaLibraryRow(
+    name: String,
+    source: String,
+    details: String,
+    onOpen: () -> Unit,
+    trailing: @Composable (() -> Unit)? = null
+) {
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).clickable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(name, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                Text(source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(details, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            trailing?.invoke()
+        }
+    }
+}
+
+@Composable
+private fun EmptyMediaState(message: String) {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
