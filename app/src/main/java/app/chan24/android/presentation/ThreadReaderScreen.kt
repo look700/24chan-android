@@ -265,7 +265,7 @@ fun ThreadReaderScreen(
             boardId = state.boardId,
             threadNumber = state.threadNumber,
             onDismiss = { composeVisible = false },
-            onPosted = { composeVisible = false; viewModel.refresh(true) }
+            onPosted = { number -> viewModel.recordOwnPost(number); composeVisible = false; viewModel.refresh(true) }
         )
     }
 }

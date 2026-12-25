@@ -52,6 +52,10 @@ class ThreadReaderViewModel(
         load(forceFull)
     }
 
+    fun recordOwnPost(number: Int) {
+        if (number > 0) myPostsStore?.add(boardId, number, threadNumber)
+    }
+
     private fun load(forceFull: Boolean = false) {
         val request = ++generation
         loadJob?.cancel()

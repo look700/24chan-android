@@ -3,10 +3,13 @@ package app.chan24.android.presentation
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,6 +35,8 @@ import app.chan24.android.data.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.io.ByteArrayInputStream
+import java.net.URI
 
 @Composable
 fun PostingComposeDialog(
@@ -250,17 +255,24 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    val draftPrefs=remember { context.getSharedPreferences("fourchan-drafts",0) }
+    val draftKey="draft:"+board+":"+thread
+    val reviewKey="uncertain:"+board+":"+thread
+    val inFlightKey="submission-in-flight:"+board+":"+thread
+    var submissionNeedsReview by rememberSaveable { mutableStateOf(draftPrefs.getBoolean(reviewKey,false)) }
+    var submissionInProgress by remember { mutableStateOf(false) }
+    LaunchedEffect(board,thread) { draftPrefs.edit().remove(inFlightKey).apply() }
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val view=webView ?: return@rememberLauncherForActivityResult
         val callback= view.tag as? android.webkit.ValueCallback<Array<Uri>>
         callback?.onReceiveValue(uris.toTypedArray()); view.tag=null
     }
-    Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
+    Dialog(onDismissRequest={ if(!submissionInProgress && !submissionNeedsReview) onDismiss() },properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(Modifier.fillMaxSize()) {
             Column {
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.SpaceBetween) {
                     Text(if(thread==0) "Новый тред /$board/ · 4chan" else "Ответ в /$board/ · 4chan",Modifier.padding(top=14.dp))
-                    TextButton(onClick=onDismiss) { Text("Закрыть") }
+                    TextButton(onClick=onDismiss,enabled=!submissionInProgress && !submissionNeedsReview) { Text("Закрыть") }
                 }
                 if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(8.dp)) }
@@ -268,8 +280,6 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                     WebView(ctx).apply {
                         webView=this
                         val defaultName = context.getSharedPreferences("app-settings",0).getString("fourChanPostName","").orEmpty()
-                        val draftPrefs = context.getSharedPreferences("fourchan-drafts",0)
-                        val draftKey = "draft:"+board+":"+thread
                         val paranoia = context.getSharedPreferences("app-settings",0).getBoolean("paranoia",false)
                         addJavascriptInterface(object {
                             @JavascriptInterface fun saveDraft(text:String,name:String,subject:String) {
@@ -295,6 +305,19 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                             override fun onPageStarted(v:WebView?,url:String?,favicon:android.graphics.Bitmap?) { loading=true; error=null }
                             override fun onPageFinished(v:WebView?,url:String?) {
                                 loading=false
+                                if(submissionInProgress && url!=null) {
+                                    val confirmation=FourChanSubmissionConfirmationParser.parse(url,board,thread)
+                                    submissionInProgress=false
+                                    if(confirmation!=null) {
+                                        submissionNeedsReview=false
+                                        draftPrefs.edit().remove(reviewKey).remove(inFlightKey).remove(draftKey).apply()
+                                        onPosted(confirmation.postNumber ?: confirmation.threadNumber)
+                                    } else {
+                                        submissionNeedsReview=true
+                                        draftPrefs.edit().putBoolean(reviewKey,true).remove(inFlightKey).apply()
+                                        error="4chan не подтвердил результат. Проверьте тред перед повторной отправкой."
+                                    }
+                                }
                                 val saved = runCatching { org.json.JSONObject(draftPrefs.getString(draftKey,"{}") ?: "{}") }.getOrNull()
                                 val savedText = saved?.optString("text").orEmpty().ifBlank { initialText }
                                 val savedName = saved?.optString("name").orEmpty().ifBlank {
@@ -307,12 +330,39 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                                 val script = "(function(){if(window.__chan24ComposerOpened)return;const visible=e=>e&&e.getClientRects().length&&getComputedStyle(e).display!=='none';let f=document.querySelector('textarea[name=com],textarea#com');if(!visible(f)){const b=Array.from(document.querySelectorAll('a,button,input[type=button]')).find(e=>(e.textContent||e.value||'').replace(/[\\[\\]]/g,'').trim()==="+titleJson+");if(b)b.click();}window.__chan24ComposerOpened=true;setTimeout(function(){const v="+values+";const t=document.querySelector('textarea[name=com],textarea#com');if(t&&!t.value&&v[0]){t.value=v[0];t.dispatchEvent(new Event('input',{bubbles:true}));}const n=document.querySelector('input[name=name]');if(n&&(!n.value.trim()||n.value.trim().toLowerCase()==='anonymous')&&v[1]){n.value=v[1];n.dispatchEvent(new Event('input',{bubbles:true}));}const s=document.querySelector('input[name=sub]');if(s&&!s.value&&v[2]){s.value=v[2];s.dispatchEvent(new Event('input',{bubbles:true}));}},350);document.addEventListener('input',function(){const t=document.querySelector('textarea[name=com],textarea#com'),n=document.querySelector('input[name=name]'),s=document.querySelector('input[name=sub]');if(window.Chan24Android&&t)window.Chan24Android.saveDraft(t.value,n?n.value:'',s?s.value:'');},true);})();"
                                 v?.evaluateJavascript(script,null)
                             }
+                            override fun shouldInterceptRequest(v:WebView?,request:WebResourceRequest?):WebResourceResponse? {
+                                val u=request?.url ?: return null
+                                val isPost=request.isForMainFrame && request.method.equals("POST",true) &&
+                                    (u.host=="boards.4chan.org" || u.host=="boards.4channel.org") && u.path=="/"+board+"/post"
+                                if(isPost) {
+                                    val inFlight=draftPrefs.getBoolean(inFlightKey,false)
+                                    if(draftPrefs.getBoolean(reviewKey,false) && !inFlight) {
+                                        Handler(Looper.getMainLooper()).post {
+                                            submissionNeedsReview=true
+                                            error="Повторная отправка заблокирована: сначала проверьте предыдущий результат."
+                                        }
+                                        return WebResourceResponse("text/plain","UTF-8",403,"Submission review required",
+                                            mapOf("Cache-Control" to "no-store"),ByteArrayInputStream("Проверьте предыдущую отправку.".toByteArray()))
+                                    }
+                                    draftPrefs.edit().putBoolean(reviewKey,true).putBoolean(inFlightKey,true).apply()
+                                    Handler(Looper.getMainLooper()).post { submissionInProgress=true; submissionNeedsReview=false }
+                                }
+                                return null
+                            }
                             override fun shouldOverrideUrlLoading(v:WebView?,request:WebResourceRequest?):Boolean {
                                 val u=request?.url ?: return false
                                 return u.scheme!="https" || !(u.host=="boards.4chan.org" || u.host=="boards.4channel.org" || u.host=="sys.4chan.org" || u.host=="sys.4channel.org" || u.host=="4chan.org" || u.host=="4channel.org")
                             }
                             override fun onReceivedError(v:WebView?,req:WebResourceRequest?,e:android.webkit.WebResourceError?) {
-                                if(req?.isForMainFrame==true) { loading=false; error="Не удалось загрузить форму 4chan. Проверьте соединение и обновите." }
+                                if(req?.isForMainFrame==true) {
+                                    loading=false
+                                    if(submissionInProgress) {
+                                        submissionInProgress=false
+                                        submissionNeedsReview=true
+                                        draftPrefs.edit().putBoolean(reviewKey,true).remove(inFlightKey).apply()
+                                        error="Соединение прервалось после отправки. Проверьте тред; повторная отправка заблокирована."
+                                    } else error="Не удалось загрузить форму 4chan. Проверьте соединение и обновите."
+                                }
                             }
                         }
                         val url=if(thread==0) "https://boards.4chan.org/$board/" else "https://boards.4chan.org/$board/thread/$thread"
@@ -320,7 +370,35 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                     }
                 }, modifier = Modifier.weight(1f).fillMaxWidth())
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.End) {
-                    TextButton(onClick={webView?.reload()}) { Text("Обновить") }
+                    if(submissionInProgress) Text("Отправка…",Modifier.padding(12.dp),style=MaterialTheme.typography.labelSmall)
+                    TextButton(onClick={webView?.reload()},enabled=!submissionInProgress) { Text("Обновить") }
+                }
+                if(submissionNeedsReview) {
+                    AlertDialog(
+                        onDismissRequest = {},
+                        title = { Text("Проверьте результат публикации") },
+                        text = { Text("4chan не подтвердил отправку. Откройте исходный тред и убедитесь, появился ли пост. Повторная отправка заблокирована до вашего решения.") },
+                        confirmButton = {
+                            Row {
+                                TextButton(onClick={
+                                    submissionNeedsReview=false
+                                    webView?.loadUrl(if(thread==0) "https://boards.4chan.org/"+board+"/" else "https://boards.4chan.org/"+board+"/thread/"+thread)
+                                }) { Text("Открыть тред") }
+                                TextButton(onClick={
+                                    draftPrefs.edit().remove(reviewKey).remove(inFlightKey).remove(draftKey).apply()
+                                    submissionNeedsReview=false
+                                    onDismiss()
+                                }) { Text("Пост найден — закрыть") }
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick={
+                                draftPrefs.edit().remove(reviewKey).remove(inFlightKey).apply()
+                                submissionNeedsReview=false
+                                webView?.reload()
+                            }) { Text("Проверил: поста нет") }
+                        }
+                    )
                 }
             }
         }
@@ -345,5 +423,30 @@ private fun stripPostingImageMetadata(bytes: ByteArray, mime: String): ByteArray
     } finally {
         if(bitmap!==source) bitmap.recycle()
         source.recycle()
+    }
+}
+
+
+internal data class FourChanSubmissionConfirmation(val threadNumber:Int,val postNumber:Int?)
+
+internal object FourChanSubmissionConfirmationParser {
+    fun parse(rawUrl:String,board:String,originalThread:Int):FourChanSubmissionConfirmation? {
+        val uri=runCatching { URI(rawUrl) }.getOrNull() ?: return null
+        if(uri.scheme!="https" || uri.userInfo!=null || uri.port !in listOf(-1,443) ||
+            uri.host?.lowercase() !in setOf("boards.4chan.org","boards.4channel.org") || originalThread<0) return null
+        val parts=uri.path.split('/').filter { it.isNotEmpty() }
+        if(parts.size<3 || parts[0]!=board || parts[1]!="thread") return null
+        val number=parts[2].toIntOrNull()?.takeIf { it>0 } ?: return null
+        val fragment=uri.rawFragment.orEmpty()
+        val postValue=when {
+            fragment.startsWith("p") || fragment.startsWith("q") -> fragment.drop(1)
+            else -> fragment
+        }
+        val post=postValue.toIntOrNull()?.takeIf { it>0 }
+        if(originalThread>0) {
+            if(number!=originalThread || post==null) return null
+            return FourChanSubmissionConfirmation(number,post)
+        }
+        return FourChanSubmissionConfirmation(number,post ?: number)
     }
 }

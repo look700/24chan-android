@@ -178,7 +178,7 @@ class MainActivity : ComponentActivity() {
                                     onBack = { selectedBoard = null }, onOpenThread = { thread ->
                                         threadLibraryStore.visitThread(board.id, thread.id, thread.title, allowHistory = navigationState.historyEnabled)
                                         selectedThread = thread.id
-                                    })
+                                    }, onPostCreated = { number -> myPostsStore.add(board.id, number, number) })
                             }
                             else -> when (selectedTab) {
                                 AppTab.BOARDS -> BoardCatalogScreen(

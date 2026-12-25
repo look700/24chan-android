@@ -16,7 +16,7 @@ import app.chan24.android.data.ThreadLibraryStore
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, libraryStore: ThreadLibraryStore, onBack: () -> Unit, onOpenThread: (app.chan24.android.domain.CatalogThread) -> Unit) {
+fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, libraryStore: ThreadLibraryStore, onBack: () -> Unit, onOpenThread: (app.chan24.android.domain.CatalogThread) -> Unit, onPostCreated: (Int) -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
     var search by rememberSaveable(boardId) { mutableStateOf("") }
@@ -105,7 +105,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
             boardId = boardId,
             threadNumber = 0,
             onDismiss = { composeVisible = false },
-            onPosted = { composeVisible = false; viewModel.refresh() }
+            onPosted = { number -> onPostCreated(number); composeVisible = false; viewModel.refresh() }
         )
     }
 }

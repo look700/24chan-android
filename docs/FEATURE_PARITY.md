@@ -189,8 +189,8 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [~] JPEG/PNG attachments are re-encoded with bounded dimensions when metadata stripping is enabled; exact iOS size/quality policy and format parity remain.
 - [~] JPEG/PNG metadata is stripped when enabled; GIF/video metadata is not rewritten.
 - [x] Generate privacy-safe attachment names and validate MIME/extension.
-- [~] 2ch POST is never automatically replayed after an ambiguous transport failure; equivalent 4chan submission-state protection remains.
-- [~] 2ch distinguishes rejected, accepted, and uncertain results; 4chan confirmation/review parity remains.
+- [~] 2ch POST is never automatically replayed after an ambiguous transport failure; 4chan WebView persists uncertain submissions, parses redirect confirmation, and blocks repeat POST until review (live-device validation remains).
+- [~] 2ch distinguishes rejected, accepted, and uncertain results; 4chan now has a redirect parser plus a review gate for ambiguous outcomes, pending live-device validation.
 - [ ] Track own posts only after confirmed successful submission.
 - [ ] My-post and reply tracking integration.
 
