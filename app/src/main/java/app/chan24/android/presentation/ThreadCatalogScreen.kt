@@ -1,6 +1,7 @@
 package app.chan24.android.presentation
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -14,7 +15,7 @@ import app.chan24.android.domain.CatalogSort
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, onBack: () -> Unit) {
+fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, onBack: () -> Unit, onOpenThread: (Int) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var search by rememberSaveable(boardId) { mutableStateOf("") }
     val threads = remember(state.threads, state.sort, search) { viewModel.visibleThreads(search) }
@@ -64,7 +65,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     }
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(threads, key = { it.id }) { thread ->
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Column(Modifier.fillMaxWidth().clickable { onOpenThread(thread.id) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
                                 Text(thread.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 if (thread.comment.isNotBlank()) Text(
                                     thread.comment, style = MaterialTheme.typography.bodyMedium,
