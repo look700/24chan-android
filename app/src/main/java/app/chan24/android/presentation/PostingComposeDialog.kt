@@ -333,7 +333,7 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                             override fun shouldInterceptRequest(v:WebView?,request:WebResourceRequest?):WebResourceResponse? {
                                 val u=request?.url ?: return null
                                 val isPost=request.isForMainFrame && request.method.equals("POST",true) &&
-                                    (u.host=="boards.4chan.org" || u.host=="boards.4channel.org") && u.path=="/"+board+"/post"
+                                    (u.host=="sys.4chan.org" || u.host=="sys.4channel.org") && u.path=="/"+board+"/post"
                                 if(isPost) {
                                     val inFlight=draftPrefs.getBoolean(inFlightKey,false)
                                     if(draftPrefs.getBoolean(reviewKey,false) && !inFlight) {
@@ -432,8 +432,9 @@ internal data class FourChanSubmissionConfirmation(val threadNumber:Int,val post
 internal object FourChanSubmissionConfirmationParser {
     fun parse(rawUrl:String,board:String,originalThread:Int):FourChanSubmissionConfirmation? {
         val uri=runCatching { URI(rawUrl) }.getOrNull() ?: return null
+        val host=uri.host?.lowercase() ?: return null
         if(uri.scheme!="https" || uri.userInfo!=null || uri.port !in listOf(-1,443) ||
-            uri.host?.lowercase() !in setOf("boards.4chan.org","boards.4channel.org") || originalThread<0) return null
+            host !in setOf("boards.4chan.org","boards.4channel.org") || originalThread<0) return null
         val parts=uri.path.split('/').filter { it.isNotEmpty() }
         if(parts.size<3 || parts[0]!=board || parts[1]!="thread") return null
         val number=parts[2].toIntOrNull()?.takeIf { it>0 } ?: return null
