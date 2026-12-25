@@ -83,9 +83,11 @@ private fun TwoChanPostingDialog(
                     val mime=context.contentResolver.getType(uri) ?: "application/octet-stream"
                     val allowed=setOf("image/jpeg","image/png","image/gif","image/webp","video/mp4","video/webm","video/x-matroska","video/quicktime","audio/ogg","audio/mpeg","audio/mp4","audio/wav")
                     require(mime in allowed) { "Формат файла не поддерживается: "+mime }
+                    val remainingBytes = 40L * 1024 * 1024 - files.sumOf { it.bytes.size.toLong() } - added.sumOf { it.bytes.size.toLong() }
+                    require(remainingBytes > 0) { "Общий размер вложений не должен превышать 40 МБ." }
                     val rawBytes=context.contentResolver.openInputStream(uri)?.use { input ->
-                        val out=java.io.ByteArrayOutputStream(); val buffer=ByteArray(8192); var total=0
-                        while(true) { val n=input.read(buffer); if(n<0) break; total+=n; require(total<=40*1024*1024) { "Файл слишком большой." }; out.write(buffer,0,n) }
+                        val out=java.io.ByteArrayOutputStream(); val buffer=ByteArray(8192); var total=0L
+                        while(true) { val n=input.read(buffer); if(n<0) break; total+=n; require(total<=remainingBytes) { "Общий размер вложений не должен превышать 40 МБ." }; out.write(buffer,0,n) }
                         out.toByteArray()
                     } ?: error("Не удалось прочитать файл.")
                     val strip = context.getSharedPreferences("app-settings",0).getBoolean("stripMetadata",true)
@@ -100,8 +102,7 @@ private fun TwoChanPostingDialog(
                     added += PostingAttachment(random+"."+ext,mime,bytes)
                 }.onFailure { message=it.localizedMessage }
             }
-            if(files.sumOf { it.bytes.size }+added.sumOf { it.bytes.size } > 40*1024*1024) message="Общий размер вложений не должен превышать 40 МБ."
-            else files=files+added
+            files=files+added
         }
     }
 
@@ -326,7 +327,13 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
     }
 }
 private fun stripPostingImageMetadata(bytes: ByteArray, mime: String): ByteArray {
-    val source = BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: return bytes
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+    if(bounds.outWidth<=0 || bounds.outHeight<=0) return bytes
+    var sample = 1
+    while(maxOf(bounds.outWidth/sample,bounds.outHeight/sample)>4096) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    val source = BitmapFactory.decodeByteArray(bytes,0,bytes.size,options) ?: return bytes
     val longest = maxOf(source.width,source.height)
     val scale = minOf(1f,2560f / longest.coerceAtLeast(1))
     val bitmap = if(scale < 1f) Bitmap.createScaledBitmap(source,(source.width*scale).toInt().coerceAtLeast(1),(source.height*scale).toInt().coerceAtLeast(1),true) else source

@@ -1,6 +1,7 @@
 package app.chan24.android.presentation
 
 import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -124,13 +125,16 @@ fun SettingsCategoryScreen(
     val boardState by boardLibraryStore.state.collectAsStateWithLifecycle()
     var revision by remember { mutableIntStateOf(0) }
     var showOfflineArchives by rememberSaveable(category) { mutableStateOf(false) }
+    BackHandler(enabled = showOfflineArchives) { showOfflineArchives = false }
     fun bool(key: String, default: Boolean) = prefs.getBoolean(key, default)
     fun setBool(key: String, value: Boolean) { prefs.edit().putBoolean(key, value).apply(); revision++ }
     val entry = settingsEntries.firstOrNull { it.id == category } ?: settingsEntries.last()
     Scaffold(topBar = {
-        TopAppBar(title = { Text(entry.title) }, navigationIcon = {
-            TextButton(onClick = onBack) { Text("Назад") }
-        })
+        if (!showOfflineArchives) {
+            TopAppBar(title = { Text(entry.title) }, navigationIcon = {
+                TextButton(onClick = onBack) { Text("Назад") }
+            })
+        }
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             when (category) {

@@ -2,7 +2,13 @@
 
 The iOS application is the behavioral reference. This checklist is based on actual iOS screens, stores, services, models, and tests—not only the short README feature list. A feature is complete only when its Android behavior, persistence, lifecycle handling, and relevant tests are implemented.
 
-Status: [x] implemented in Android; [~] partial; [ ] not implemented.
+Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a parity audit, not a feature marketing list: a visible control is not complete unless its real behavior and lifecycle match iOS.
+
+## Audit correction — 2026-12-26
+- iOS source of truth was rechecked directly: `MediaLibrarySection` has exactly three sections (`Скачанные`, `Скачанные треды`, `Кэш`). Offline archive management is a separate screen, not a fourth media tab.
+- Android now exposes archive management from Settings → Storage as a separate screen; Settings remains a control/navigation surface, not a content list.
+- Android posting is newly connected to the thread/catalog entry points. 2ch uses the native API/CAPTCHA/passcode path; 4chan uses the site form in an allowlisted WebView. Both still need live-device/server verification and several iOS parity details remain open.
+- Keep comparing each Android screen against the corresponding iOS view, model, store, service, and settings before declaring parity.
 
 ## 1. Foundation, networking, and resilience
 - [x] Native Kotlin / Jetpack Compose application shell and package boundaries.
@@ -62,8 +68,8 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [ ] Save, reuse, rename, and delete searches.
 - [ ] Auto-refresh catalog, slow-connection policy, and refresh lifecycle behavior.
 - [ ] Per-board catalog preferences and restore last position.
-- [ ] Create and manage custom combined catalogs from selected 2ch/4chan boards.
-- [ ] Combined feed: bounded parallel loading, partial failures, offline-cache indication, sorting, and search.
+- [x] Create and manage custom combined catalogs from selected 2ch/4chan boards.
+- [x] Combined feed: bounded parallel loading, partial failures, offline-cache indication, sorting, and search.
 - [ ] Catalog context actions: bookmark, download, hide, collapse, share/open in browser, and create thread where supported.
 
 ## 4. Thread reading and post interactions
@@ -147,24 +153,24 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [ ] Toggle media visibility without disabling gallery.
 - [ ] Show/hide filename extension and file size.
 - [ ] Reverse image search and external media actions.
-- [x] Media library sections: saved media, downloaded-thread media, and cache; archive management is also available.
-- [ ] Media library sorting, source information, filenames, section preferences, and grid sizing.
+- [~] Media library has exactly three iOS sections: «Скачанные», «Скачанные треды», «Кэш». Archive management is a separate screen from Settings → Storage, not a media tab; saved-media viewer/card parity remains incomplete.
+- [~] Search, type filters, favorites, and basic sorting/source information exist; iOS card grid, board filter, section visibility/default/last-section preferences, filename/source toggles, and grid sizing remain.
 - [x] Saved media records, source origins, save from posts, and missing-file reconciliation.
 - [ ] Save images/videos to device gallery and share/export files.
 
 ## 9. Downloads and offline archives
-- [ ] User-initiated thread download with explicit confirmation and preparation errors.
-- [~] Persistent thread snapshots plus original media downloads; optional thumbnails and byte-level progress remain.
+- [x] User-initiated thread download with size estimate, confirmation, and preparation errors.
+- [~] Persistent thread snapshots plus original media downloads; optional thumbnail archive and full byte-level progress parity remain.
 - [x] Separate temporary HTTP/media caches from user-owned offline archives.
 - [~] Reader falls back to persistent archive snapshots when the regular thread cache is absent; full offline media/gallery coverage remains.
-- [ ] Download queue with progress, pause, resume, cancel, retry, and per-thread state.
-- [ ] Persist recovery records and resume/repair interrupted downloads after process death.
+- [~] Download queue with per-thread progress, pause, resume, cancel, retry, and current-file status; lifecycle behavior still needs device testing.
+- [~] Persist recovery records; interrupted jobs are restored as retryable rather than silently resumed. Automatic recovery/repair parity remains.
 - [ ] Validate filenames, paths, MIME types, sizes, redirects, and content ownership.
 - [~] Reconcile missing thread files and detect missing archived media; deeper corruption repair remains.
 - [x] Shared-media ownership manifests; remove media only when no retained archive references it.
 - [x] Safe orphan cleanup preserves media if any retained archive manifest cannot be read.
-- [ ] Filter offline archives by board and search.
-- [ ] Multi-select archive deletion and storage accounting.
+- [x] Filter offline archives by board and search.
+- [~] Multi-select archive deletion is present; full storage accounting and category-level cleanup controls remain.
 - [ ] Export archive/media to Files, Photos, and Android share targets.
 - [~] Archive list shows stored size and supports individual/all archive removal; cross-category storage dashboard remains.
 - [ ] Paranoia-mode policy for local persistence and cleanup.
@@ -172,19 +178,19 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 ## 10. Posting, sessions, and drafts
 - [~] 2ch posting API, persisted cookie session, passcode login, CAPTCHA and SHA-512 challenge; more protocol regression coverage remains.
 - [~] CAPTCHA image/keyboard loading, emoji selection, and multi-step challenge handling; explicit manual refresh remains.
-- [ ] Create new thread and reply to existing thread.
+- [~] New-thread and reply entry points are connected for 2ch and 4chan; live submission, error, and confirmation behavior still needs device/server verification.
 - [~] Default names, subject, sage, and OP mark options are implemented; full board-specific option parity remains.
 - [~] One automatically persisted 2ch draft per board/thread with delete-all controls; named multiple drafts remain.
 - [x] 4chan WebView draft persistence and board-specific default names.
-- [ ] 4chan session/pass login state, validation, and explicit session clearing.
+- [~] 4chan WebView cookies persist and can be cleared; local cookie presence is checked, but this does not prove a valid 4chan Pass session.
 - [~] Official 4chan form runs in an allowlisted WebView with CAPTCHA and site-native validation; native Compose form remains.
 - [x] Attachment picker for images, GIF, video, and audio.
 - [x] Attachment limits: maximum 4 files and 40 MiB total (subject to live server constraints).
-- [ ] Resize/compress large still images while preserving transparency and animation/video bytes.
-- [ ] Strip image metadata when enabled.
+- [~] JPEG/PNG attachments are re-encoded with bounded dimensions when metadata stripping is enabled; exact iOS size/quality policy and format parity remain.
+- [~] JPEG/PNG metadata is stripped when enabled; GIF/video metadata is not rewritten.
 - [x] Generate privacy-safe attachment names and validate MIME/extension.
-- [ ] Never automatically replay a submission after ambiguous transport failure.
-- [ ] Distinguish rejected, accepted, and uncertain submission results.
+- [~] 2ch POST is never automatically replayed after an ambiguous transport failure; equivalent 4chan submission-state protection remains.
+- [~] 2ch distinguishes rejected, accepted, and uncertain results; 4chan confirmation/review parity remains.
 - [ ] Track own posts only after confirmed successful submission.
 - [ ] My-post and reply tracking integration.
 
@@ -212,7 +218,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [ ] Slow-connection mode and request/refresh policy.
 - [ ] Animation and tab-navigation preferences.
 - [ ] Reorder/hide tabs, tab bar appearance, auto-hide, reselect-to-root.
-- [ ] Storage controls and granular cache/archive deletion.
+- [~] Separate downloaded-thread management and media-library navigation are available; storage usage totals and granular cache deletion remain.
 - [ ] FAQ/help screens.
 - [ ] Local error log and diagnostics export.
 - [ ] About/version/build information.

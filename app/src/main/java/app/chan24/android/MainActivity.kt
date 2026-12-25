@@ -188,7 +188,7 @@ class MainActivity : ComponentActivity() {
                                 )
                                 AppTab.MEDIA -> MediaLibraryScreen(
                                     savedMediaStore, threadLibraryStore, threadRepository, mediaRepository,
-                                    offlineArchiveStore, offlineDownloadManager, openLibraryThread
+                                    offlineArchiveStore, openLibraryThread
                                 )
                                 AppTab.BOOKMARKS -> ThreadLibraryScreen(
                                     threadLibraryStore,
