@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
     private val catalogRepository by lazy { DefaultCatalogRepository(CatalogRemoteDataSource(httpClient)) }
     private val threadRepository by lazy { DefaultThreadRepository(applicationContext, ThreadRemoteDataSource(httpClient)) }
     private val mediaRepository by lazy { MediaRepository(applicationContext) }
+    private val boardLibraryStore by lazy { BoardLibraryStore(applicationContext) }
     private val boardViewModel: BoardCatalogViewModel by lazy {
         ViewModelProvider(this, BoardCatalogViewModelFactory(boardRepository))[BoardCatalogViewModel::class.java]
     }
@@ -44,7 +45,10 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 val board = selectedBoard
                 when {
-                    board == null -> BoardCatalogScreen(boardViewModel) { selectedBoard = it }
+                    board == null -> BoardCatalogScreen(boardViewModel, boardLibraryStore) {
+                        boardLibraryStore.visit(it.id)
+                        selectedBoard = it
+                    }
                     selectedThread > 0 -> {
                         val title = if (board.service == BoardService.FOUR_CHAN)
                             "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"

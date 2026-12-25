@@ -16,7 +16,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [x] Strict API host allowlists, HTTPS-only URLs, bounded response sizes and retries.
 - [x] Parser regression tests for board, catalog, thread, metadata, references, and markup.
 - [x] CI workflow for unit tests, Android lint, and debug APK assembly.
-- [ ] Verify latest media-loader commit after correcting the missing withContext import.
+- [x] Verify media thumbnail loading, bounded decode, request coalescing, and CI after correcting the missing withContext import.
 - [ ] Add Gradle wrapper scripts/JAR and verify wrapper reproducibility.
 - [ ] Persistent database schema, migrations, backup-safe serialization, and integrity tests.
 - [ ] Full process-death, lifecycle, cancellation, offline, timeout, and corrupted-cache test coverage.
@@ -29,13 +29,19 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [x] Switch source / show all sources.
 - [x] Mark 18+ boards in the list.
 - [ ] First-launch age choice and persistent adult-content visibility preference.
-- [ ] Hide 18+ boards.
-- [ ] Favorite boards.
+- [x] Hide 18+ boards.
+- [ ] First-launch age choice and persistent adult-content visibility preference.
+- [x] Favorite boards with persistent toggle state and a dedicated section in the board catalog.
+- [x] Pinned boards with persistent ordering and a dedicated section in the board catalog.
+- [x] Recent boards with a 12-item cap and clear action.
+- [x] Hide 18+ boards toggle.
+- [x] Hide favorites from the general category list.
 - [ ] Favorite-board groups, create/rename/delete groups, assign and reorder.
-- [ ] Pinned boards, independent of favorites.
-- [ ] Recent boards and clear-recent action.
-- [ ] Hide favorite boards from the general list.
-- [ ] Configurable recent/pinned sections and ordering.
+- [x] Pinned boards, independent of favorites.
+- [x] Recent boards and clear-recent action.
+- [x] Hide favorite boards from the general list.
+- [x] Configurable visibility for recent/pinned sections; drag reordering remains.
+- [ ] Drag-reorder pinned boards in the UI.
 - [ ] Full tab navigation parity: Boards, Favorites, Media, Bookmarks, History, Settings.
 - [ ] Reorder/hide tabs, tab-bar style, auto-hide, and reselect-tab-to-root behavior.
 - [ ] Restore navigation state and per-tab back stacks.

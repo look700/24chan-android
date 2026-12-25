@@ -14,6 +14,7 @@ The iOS application at [look700/24chan-ios](https://github.com/look700/24chan-io
 - 4chan board catalog from the public API.
 - Distinct namespaced 4chan board IDs (for example, `4:g`) to avoid collisions with 2ch.
 - Search by board ID, title, and category; source filters for Dvach and 4chan.
+- Persistent board favorites, pins, recent-board list, and optional hiding of 18+ boards/favorites from the general list.
 - Explicit loading, empty, retry, and error states.
 - Cancellable HTTP GET requests, strict HTTPS host allowlist, no cookies, no automatic redirects, bounded retries, and response-size limits.
 - Parser and media URL security regression tests; Android CI for unit tests, lint, and debug APK assembly.
