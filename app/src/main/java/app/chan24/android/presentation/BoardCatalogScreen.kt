@@ -33,7 +33,7 @@ fun BoardCatalogScreen(
     var search by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(BoardFilter.ALL) }
     var showSectionsMenu by remember { mutableStateOf(false) }
-    val visible = remember(state.boards, filter, search, library.hideNsfw) {
+    val visible = remember(state.boards, filter, search, library.hideNsfw, library.favorites, favoritesOnly) {
         state.boards.filter { board ->
             val sourceMatches = when (filter) {
                 BoardFilter.ALL -> true
@@ -50,7 +50,7 @@ fun BoardCatalogScreen(
     val pinnedBoards = remember(library.pinned, boardById) { library.pinned.mapNotNull(boardById::get) }
     val recentBoards = remember(library.recent, boardById) { library.recent.mapNotNull(boardById::get) }
     val favoriteBoards = remember(library.favorites, boardById) { library.favorites.mapNotNull(boardById::get) }
-    val categoryBoards = remember(visible, library.hideFavorites, library.favorites) {
+    val categoryBoards = remember(visible, library.hideFavorites, library.favorites, favoritesOnly) {
         if (library.hideFavorites) visible.filterNot { it.id in library.favorites } else visible
     }
 
@@ -58,7 +58,7 @@ fun BoardCatalogScreen(
         TopAppBar(title = {
             Column {
                 Text("24chan", fontWeight = FontWeight.SemiBold)
-                Text("Каталог досок", style = MaterialTheme.typography.labelMedium,
+                Text(if (favoritesOnly) "Избранное" else "Каталог досок", style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }, actions = {

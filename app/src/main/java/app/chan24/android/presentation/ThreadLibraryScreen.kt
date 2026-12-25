@@ -26,10 +26,11 @@ private enum class ThreadLibrarySection { BOOKMARKS, HISTORY }
 fun ThreadLibraryScreen(
     store: ThreadLibraryStore,
     onBack: () -> Unit,
-    onOpenThread: (String, Int, String) -> Unit
+    onOpenThread: (String, Int, String) -> Unit,
+    initialSection: String = "BOOKMARKS"
 ) {
     val state by store.state.collectAsStateWithLifecycle()
-    var section by rememberSaveable { mutableStateOf(ThreadLibrarySection.BOOKMARKS) }
+    var section by rememberSaveable { mutableStateOf(if (initialSection == "HISTORY") ThreadLibrarySection.HISTORY else ThreadLibrarySection.BOOKMARKS) }
     var search by rememberSaveable { mutableStateOf("") }
     var selectedFolder by rememberSaveable { mutableStateOf("all") }
     var showCreateFolder by remember { mutableStateOf(false) }
