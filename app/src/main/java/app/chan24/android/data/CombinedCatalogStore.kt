@@ -79,7 +79,7 @@ class CombinedCatalogStore(context: Context) {
         val raw = prefs.getString(KEY, null) ?: return CombinedCatalogState()
         return runCatching {
             val json = JSONArray(raw)
-            val catalogs = buildList {
+            val catalogs: List<BoardThreadCatalog> = buildList {
                 for (i in 0 until json.length()) {
                     val item = json.optJSONObject(i) ?: continue
                     val id = item.optString("id")
@@ -92,7 +92,7 @@ class CombinedCatalogStore(context: Context) {
                         }
                     }
                     if (id.isNotBlank() && boards.isNotEmpty() &&
-                        none { it.name.equals(name, true) }) add(BoardThreadCatalog(id, name, boards))
+                        none { existing: BoardThreadCatalog -> existing.name.equals(name, true) }) add(BoardThreadCatalog(id, name, boards))
                 }
             }
             CombinedCatalogState(catalogs)
