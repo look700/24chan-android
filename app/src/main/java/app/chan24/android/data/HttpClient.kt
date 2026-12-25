@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.*
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
 import java.time.ZonedDateTime
@@ -20,10 +21,15 @@ class HttpClient(
         .followRedirects(false).followSslRedirects(false).cookieJar(CookieJar.NO_COOKIES).build()
 ) {
     suspend fun get(url: String): String {
-        val host = runCatching { URI(url).host?.lowercase() }.getOrNull()
-        require(host == TWO_CHAN_HOST || host == FOUR_CHAN_API_HOST) {
-            "Запрос к недоверенному хосту запрещён"
+        val uri = runCatching { URI(url) }.getOrNull()
+        val host = uri?.host?.lowercase()
+        require(uri?.scheme.equals("https", ignoreCase = true) &&
+            uri.rawUserInfo == null && (uri.port == -1 || uri.port == 443) &&
+            uri.rawFragment == null &&
+            (host == TWO_CHAN_HOST || host == FOUR_CHAN_API_HOST)) {
+            "Разрешены только HTTPS-запросы к API 2ch.su и 4chan"
         }
+
         val request = Request.Builder().url(url)
             .header("Accept", "application/json, text/plain, */*")
             .header("User-Agent", "24chan-android/0.1.0")
@@ -35,8 +41,24 @@ class HttpClient(
         repeat(MAX_ATTEMPTS) { attempt ->
             try {
                 execute(request).use { response ->
-                    if (response.isSuccessful) return response.body?.string()
-                        ?: throw IOException("Пустой ответ сервера")
+                    if (response.isSuccessful) {
+                        val body = response.body ?: throw IOException("Пустой ответ сервера")
+                        if (body.contentLength() > MAX_RESPONSE_BYTES) throw ResponseTooLargeException()
+                        val bytes = body.byteStream().use { input ->
+                            val output = ByteArrayOutputStream()
+                            val buffer = ByteArray(8 * 1024)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > MAX_RESPONSE_BYTES) throw ResponseTooLargeException()
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                        return String(bytes, Charsets.UTF_8)
+                    }
                     if (response.code !in RETRYABLE || attempt == MAX_ATTEMPTS - 1) {
                         throw HttpStatusException(response.code)
                     }
@@ -46,6 +68,8 @@ class HttpClient(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (error: ResponseTooLargeException) {
+                throw error
             } catch (error: HttpStatusException) {
                 throw error
             } catch (error: IOException) {
@@ -82,7 +106,9 @@ class HttpClient(
         const val TWO_CHAN_HOST = "2ch.su"
         const val FOUR_CHAN_API_HOST = "a.4cdn.org"
         private const val MAX_ATTEMPTS = 3
+        private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
         private val RETRYABLE = setOf(408, 425, 429, 500, 502, 503, 504)
     }
 }
 class HttpStatusException(val statusCode: Int) : IOException("Сервер вернул HTTP $statusCode")
+class ResponseTooLargeException : IOException("Ответ сервера превышает допустимый размер")

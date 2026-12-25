@@ -22,7 +22,6 @@ fun BoardCatalogScreen(viewModel: BoardCatalogViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var search by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(BoardFilter.ALL) }
-
     val visible = state.boards.filter { board ->
         val sourceMatches = when (filter) {
             BoardFilter.ALL -> true
@@ -42,9 +41,12 @@ fun BoardCatalogScreen(viewModel: BoardCatalogViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }, actions = {
-            if (state.boards.isNotEmpty()) Text(
-                state.boards.size.toString(), Modifier.padding(horizontal = 16.dp)
-            )
+            if (state.boards.isNotEmpty()) {
+                Text(state.boards.size.toString(), Modifier.padding(horizontal = 8.dp))
+            }
+            TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) {
+                Text("Обновить")
+            }
         })
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
