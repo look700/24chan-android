@@ -10,8 +10,11 @@ import org.json.JSONObject
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
@@ -59,6 +62,65 @@ private class PostingCookieJar(context: Context) : CookieJar {
     private fun allowed(d:String)=d=="2ch.su" || d.endsWith(".2ch.su")
 }
 
+internal object PostingValidation {
+    private val allowedMimes = setOf(
+        "image/jpeg", "image/png", "image/gif", "image/webp",
+        "video/mp4", "video/webm", "video/x-matroska", "video/quicktime",
+        "audio/ogg", "audio/mpeg", "audio/mp4", "audio/wav"
+    )
+    const val MAX_COMMENT_CHARS = 15_000
+    const val MAX_FILES = 4
+    const val MAX_TOTAL_BYTES = 40L * 1024 * 1024
+
+    fun validate(board: String, thread: Int, comment: String, files: List<PostingAttachment>) {
+        if (!board.matches(Regex("[A-Za-z0-9]{1,32}")) || thread < 0) {
+            throw PostingRejected("Некорректная доска или номер треда.")
+        }
+        if (comment.length > MAX_COMMENT_CHARS) {
+            throw PostingRejected("Текст превышает лимит в " + MAX_COMMENT_CHARS + " символов.")
+        }
+        if (comment.isBlank() && files.isEmpty()) {
+            throw PostingRejected("Добавьте текст или вложение.")
+        }
+        if (files.size > MAX_FILES) {
+            throw PostingRejected("Допустимо не более " + MAX_FILES + " файлов.")
+        }
+        var total = 0L
+        files.forEach { file ->
+            if (!file.name.matches(Regex("[a-z0-9.-]{1,80}")) ||
+                file.name.startsWith(".") || file.name.contains("..") ||
+                file.mime !in allowedMimes || file.bytes.isEmpty()
+            ) {
+                throw PostingRejected("Недопустимый формат, имя или пустое вложение.")
+            }
+            total += file.bytes.size.toLong()
+            if (total > MAX_TOTAL_BYTES) {
+                throw PostingRejected("Общий размер вложений не должен превышать 40 МБ.")
+            }
+        }
+    }
+}
+
+internal object PostingChallengeSolver {
+    suspend fun solve(challenge: PostingChallenge): Int? = withContext(Dispatchers.Default) {
+        val marker = challenge.template.indexOf("%d")
+        if (marker < 0) return@withContext null
+        val prefix = challenge.template.substring(0, marker)
+        val suffix = challenge.template.substring(marker + 2)
+        val target = challenge.hash.lowercase()
+        val limit = challenge.limit.coerceIn(1, 100_000)
+        val digest = MessageDigest.getInstance("SHA-512")
+        val coroutine = currentCoroutineContext()
+        for (candidate in 0 until limit) {
+            if ((candidate and 0xFF) == 0) coroutine.ensureActive()
+            val hash = digest.digest((prefix + candidate + suffix).toByteArray())
+                .joinToString("") { "%02x".format(it) }
+            if (hash == target) return@withContext candidate
+        }
+        null
+    }
+}
+
 class PostingApi(context: Context) {
     private val cookies=PostingCookieJar(context.applicationContext)
     private val client=OkHttpClient.Builder().cookieJar(cookies).connectTimeout(15,TimeUnit.SECONDS)
@@ -98,12 +160,7 @@ class PostingApi(context: Context) {
 
     suspend fun submit(board:String,thread:Int,name:String,email:String,subject:String,comment:String,opMark:Boolean,
         captchaToken:String,challenge:Int?,files:List<PostingAttachment>):PostingResult {
-        require(board.matches(Regex("[A-Za-z0-9]{1,32}")) && thread>=0) { "Некорректная доска или номер треда." }
-        require(comment.length<=15000) { "Текст превышает лимит в 15000 символов." }
-        require(comment.isNotBlank() || files.isNotEmpty()) { "Добавьте текст или вложение." }
-        require(files.size<=4 && files.sumOf { it.bytes.size.toLong() }<=40L*1024*1024) { "Допустимо до 4 файлов общим размером до 40 МБ." }
-        val allowed=setOf("image/jpeg","image/png","image/gif","image/webp","video/mp4","video/webm","video/x-matroska","video/quicktime","audio/ogg","audio/mpeg","audio/mp4","audio/wav")
-        files.forEach { require(it.name.matches(Regex("[a-z0-9.-]{1,80}")) && !it.name.startsWith(".") && !it.name.contains("..") && it.mime in allowed && it.bytes.isNotEmpty()) { "Недопустимый формат или имя вложения." } }
+        PostingValidation.validate(board, thread, comment, files)
         val form=MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("task","post").addFormDataPart("board",board).addFormDataPart("thread",thread.toString())
             .addFormDataPart("usercode","").addFormDataPart("code","").addFormDataPart("captcha_type","emoji_captcha")
@@ -117,7 +174,9 @@ class PostingApi(context: Context) {
         val req=Request.Builder().url("https://2ch.su/user/posting?nc=1")
             .header("Accept","application/json, text/plain, */*").header("X-Requested-With","XMLHttpRequest")
             .header("Origin","https://2ch.su").header("Referer",ref).post(form.build()).build()
-        val response=try { client.newCall(req).await() } catch(e:Exception) {
+        val response=try { client.newCall(req).await() }
+        catch(cancelled: CancellationException) { throw cancelled }
+        catch(e:Exception) {
             throw PostingUncertain("Нет подтверждения отправки. Проверьте тред перед повтором: "+(e.localizedMessage ?: "сетевая ошибка"))
         }
         response.use {
@@ -135,14 +194,24 @@ class PostingApi(context: Context) {
 
     private suspend fun getJson(url:String):JSONObject {
         var last:Exception?=null
-        repeat(3) { i ->
+        repeat(3) { attempt ->
             try {
-                val r=client.newCall(Request.Builder().url(url).header("Accept","application/json, text/plain, */*")
+                val response=client.newCall(Request.Builder().url(url).header("Accept","application/json, text/plain, */*")
                     .header("X-Requested-With","XMLHttpRequest").header("Referer","https://2ch.su/").get().build()).await()
-                r.use { if(it.isSuccessful) return JSONObject(it.body?.string().orEmpty())
-                    if(it.code !in setOf(408,425,429,500,502,503,504)) throw PostingRejected("HTTP "+it.code) }
-            } catch(e:Exception) { last=e }
-            if(i<2) delay(500L shl i)
+                response.use {
+                    val body=it.body?.string().orEmpty()
+                    if(it.isSuccessful) return JSONObject(body)
+                    if(it.code !in setOf(408,425,429,500,502,503,504)) throw PostingRejected("HTTP "+it.code)
+                    last=IOException("HTTP "+it.code)
+                }
+            } catch(cancelled: CancellationException) {
+                throw cancelled
+            } catch(rejected: PostingRejected) {
+                throw rejected
+            } catch(e:Exception) {
+                last=e
+            }
+            if(attempt<2) delay(500L shl attempt)
         }
         throw PostingRejected("Не удалось получить капчу: "+(last?.localizedMessage ?: "ошибка сервера"))
     }
@@ -176,11 +245,7 @@ class PostingApi(context: Context) {
         if(h.isBlank() || !t.contains("%d")) return null
         return PostingChallenge(h,t,c.optInt("limit",20000).coerceIn(1,100000))
     }
-    suspend fun solve(c:PostingChallenge):Int?=withContext(Dispatchers.Default) {
-        val p=c.template.split("%d",limit=2); val md=MessageDigest.getInstance("SHA-512")
-        for(i in 0 until c.limit) if(md.digest((p[0]+i+p[1]).toByteArray()).joinToString("") { "%02x".format(it) }.equals(c.hash,true)) return@withContext i
-        null
-    }
+    suspend fun solve(c:PostingChallenge):Int? = PostingChallengeSolver.solve(c)
     private fun errorText(o:JSONObject):String=o.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
         ?: o.optString("message").takeIf { it.isNotBlank() } ?: o.optString("error").takeIf { it.isNotBlank() }
         ?: "Сайт отклонил запрос: "+o.toString().take(400)

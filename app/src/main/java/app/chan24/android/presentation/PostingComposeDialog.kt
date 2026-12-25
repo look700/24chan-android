@@ -29,6 +29,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.chan24.android.data.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -123,6 +124,8 @@ private fun TwoChanPostingDialog(
                     message="Сайт принял запрос, но не вернул номер поста. Проверьте тред перед закрытием."
                 }
             }
+        } catch(cancelled: CancellationException) {
+            throw cancelled
         } catch(e:PostingUncertain) {
             uncertain=true; prefs.edit().putBoolean(reviewKey,true).apply(); message=e.localizedMessage
         } catch(e:Exception) { message=e.localizedMessage ?: "Не удалось отправить пост." }
@@ -138,13 +141,18 @@ private fun TwoChanPostingDialog(
                 sage=d.optBoolean("sage"); opMark=d.optBoolean("opMark")
             }
         }
-        runCatching { api.beginCaptcha() }.onSuccess { start ->
-            captcha=start
+        try {
+            val start = api.beginCaptcha()
+            captcha = start
             when(start) {
-                is PostingCaptchaStart.Captcha -> { captchaStep=start.step; challenge=start.challenge }
-                is PostingCaptchaStart.NoCaptcha -> challenge=start.challenge
+                is PostingCaptchaStart.Captcha -> { captchaStep = start.step; challenge = start.challenge }
+                is PostingCaptchaStart.NoCaptcha -> challenge = start.challenge
             }
-        }.onFailure { message=it.localizedMessage }
+        } catch(cancelled: CancellationException) {
+            throw cancelled
+        } catch(error: Exception) {
+            message = error.localizedMessage
+        }
     }
 
     Dialog(onDismissRequest={ if(!busy) { persistDraft(); onDismiss() } }, properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=true)) {
@@ -187,7 +195,11 @@ private fun TwoChanPostingDialog(
                                             val (token,next)=api.clickCaptcha((captcha as? PostingCaptchaStart.Captcha)?.id ?: return@launch,index)
                                             if(token!=null) { captchaStep=null; captchaVisible=false; val proof=challenge?.let { api.solve(it) }; send(token,proof) }
                                             else captchaStep=next
-                                        } catch(e:Exception) { message=e.localizedMessage }
+                                        } catch(cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch(cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch(e:Exception) { message=e.localizedMessage }
                                         finally { busy=false }
                                     }
                                 },enabled=!busy) { Image(bmp,null,Modifier.size(48.dp)) }

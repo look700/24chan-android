@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.chan24.android.data.AppNavigationStore
 import app.chan24.android.data.BoardLibraryStore
@@ -399,6 +400,7 @@ private fun PostingSettingsContent() {
             scope.launch {
                 busy = true
                 status = try { api.passLogin(passcode); passcode = ""; "Пасскод принят сервером. Сессия создана." }
+                    catch (cancelled: CancellationException) { throw cancelled }
                     catch (e: Exception) { e.localizedMessage ?: "Не удалось войти." }
                 busy = false
             }
@@ -407,6 +409,7 @@ private fun PostingSettingsContent() {
             scope.launch {
                 busy = true
                 status = try { if (api.passSessionActive()) "Сервер подтвердил активную сессию без CAPTCHA." else "Сессия не действует; потребуется CAPTCHA или повторный вход." }
+                    catch (cancelled: CancellationException) { throw cancelled }
                     catch (e: Exception) { e.localizedMessage ?: "Не удалось проверить сессию." }
                 busy = false
             }

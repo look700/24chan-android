@@ -170,19 +170,19 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [ ] Paranoia-mode policy for local persistence and cleanup.
 
 ## 10. Posting, sessions, and drafts
-- [ ] 2ch posting API and session/challenge lifecycle.
-- [ ] CAPTCHA image loading, refresh, answer entry, and multi-step challenge handling.
+- [~] 2ch posting API, persisted cookie session, passcode login, CAPTCHA and SHA-512 challenge; more protocol regression coverage remains.
+- [~] CAPTCHA image/keyboard loading, emoji selection, and multi-step challenge handling; explicit manual refresh remains.
 - [ ] Create new thread and reply to existing thread.
-- [ ] Post name and board-specific posting options.
-- [ ] Persist, rename, load, and delete multiple 2ch drafts per board/thread.
-- [ ] Persist 4chan drafts and board-name metadata.
+- [~] Default names, subject, sage, and OP mark options are implemented; full board-specific option parity remains.
+- [~] One automatically persisted 2ch draft per board/thread with delete-all controls; named multiple drafts remain.
+- [x] 4chan WebView draft persistence and board-specific default names.
 - [ ] 4chan session/pass login state, validation, and explicit session clearing.
-- [ ] 4chan posting flow and board-specific constraints.
-- [ ] Attachment picker for images, GIF, video, and audio.
-- [ ] Attachment limits: maximum 4 files and 40 MiB total (subject to live server constraints).
+- [~] Official 4chan form runs in an allowlisted WebView with CAPTCHA and site-native validation; native Compose form remains.
+- [x] Attachment picker for images, GIF, video, and audio.
+- [x] Attachment limits: maximum 4 files and 40 MiB total (subject to live server constraints).
 - [ ] Resize/compress large still images while preserving transparency and animation/video bytes.
 - [ ] Strip image metadata when enabled.
-- [ ] Generate privacy-safe attachment names and validate MIME/extension.
+- [x] Generate privacy-safe attachment names and validate MIME/extension.
 - [ ] Never automatically replay a submission after ambiguous transport failure.
 - [ ] Distinguish rejected, accepted, and uncertain submission results.
 - [ ] Track own posts only after confirmed successful submission.
