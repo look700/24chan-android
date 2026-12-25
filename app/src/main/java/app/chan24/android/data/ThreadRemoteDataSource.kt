@@ -1,10 +1,9 @@
 package app.chan24.android.data
 
 import app.chan24.android.domain.ThreadPost
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
 
-internal data class RemoteThreadResult(
+data class RemoteThreadResult(
     val posts: List<ThreadPost>?,
     val rawPayload: String?,
     val lastModified: String?,
@@ -57,7 +56,7 @@ class ThreadRemoteDataSource(private val http: HttpClient) {
         return buildJsonObject {
             put("threads", buildJsonArray {
                 add(buildJsonObject {
-                    put("posts", buildJsonArray { merged.toSortedMap().values.forEach(::add) })
+                    put("posts", buildJsonArray { merged.toSortedMap().values.forEach { add(it) } })
                 })
             })
         }.toString()
