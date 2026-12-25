@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
@@ -69,6 +70,8 @@ class OfflineDownloadManager(
                 val snapshot = withContext(Dispatchers.IO) {
                     try {
                         threadRepository.loadThread(boardId, threadNumber, forceFullRefresh = archiveStore.contains(boardId, threadNumber))
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (error: Exception) {
                         threadRepository.cachedThread(boardId, threadNumber)
                             ?: archiveStore.readThread(boardId, threadNumber)
@@ -126,6 +129,8 @@ class OfflineDownloadManager(
                 archiveSessionStarted = true
                 val snapshot = prepared ?: try {
                     threadRepository.loadThread(boardId, threadNumber)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     threadRepository.cachedThread(boardId, threadNumber)
                         ?: archiveStore.readThread(boardId, threadNumber)
@@ -192,7 +197,7 @@ class OfflineDownloadManager(
             } catch (error: Exception) {
                 updateJob(id) { it.copy(error = error.message ?: "Ошибка офлайн-загрузки", isPaused = false, currentFileName = null) }
             } finally {
-                if (archiveSessionStarted) archiveStore.finishDownload()
+                if (archiveSessionStarted) withContext(NonCancellable) { archiveStore.finishDownload() }
                 pauseSignals.remove(id)
                 running.remove(id)
                 persistJobs()

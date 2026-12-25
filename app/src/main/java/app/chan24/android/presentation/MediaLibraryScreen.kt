@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,8 +61,14 @@ fun MediaLibraryScreen(
     var filter by rememberSaveable { mutableStateOf("all") }
     var sort by rememberSaveable { mutableStateOf("newest") }
     var cachedMedia by remember { mutableStateOf<List<CachedMediaRow>>(emptyList()) }
+    var archivedMedia by remember { mutableStateOf<List<CachedMediaRow>>(emptyList()) }
     var cacheScanning by remember { mutableStateOf(false) }
+    var archiveScanning by remember { mutableStateOf(false) }
     var cacheRefresh by rememberSaveable { mutableIntStateOf(0) }
+    var archiveRefresh by rememberSaveable { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val favoritePreferences = remember { context.getSharedPreferences("media-library", android.content.Context.MODE_PRIVATE) }
+    var favoriteIds by remember { mutableStateOf(favoritePreferences.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
     var pendingRemoval by remember { mutableStateOf<SavedMediaEntry?>(null) }
     var pendingArchiveRemoval by remember { mutableStateOf<OfflineArchiveEntry?>(null) }
     val scope = rememberCoroutineScope()
@@ -70,6 +77,41 @@ fun MediaLibraryScreen(
         store.reconcile()
         archiveStore.reconcile()
     }
+    LaunchedEffect(archives, archiveRefresh) {
+        archiveScanning = true
+        try {
+            val indexed = mutableListOf<CachedMediaRow>()
+            for (batch in archives.chunked(3)) {
+                val results = coroutineScope {
+                    batch.map { entry ->
+                        async {
+                            val snapshot = archiveStore.readThread(entry.boardId, entry.threadNumber)
+                                ?: return@async emptyList()
+                            snapshot.posts.flatMap { post ->
+                                post.files.mapNotNull { file ->
+                                    if (!archiveStore.hasMedia(entry.boardId, file.path)) return@mapNotNull null
+                                    CachedMediaRow(
+                                        id = "${entry.boardId}/${entry.threadNumber}/${post.number}/${file.path}",
+                                        boardId = entry.boardId, threadNumber = entry.threadNumber,
+                                        threadTitle = entry.title, postNumber = post.number,
+                                        name = file.name, sizeKb = file.sizeKb, kind = file.kind,
+                                        timestamp = post.timestamp
+                                    )
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+                results.forEach(indexed::addAll)
+            }
+            archivedMedia = indexed.distinctBy { it.id }.sortedWith(
+                compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() }
+            )
+        } finally {
+            archiveScanning = false
+        }
+    }
+
     LaunchedEffect(library.bookmarks, library.history, cacheRefresh) {
         cacheScanning = true
         try {
@@ -111,18 +153,24 @@ fun MediaLibraryScreen(
         }
     }
 
-    fun matchesType(kind: MediaKind): Boolean = when (filter) {
+    fun matchesType(kind: MediaKind, id: String): Boolean = when (filter) {
         "images" -> kind == MediaKind.IMAGE || kind == MediaKind.GIF
         "video" -> kind == MediaKind.VIDEO || kind == MediaKind.VLC
         "audio" -> kind == MediaKind.AUDIO
         "other" -> kind == MediaKind.OTHER
+        "favorites" -> id in favoriteIds
         else -> true
+    }
+    fun toggleFavorite(id: String) {
+        val updated = if (id in favoriteIds) favoriteIds - id else favoriteIds + id
+        favoriteIds = updated
+        favoritePreferences.edit().putStringSet("favorites", updated).apply()
     }
     val visibleSaved = remember(saved, query, filter, sort) {
         saved.filter { item ->
             (query.isBlank() || item.name.contains(query, true) ||
                 item.boardId.contains(query, true) || item.threadTitle.contains(query, true) ||
-                item.postNumber.toString().contains(query)) && matchesType(item.kind)
+                item.postNumber.toString().contains(query)) && matchesType(item.kind, item.id)
         }.let { values ->
             when (sort) {
                 "oldest" -> values.sortedBy { it.savedAt }
@@ -133,7 +181,22 @@ fun MediaLibraryScreen(
             }
         }
     }
-    val visibleCache = remember(cachedMedia, query, filter, sort) {
+    val visibleArchived = remember(archivedMedia, query, filter, sort, favoriteIds) {
+        archivedMedia.filter { item ->
+            (query.isBlank() || item.name.contains(query, true) ||
+                item.boardId.contains(query, true) || item.threadTitle.contains(query, true) ||
+                item.postNumber.toString().contains(query)) && matchesType(item.kind, item.id)
+        }.let { values ->
+            when (sort) {
+                "oldest" -> values.sortedBy { it.timestamp }
+                "largest" -> values.sortedByDescending { it.sizeKb }
+                "name" -> values.sortedBy { it.name.lowercase() }
+                "source" -> values.sortedWith(compareBy<CachedMediaRow> { it.boardId }.thenBy { it.threadNumber })
+                else -> values.sortedByDescending { it.timestamp }
+            }
+        }
+    }
+    val visibleCache = remember(cachedMedia, query, filter, sort, favoriteIds) {
         cachedMedia.filter { item ->
             (query.isBlank() || item.name.contains(query, true) ||
                 item.boardId.contains(query, true) || item.threadTitle.contains(query, true) ||
@@ -158,6 +221,7 @@ fun MediaLibraryScreen(
                         Text(
                             when (section) {
                                 "saved" -> "Сохранённые оригиналы · ${saved.size}"
+                                "downloaded" -> "Оригиналы из офлайн-архивов · ${archivedMedia.size}"
                                 "cache" -> "Оригиналы из кэша · ${cachedMedia.size}"
                                 else -> "Офлайн-архивы"
                             },
@@ -172,6 +236,11 @@ fun MediaLibraryScreen(
                             Text("Обновить")
                         }
                     }
+                    if (section == "downloaded") {
+                        TextButton(onClick = { archiveRefresh++ }, enabled = !archiveScanning) {
+                            Text("Обновить")
+                        }
+                    }
                     if (section == "archives" && (archives.isNotEmpty() || jobs.isNotEmpty())) {
                         TextButton(onClick = { scope.launch { downloadManager.clearAll() } }) {
                             Text("Удалить всё")
@@ -182,8 +251,9 @@ fun MediaLibraryScreen(
         }
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            PrimaryTabRow(selectedTabIndex = when (section) { "cache" -> 1; "archives" -> 2; else -> 0 }) {
+            PrimaryTabRow(selectedTabIndex = when (section) { "downloaded" -> 1; "cache" -> 2; "archives" -> 3; else -> 0 }) {
                 Tab(section == "saved", { section = "saved" }, text = { Text("Сохранённое") })
+                Tab(section == "downloaded", { section = "downloaded" }, text = { Text("Файлы архивов") })
                 Tab(section == "cache", { section = "cache" }, text = { Text("Кэш") })
                 Tab(section == "archives", { section = "archives" }, text = { Text("Архивы") })
             }
@@ -197,7 +267,7 @@ fun MediaLibraryScreen(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("all" to "Все", "images" to "Фото", "video" to "Видео", "audio" to "Аудио", "other" to "Другие").forEach { (key, title) ->
+                    listOf("all" to "Все", "images" to "Фото", "video" to "Видео", "audio" to "Аудио", "other" to "Другие", "favorites" to "Избранное").forEach { (key, title) ->
                         FilterChip(selected = filter == key, onClick = { filter = key }, label = { Text(title) })
                     }
                 }
@@ -229,7 +299,35 @@ fun MediaLibraryScreen(
                                 source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()}",
                                 onOpen = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) },
-                                trailing = { TextButton(onClick = { pendingRemoval = item }) { Text("Удалить") } }
+                                trailing = {
+                                    Row {
+                                        TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") }
+                                        TextButton(onClick = { pendingRemoval = item }) { Text("Удалить") }
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+                "downloaded" -> when {
+                    archiveScanning -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CircularProgressIndicator()
+                            Text("Индексируем оригиналы офлайн-архивов…")
+                        }
+                    }
+                    visibleArchived.isEmpty() -> EmptyMediaState(
+                        if (archivedMedia.isEmpty()) "В сохранённых тредах пока нет доступных оригиналов вложений."
+                        else "По запросу ничего не найдено."
+                    )
+                    else -> LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(visibleArchived, key = { it.id }) { item ->
+                            MediaLibraryRow(
+                                name = item.name,
+                                source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
+                                details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · офлайн-оригинал",
+                                onOpen = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) },
+                                trailing = { TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") } }
                             )
                         }
                     }
@@ -251,7 +349,8 @@ fun MediaLibraryScreen(
                                 name = item.name,
                                 source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · локальный оригинал",
-                                onOpen = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) }
+                                onOpen = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) },
+                                trailing = { TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") } }
                             )
                         }
                     }
