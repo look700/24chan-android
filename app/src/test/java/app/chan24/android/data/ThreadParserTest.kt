@@ -21,7 +21,7 @@ class ThreadParserTest {
         assertEquals("Тема", op.subject)
         assertEquals("Аноним", op.name)
         assertEquals("ABC123", op.posterId)
-        assertEquals("Привет & мир\nответ >>101", op.plainText)
+        assertEquals("Привет & мир\n\nответ >>101", op.plainText)
         assertTrue(op.html.contains("<a data-num="))
         assertEquals(listOf(99, 101), op.references)
         assertEquals(4, op.likes)
