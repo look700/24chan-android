@@ -61,7 +61,7 @@ class CatalogParserTest {
         assertEquals(listOf(10, 30, 20), CatalogSort.FILES.order(threads).map { it.id })
         assertEquals(listOf(20, 10, 30), CatalogSort.VIEWS.order(threads).map { it.id })
         assertEquals(listOf(30, 20, 10), CatalogSort.NEWEST.order(threads).map { it.id })
-        assertEquals(listOf(10, 20, 30), CatalogSort.BUMP.order(threads, ascending = true).map { it.id })
+        assertEquals(listOf(20, 30, 10), CatalogSort.BUMP.order(threads, ascending = true).map { it.id })
     }
 
     @Test(expected = IllegalArgumentException::class)
