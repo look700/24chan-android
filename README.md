@@ -44,7 +44,7 @@ The iOS application at [look700/24chan-ios](https://github.com/look700/24chan-io
 - Android Gradle Plugin 9.6.0
 - Gradle 9.9.3
 - JDK 17
-- Compile/target SDK 37; minimum SDK 26
-- Jetpack Compose BOM 2026.12.00
+- Compile/target SDK 36; minimum SDK 26
+- Jetpack Compose BOM 2026.06.01
 
 See [Android architecture](docs/ANDROID_ARCHITECTURE.md) and the [feature-parity checklist](docs/FEATURE_PARITY.md) for implementation boundaries and remaining work.
