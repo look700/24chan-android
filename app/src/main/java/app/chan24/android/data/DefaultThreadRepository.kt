@@ -1,0 +1,73 @@
+package app.chan24.android.data
+
+import android.content.Context
+import app.chan24.android.domain.ThreadRepository
+import app.chan24.android.domain.ThreadSnapshot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.IOException
+
+class DefaultThreadRepository(context: Context, private val remote: ThreadRemoteDataSource) : ThreadRepository {
+    private val cache = ThreadCache(context.applicationContext)
+    private val locks = mutableMapOf<String, Mutex>()
+    private fun lockFor(key: String): Mutex = synchronized(locks) { locks.getOrPut(key) { Mutex() } }
+
+    override suspend fun cachedThread(boardId: String, threadNumber: Int): ThreadSnapshot? {
+        val cached = cache.read(boardId, threadNumber) ?: return null
+        return runCatching { ThreadSnapshot(boardId, threadNumber, parse(boardId, cached.rawPayload), cached.lastFullRefreshAt) }.getOrNull()
+    }
+
+    override suspend fun loadThread(boardId: String, threadNumber: Int, forceFullRefresh: Boolean): ThreadSnapshot =
+        lockFor("$boardId/$threadNumber").withLock {
+            val now = System.currentTimeMillis()
+            val cached = cache.read(boardId, threadNumber)
+            val cachedPosts = cached?.let { runCatching { parse(boardId, it.rawPayload) }.getOrNull() }
+            if (boardId.startsWith("4:")) {
+                val validator = if (cachedPosts != null && !forceFullRefresh) cached?.lastModified else null
+                val response = remote.fetch(boardId, threadNumber, validator)
+                if (response.notModified) {
+                    if (cachedPosts != null && cached != null)
+                        return@withLock ThreadSnapshot(boardId, threadNumber, cachedPosts, cached.lastFullRefreshAt)
+                    val recovered = remote.fetch(boardId, threadNumber, null)
+                    val raw = recovered.rawPayload ?: throw IOException("4chan вернул 304 без локальной копии")
+                    val posts = recovered.posts ?: parse(boardId, raw)
+                    cache.write(boardId, threadNumber, raw, recovered.lastModified)
+                    return@withLock ThreadSnapshot(boardId, threadNumber, posts, now)
+                }
+                val raw = response.rawPayload ?: throw IOException("Пустой ответ 4chan")
+                val posts = response.posts ?: parse(boardId, raw)
+                cache.write(boardId, threadNumber, raw, response.lastModified)
+                return@withLock ThreadSnapshot(boardId, threadNumber, posts, now)
+            }
+
+            val lastFull = cached?.lastFullRefreshAt ?: 0L
+            val needsFull = forceFullRefresh || cachedPosts == null || lastFull <= 0L || now - lastFull >= FULL_REFRESH_INTERVAL_MS
+            if (!needsFull && cachedPosts != null && cached != null) {
+                try {
+                    val lastNumber = cachedPosts.lastOrNull()?.number ?: throw IllegalStateException("В кэше 2ch отсутствуют посты")
+                    val delta = remote.fetchTwoChanDelta(boardId, threadNumber, lastNumber)
+                    val mergedRaw = remote.mergeTwoChan(cached.rawPayload, delta)
+                    val posts = parse(boardId, mergedRaw)
+                    cache.write(boardId, threadNumber, mergedRaw)
+                    return@withLock ThreadSnapshot(boardId, threadNumber, posts, lastFull)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    if (error !is IllegalArgumentException && error !is IllegalStateException &&
+                        (error !is HttpStatusException || error.statusCode !in setOf(404, 405))) throw error
+                    // Недоступный incremental endpoint: восстановление полным ответом.
+                }
+            }
+            val response = remote.fetch(boardId, threadNumber)
+            val raw = response.rawPayload ?: throw IOException("Пустой ответ 2ch")
+            val posts = response.posts ?: parse(boardId, raw)
+            cache.write(boardId, threadNumber, raw, fullRefreshAt = now)
+            ThreadSnapshot(boardId, threadNumber, posts, now)
+        }
+
+    private fun parse(boardId: String, raw: String) =
+        if (boardId.startsWith("4:")) ThreadParser.parseFourChan(raw, boardId) else ThreadParser.parseTwoChan(raw)
+
+    companion object { private const val FULL_REFRESH_INTERVAL_MS = 15 * 60 * 1000L }
+}
