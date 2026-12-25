@@ -135,7 +135,11 @@ class MainActivity : ComponentActivity() {
                                 onBack = { settingsCategory = null },
                                 navigationStore = navigationStore,
                                 boardLibraryStore = boardLibraryStore,
-                                threadLibraryStore = threadLibraryStore
+                                threadLibraryStore = threadLibraryStore,
+                                archiveStore = offlineArchiveStore,
+                                downloadManager = offlineDownloadManager,
+                                onOpenThread = openLibraryThread,
+                                onOpenMediaLibrary = { selectedTab = AppTab.MEDIA; settingsCategory = null }
                             )
                             board != null && selectedThread > 0 -> {
                                 val title = if (board.service == BoardService.FOUR_CHAN)

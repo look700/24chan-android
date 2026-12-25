@@ -97,7 +97,7 @@ fun OfflineArchiveManagementScreen(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick={scope.launch { busy=true; try { archiveStore.reconcile() } finally { busy=false } },enabled=!busy) {
+                TextButton(onClick={scope.launch { busy=true; try { archiveStore.reconcile() } finally { busy=false } }},enabled=!busy) {
                     Text(if(busy) "Проверяю…" else "Проверить")
                 }
             }
