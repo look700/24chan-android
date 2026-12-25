@@ -130,15 +130,17 @@ fun ThreadReaderScreen(
                 }
                 TextButton(
                     onClick = {
-                        offlineDownloadManager.request(
+                        if (archiveJob?.error != null) offlineDownloadManager.retry(archiveJob.id)
+                        else offlineDownloadManager.request(
                             state.boardId, state.threadNumber,
                             state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}"
                         )
                     },
-                    enabled = !state.isLoading && archiveJob == null && !archivePreparing
+                    enabled = !state.isLoading && (archiveJob == null || archiveJob.error != null) && !archivePreparing
                 ) {
                     Text(when {
                         archivePreparing -> "Оценка…"
+                        archiveJob?.error != null -> "Повторить офлайн"
                         archiveJob != null -> "Загрузка…"
                         offlineDownloadManager.isArchived(state.boardId, state.threadNumber) -> "Обновить офлайн"
                         else -> "Офлайн"

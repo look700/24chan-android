@@ -68,7 +68,7 @@ fun MediaLibraryScreen(
     var archiveRefresh by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
     val favoritePreferences = remember { context.getSharedPreferences("media-library", android.content.Context.MODE_PRIVATE) }
-    var favoriteIds by remember { mutableStateOf(favoritePreferences.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
+    var favoriteIds by remember { mutableStateOf(favoritePreferences.getStringSet("favorites", mutableSetOf())?.toSet() ?: emptySet()) }
     var pendingRemoval by remember { mutableStateOf<SavedMediaEntry?>(null) }
     var pendingArchiveRemoval by remember { mutableStateOf<OfflineArchiveEntry?>(null) }
     val scope = rememberCoroutineScope()
@@ -166,7 +166,7 @@ fun MediaLibraryScreen(
         favoriteIds = updated
         favoritePreferences.edit().putStringSet("favorites", updated).apply()
     }
-    val visibleSaved = remember(saved, query, filter, sort) {
+    val visibleSaved = remember(saved, query, filter, sort, favoriteIds) {
         saved.filter { item ->
             (query.isBlank() || item.name.contains(query, true) ||
                 item.boardId.contains(query, true) || item.threadTitle.contains(query, true) ||
@@ -200,7 +200,7 @@ fun MediaLibraryScreen(
         cachedMedia.filter { item ->
             (query.isBlank() || item.name.contains(query, true) ||
                 item.boardId.contains(query, true) || item.threadTitle.contains(query, true) ||
-                item.postNumber.toString().contains(query)) && matchesType(item.kind)
+                item.postNumber.toString().contains(query)) && matchesType(item.kind, item.id)
         }.let { values ->
             when (sort) {
                 "oldest" -> values.sortedBy { it.timestamp }

@@ -147,26 +147,26 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [ ] Toggle media visibility without disabling gallery.
 - [ ] Show/hide filename extension and file size.
 - [ ] Reverse image search and external media actions.
-- [ ] Media library sections: saved media, downloaded-thread media, and cache.
+- [x] Media library sections: saved media, downloaded-thread media, and cache; archive management is also available.
 - [ ] Media library sorting, source information, filenames, section preferences, and grid sizing.
-- [ ] Saved media records, origins, batch saves, missing-file reconciliation.
+- [x] Saved media records, source origins, save from posts, and missing-file reconciliation.
 - [ ] Save images/videos to device gallery and share/export files.
 
 ## 9. Downloads and offline archives
 - [ ] User-initiated thread download with explicit confirmation and preparation errors.
-- [ ] Download thread JSON plus all referenced media into persistent archive.
-- [ ] Separate temporary HTTP/media caches from user-owned offline archives.
-- [ ] Offline thread reading independent of remote availability.
+- [~] Persistent thread snapshots plus original media downloads; optional thumbnails and byte-level progress remain.
+- [x] Separate temporary HTTP/media caches from user-owned offline archives.
+- [~] Reader falls back to persistent archive snapshots when the regular thread cache is absent; full offline media/gallery coverage remains.
 - [ ] Download queue with progress, pause, resume, cancel, retry, and per-thread state.
 - [ ] Persist recovery records and resume/repair interrupted downloads after process death.
 - [ ] Validate filenames, paths, MIME types, sizes, redirects, and content ownership.
-- [ ] Archive integrity checks: missing thread payloads and missing media.
-- [ ] Shared-media ownership tracking; delete media only when no retained archive references it.
-- [ ] Safe orphan cleanup; preserve data if archive metadata cannot be verified.
+- [~] Reconcile missing thread files and detect missing archived media; deeper corruption repair remains.
+- [x] Shared-media ownership manifests; remove media only when no retained archive references it.
+- [x] Safe orphan cleanup preserves media if any retained archive manifest cannot be read.
 - [ ] Filter offline archives by board and search.
 - [ ] Multi-select archive deletion and storage accounting.
 - [ ] Export archive/media to Files, Photos, and Android share targets.
-- [ ] Storage management by cache/archive/saved-media category and clear operations.
+- [~] Archive list shows stored size and supports individual/all archive removal; cross-category storage dashboard remains.
 - [ ] Paranoia-mode policy for local persistence and cleanup.
 
 ## 10. Posting, sessions, and drafts
@@ -238,7 +238,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [ ] Accessibility semantics, TalkBack, keyboard, large fonts, and contrast.
 - [ ] Performance tests for long threads, large catalogs, image decoding, and cache eviction.
 - [ ] Memory/leak review for media/player lifecycle and concurrent downloads.
-- [ ] Network failure, offline, timeout, cancellation, process death, and corrupted-file scenarios.
+- [~] Offline fallback, retry, pause/resume between files, cancellation, and interrupted-job recovery are implemented; automated lifecycle/corruption coverage remains.
 - [ ] Dependency/license and security review.
 - [ ] Release build, signing configuration, versioning, and CI artifact.
 - [ ] User-facing documentation and known limitations.

@@ -146,7 +146,7 @@ class OfflineArchiveStore(context: Context) {
                 mutableEntries.value = valid
                 persist()
             }
-            cleanupUnreferencedMedia()
+            if (activeDownloads == 0) cleanupUnreferencedMedia()
         }
     }
 
@@ -162,7 +162,8 @@ class OfflineArchiveStore(context: Context) {
     private fun cleanupUnreferencedMedia() {
         val retained = mutableSetOf<String>()
         root.listFiles()?.filter { it.isFile && it.name.endsWith(".thread.json") }?.forEach { file ->
-            runCatching { mediaKeys(file) }.getOrDefault(emptySet()).forEach(retained::add)
+            val keys = readMediaKeys(file) ?: return
+            keys.forEach(retained::add)
         }
         val retainedDigests = retained.mapTo(mutableSetOf(), ::digest)
         mediaRoot.listFiles()?.filter { it.isFile && it.extension == "bin" }?.forEach { file ->
@@ -170,10 +171,14 @@ class OfflineArchiveStore(context: Context) {
         }
     }
 
-    private fun mediaKeys(file: File): Set<String> = runCatching {
-        val array = JSONObject(file.readText(Charsets.UTF_8)).optJSONArray("archiveMediaKeys") ?: JSONArray()
+    private fun mediaKeys(file: File): Set<String> = readMediaKeys(file) ?: emptySet()
+
+    private fun readMediaKeys(file: File): Set<String>? = try {
+        val array = JSONObject(file.readText(Charsets.UTF_8)).optJSONArray("archiveMediaKeys") ?: return emptySet()
         (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }.toSet()
-    }.getOrDefault(emptySet())
+    } catch (_: Exception) {
+        null
+    }
 
     private fun encodeSnapshot(snapshot: ThreadSnapshot): JSONObject = JSONObject().apply {
         put("boardId", snapshot.boardId)
