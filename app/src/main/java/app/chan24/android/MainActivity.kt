@@ -17,21 +17,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModelProvider
 import app.chan24.android.data.*
 import app.chan24.android.domain.Board
 import app.chan24.android.domain.BoardService
+import app.chan24.android.domain.AppTab
 import app.chan24.android.presentation.*
-
-private enum class AppTab(val title: String, val symbol: String) {
-    BOARDS("Доски", "▦"),
-    FAVORITES("Избранное", "★"),
-    MEDIA("Медиа", "▧"),
-    BOOKMARKS("Треды", "▤"),
-    HISTORY("История", "◷"),
-    SETTINGS("Настройки", "⚙")
-}
 
 class MainActivity : ComponentActivity() {
     private val httpClient by lazy { HttpClient() }
@@ -41,6 +34,7 @@ class MainActivity : ComponentActivity() {
     private val mediaRepository by lazy { MediaRepository(applicationContext) }
     private val boardLibraryStore by lazy { BoardLibraryStore(applicationContext) }
     private val threadLibraryStore by lazy { ThreadLibraryStore(applicationContext) }
+    private val navigationStore by lazy { AppNavigationStore(applicationContext) }
     private val boardViewModel: BoardCatalogViewModel by lazy {
         ViewModelProvider(this, BoardCatalogViewModelFactory(boardRepository))[BoardCatalogViewModel::class.java]
     }
@@ -56,10 +50,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            val navigationState by navigationStore.state.collectAsStateWithLifecycle()
+            val visibleTabs = navigationState.visibleTabs
             var selectedTab by rememberSaveable { mutableStateOf(AppTab.BOARDS) }
             var selectedBoard by remember { mutableStateOf<Board?>(null) }
             var selectedThread by rememberSaveable { mutableIntStateOf(0) }
             var settingsCategory by rememberSaveable { mutableStateOf<String?>(null) }
+
+            LaunchedEffect(selectedTab, visibleTabs) {
+                if (selectedTab !in visibleTabs) selectedTab = visibleTabs.firstOrNull() ?: AppTab.BOARDS
+            }
 
             val openLibraryThread: (String, Int, String) -> Unit = { boardId, number, title ->
                 val found = boardViewModel.state.value.boards.firstOrNull { it.id == boardId }
@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
                     isNsfw = false
                 )
                 boardLibraryStore.visit(boardId)
-                threadLibraryStore.visitThread(boardId, number, title)
+                threadLibraryStore.visitThread(boardId, number, title, allowHistory = navigationState.historyEnabled)
                 selectedThread = number
                 selectedTab = AppTab.BOARDS
                 settingsCategory = null
@@ -90,16 +90,18 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Scaffold(
                     bottomBar = {
-                        if (!inReader) {
+                        if (!inReader || !navigationState.autoHideBottomBar) {
                             NavigationBar {
-                                AppTab.entries.forEach { tab ->
+                                visibleTabs.forEach { tab ->
                                     NavigationBarItem(
                                         selected = selectedTab == tab,
                                         onClick = {
                                             if (selectedTab == tab) {
-                                                selectedBoard = null
-                                                selectedThread = 0
-                                                settingsCategory = null
+                                                if (navigationState.reselectTabReturnsToRoot) {
+                                                    selectedBoard = null
+                                                    selectedThread = 0
+                                                    settingsCategory = null
+                                                }
                                             } else {
                                                 selectedTab = tab
                                                 settingsCategory = null
@@ -119,7 +121,10 @@ class MainActivity : ComponentActivity() {
                         when {
                             settingsCategory != null -> SettingsCategoryScreen(
                                 category = settingsCategory!!,
-                                onBack = { settingsCategory = null }
+                                onBack = { settingsCategory = null },
+                                navigationStore = navigationStore,
+                                boardLibraryStore = boardLibraryStore,
+                                threadLibraryStore = threadLibraryStore
                             )
                             board != null && selectedThread > 0 -> {
                                 val title = if (board.service == BoardService.FOUR_CHAN)
@@ -132,7 +137,7 @@ class MainActivity : ComponentActivity() {
                                     "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
                                 ThreadCatalogScreen(board.id, title, threadCatalogViewModel(board.id), threadLibraryStore,
                                     onBack = { selectedBoard = null }, onOpenThread = { thread ->
-                                        threadLibraryStore.visitThread(board.id, thread.id, thread.title)
+                                        threadLibraryStore.visitThread(board.id, thread.id, thread.title, allowHistory = navigationState.historyEnabled)
                                         selectedThread = thread.id
                                     })
                             }

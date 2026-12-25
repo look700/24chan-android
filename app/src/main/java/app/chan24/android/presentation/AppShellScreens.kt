@@ -12,6 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.chan24.android.data.AppNavigationStore
+import app.chan24.android.data.BoardLibraryStore
+import app.chan24.android.data.ThreadLibraryStore
+import app.chan24.android.domain.AppTab
 
 private data class SettingsEntry(val id: String, val title: String, val subtitle: String, val icon: String)
 
@@ -19,6 +24,7 @@ private val settingsEntries = listOf(
     SettingsEntry("appearance", "Темы и оформление", "Цветовая схема, шрифт и плотность интерфейса", "🎨"),
     SettingsEntry("catalog", "Каталоги", "Вид сетки, колонки, сортировка и обновление", "▦"),
     SettingsEntry("media", "Медиа и медиатека", "Просмотр, воспроизведение и параметры вложений", "▧"),
+    SettingsEntry("navigation", "Вкладки и панели", "Порядок разделов, видимость и поведение навигации", "⇄"),
     SettingsEntry("reading", "Чтение", "Плотность постов, панели и автообновление", "☷"),
     SettingsEntry("filters", "Фильтры содержимого", "18+, скрытые слова и правила фильтрации", "▽"),
     SettingsEntry("privacy", "Приватность и поведение", "История, локальные данные и режим паранойи", "◉"),
@@ -49,6 +55,11 @@ fun SettingsHomeScreen(onOpenCategory: (String) -> Unit) {
                 item { Text("Интерфейс", Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp),
                     style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
                 items(entries.filter { it.id in setOf("appearance", "catalog", "media") }, key = { it.id }) {
+                    SettingsRow(it, onOpenCategory)
+                }
+                item { Text("Навигация", Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+                items(entries.filter { it.id == "navigation" }, key = { it.id }) {
                     SettingsRow(it, onOpenCategory)
                 }
                 item { Text("Чтение", Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
@@ -89,9 +100,17 @@ private fun SettingsRow(entry: SettingsEntry, onClick: (String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsCategoryScreen(category: String, onBack: () -> Unit) {
+fun SettingsCategoryScreen(
+    category: String,
+    onBack: () -> Unit,
+    navigationStore: AppNavigationStore,
+    boardLibraryStore: BoardLibraryStore,
+    threadLibraryStore: ThreadLibraryStore
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    val navigationState by navigationStore.state.collectAsStateWithLifecycle()
+    val boardState by boardLibraryStore.state.collectAsStateWithLifecycle()
     var revision by remember { mutableIntStateOf(0) }
     fun bool(key: String, default: Boolean) = prefs.getBoolean(key, default)
     fun setBool(key: String, value: Boolean) { prefs.edit().putBoolean(key, value).apply(); revision++ }
@@ -121,12 +140,16 @@ fun SettingsCategoryScreen(category: String, onBack: () -> Unit) {
                     PreferenceToggle("Скрывать медиа при чтении", bool("readingHideMedia", false), { setBool("readingHideMedia", it) })
                     PreferenceInfo("Плотность постов и поведение панелей будут применяться единым слоем оформления, чтобы одинаково работать во всех экранах.")
                 }
+                "navigation" -> NavigationSettingsContent(navigationStore)
                 "filters" -> {
-                    PreferenceToggle("Скрывать доски 18+", bool("hideNSFW", false), { setBool("hideNSFW", it) })
+                    PreferenceToggle("Скрывать доски 18+", boardState.hideNsfw, boardLibraryStore::setHideNsfw)
                     PreferenceInfo("Редактор скрытых слов, правил и исключений будет перенесён вместе с механизмом фильтрации.")
                 }
                 "privacy" -> {
-                    PreferenceToggle("Отключить историю", bool("disableHistory", false), { setBool("disableHistory", it) })
+                    PreferenceToggle("Отключить историю", !navigationState.historyEnabled, { disabled ->
+                        navigationStore.setHistoryEnabled(!disabled)
+                        if (disabled) threadLibraryStore.clearHistory()
+                    })
                     PreferenceToggle("Режим паранойи", bool("paranoia", false), { setBool("paranoia", it) })
                     PreferenceInfo("При включении отключения истории очистка уже сохранённых записей и запрет новых записей будут связаны с хранилищем в следующем этапе.")
                 }
@@ -144,6 +167,38 @@ fun SettingsCategoryScreen(category: String, onBack: () -> Unit) {
         }
     }
     @Suppress("UNUSED_EXPRESSION") revision
+}
+
+@Composable
+private fun NavigationSettingsContent(store: AppNavigationStore) {
+    val state by store.state.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxWidth()) {
+        PreferenceToggle("Автоматически скрывать нижнюю панель в открытом треде",
+            state.autoHideBottomBar, store::setAutoHideBottomBar)
+        PreferenceToggle("Повторное нажатие вкладки возвращает к началу",
+            state.reselectTabReturnsToRoot, store::setReselectTabReturnsToRoot)
+        Text("Вкладки", Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp),
+            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        state.order.forEachIndexed { index, tab ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(tab.symbol, Modifier.padding(end = 10.dp), style = MaterialTheme.typography.titleMedium)
+                Text(tab.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                if (tab != AppTab.SETTINGS) {
+                    Switch(checked = tab !in state.hiddenTabs, onCheckedChange = { store.setTabVisible(tab, it) })
+                } else {
+                    Text("Всегда", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = { store.moveTab(tab, -1) }, enabled = index > 0) { Text("↑") }
+                TextButton(onClick = { store.moveTab(tab, 1) }, enabled = index < state.order.lastIndex) { Text("↓") }
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        PreferenceInfo("Настройки сохраняются на устройстве. Вкладка «Настройки» всегда остаётся доступной; раздел «История» скрывается при отключении истории.")
+    }
 }
 
 @Composable

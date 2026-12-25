@@ -42,8 +42,8 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [x] Hide favorite boards from the general list.
 - [x] Configurable visibility for recent/pinned sections; drag reordering remains.
 - [ ] Drag-reorder pinned boards in the UI.
-- [ ] Full tab navigation parity: Boards, Favorites, Media, Bookmarks, History, Settings.
-- [ ] Reorder/hide tabs, tab-bar style, auto-hide, and reselect-tab-to-root behavior.
+- [~] Six root tabs: Boards, Favorites, Media, Bookmarks, History, Settings; Favorites groups/catalog and populated media library remain.
+- [~] Reorder/hide tabs, auto-hide bottom bar in reader, reselect-tab-to-root, and persist settings; Android uses one native Material bottom bar rather than iOS system/custom variants.
 - [ ] Restore navigation state and per-tab back stacks.
 
 ## 3. Thread catalogs
@@ -107,7 +107,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 
 ## 6. History, own posts, and replies
 - [x] Thread history with timestamps and search, individual removal, and clear action.
-- [ ] Disable history and clear accumulated history when requested.
+- [x] Disable history, clear accumulated history, hide the History tab, and stop recording new visits.
 - [ ] Track user's successfully submitted posts.
 - [ ] Detect replies quoting user's posts.
 - [ ] Own-posts and replies screens with board/thread/post search.
@@ -205,7 +205,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [ ] Respect system dynamic color only where it does not break explicit theme fidelity.
 
 ## 12. Settings, tabs, help, and diagnostics
-- [ ] Searchable settings across all categories.
+- [~] Searchable settings menu with all iOS categories and navigation preferences; many category-specific controls and behaviors remain.
 - [ ] Catalog settings: grid, columns, sort, quick filters, auto-refresh.
 - [ ] Reading settings: density, hide media, auto-refresh, top-bar behavior.
 - [ ] Media settings: inline playback, default mute/speed, expansion, metadata display.
