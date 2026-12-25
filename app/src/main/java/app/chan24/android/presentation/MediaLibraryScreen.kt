@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.data.MediaRepository
 import app.chan24.android.data.OfflineArchiveStore
+import app.chan24.android.data.OfflineDownloadManager
 import app.chan24.android.data.SavedMediaEntry
 import app.chan24.android.data.SavedMediaStore
 import app.chan24.android.data.ThreadLibraryStore
@@ -50,6 +51,7 @@ fun MediaLibraryScreen(
     threadRepository: ThreadRepository,
     mediaRepository: MediaRepository,
     archiveStore: OfflineArchiveStore,
+    downloadManager: OfflineDownloadManager,
     onOpenThread: (String, Int, String) -> Unit
 ) {
     val saved by store.entries.collectAsStateWithLifecycle()
@@ -72,12 +74,16 @@ fun MediaLibraryScreen(
     var pendingRemoval by remember { mutableStateOf<SavedMediaEntry?>(null) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(section) { if (section == "archives") section = "saved" }
-    LaunchedEffect(Unit) {
+     LaunchedEffect(Unit) {
         store.reconcile()
         archiveStore.reconcile()
     }
-    LaunchedEffect(archives, archiveRefresh) {
+    LaunchedEffect(archives, archiveRefresh, section) {
+        if (section != "downloaded") {
+            archivedMedia = emptyList()
+            archiveScanning = false
+            return@LaunchedEffect
+        }
         archiveScanning = true
         try {
             val indexed = mutableListOf<CachedMediaRow>()
@@ -112,7 +118,12 @@ fun MediaLibraryScreen(
         }
     }
 
-    LaunchedEffect(library.bookmarks, library.history, cacheRefresh) {
+    LaunchedEffect(library.bookmarks, library.history, cacheRefresh, section) {
+        if (section != "cache") {
+            cachedMedia = emptyList()
+            cacheScanning = false
+            return@LaunchedEffect
+        }
         cacheScanning = true
         try {
             val threads = (library.bookmarks.map { Triple(it.boardId, it.number, it.title) } +
@@ -213,6 +224,16 @@ fun MediaLibraryScreen(
         }
     }
 
+    if (section == "archives") {
+        OfflineArchiveManagementScreen(
+            archiveStore = archiveStore,
+            downloadManager = downloadManager,
+            onBack = { section = "saved" },
+            onOpenThread = onOpenThread
+        )
+        return
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -249,8 +270,9 @@ fun MediaLibraryScreen(
         Column(Modifier.fillMaxSize().padding(insets)) {
             PrimaryTabRow(selectedTabIndex = when (section) { "downloaded" -> 1; "cache" -> 2; else -> 0 }) {
                 Tab(section == "saved", { section = "saved" }, text = { Text("Скачанные") })
-                Tab(section == "downloaded", { section = "downloaded" }, text = { Text("Скачанные треды") })
+                Tab(section == "downloaded", { section = "downloaded" }, text = { Text("Медиа архивов") })
                 Tab(section == "cache", { section = "cache" }, text = { Text("Кэш") })
+                Tab(false, { section = "archives" }, text = { Text("Архивы") })
             }
             if (section != "archives") {
                 OutlinedTextField(

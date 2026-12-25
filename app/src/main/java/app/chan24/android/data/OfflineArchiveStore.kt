@@ -106,7 +106,7 @@ class OfflineArchiveStore(context: Context) {
             val entry = OfflineArchiveEntry(
                 id = id, boardId = snapshot.boardId, threadNumber = snapshot.threadNumber,
                 title = title, archivedAt = System.currentTimeMillis(), postCount = snapshot.posts.size,
-                mediaCount = snapshot.posts.sumOf { it.files.size }, totalBytes = totalBytes,
+                mediaCount = mediaKeys(file).size, totalBytes = totalBytes,
                 missingFiles = missingFiles
             )
             mutableEntries.value = (listOf(entry) + mutableEntries.value.filterNot { it.id == id })
@@ -207,10 +207,11 @@ class OfflineArchiveStore(context: Context) {
 
     suspend fun missingMediaCount(entry: OfflineArchiveEntry): Int? {
         val snapshot = readThread(entry.boardId, entry.threadNumber) ?: return null
+        val uniquePaths = snapshot.posts.flatMap { it.files }.mapNotNull { file ->
+            MediaUrlResolver.resolve(entry.boardId, file.path)?.toString()
+        }.distinct()
         var missing = 0
-        for (path in snapshot.posts.flatMap { it.files }.map { it.path }.filter(String::isNotBlank).distinct()) {
-            if (!hasMedia(entry.boardId, path)) missing++
-        }
+        for (path in uniquePaths) if (!hasMedia(entry.boardId, path)) missing++
         return missing
     }
 

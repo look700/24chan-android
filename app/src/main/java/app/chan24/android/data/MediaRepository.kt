@@ -73,6 +73,14 @@ class MediaRepository(context: Context) {
         val key = variant + "|" + url.toString()
         memory.get(key)?.let { return it }
         if (variant == "original") {
+            val savedFile = savedMediaStore.localFile(boardId, path)
+            if (savedFile != null) {
+                val savedBytes = withContext(Dispatchers.IO) { runCatching { savedFile.readBytes() }.getOrNull() }
+                if (savedBytes != null && savedBytes.isNotEmpty() && savedBytes.size <= maxBytes) {
+                    memory.put(key, savedBytes)
+                    return savedBytes
+                }
+            }
             val archived = archiveStore.readMedia(boardId, path)
             if (archived != null) {
                 memory.put(key, archived)

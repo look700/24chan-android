@@ -211,7 +211,7 @@ class MainActivity : ComponentActivity() {
                                 AppTab.REPLIES -> MyPostRepliesScreen(myPostsStore, openMyPost)
                                 AppTab.MEDIA -> MediaLibraryScreen(
                                     savedMediaStore, threadLibraryStore, threadRepository, mediaRepository,
-                                    offlineArchiveStore, openLibraryThread
+                                    offlineArchiveStore, offlineDownloadManager, openLibraryThread
                                 )
                                 AppTab.BOOKMARKS -> ThreadLibraryScreen(
                                     threadLibraryStore,

@@ -81,7 +81,8 @@ class OfflineDownloadManager(
                 }
                 val uniqueFiles = snapshot.posts.flatMap { it.files }.filter { it.path.isNotBlank() }
                     .distinctBy { MediaUrlResolver.resolve(boardId, it.path)?.toString() ?: it.path }
-                val estimate = uniqueFiles.sumOf { it.sizeKb.coerceAtLeast(0).toLong() * 1024L } +
+                val missingFiles = uniqueFiles.filterNot { archiveStore.hasMedia(boardId, it.path) }
+                val estimate = missingFiles.sumOf { it.sizeKb.coerceAtLeast(0).toLong() * 1024L } +
                     snapshot.posts.size.toLong() * 900L
                 preparedSnapshots[id] = snapshot
                 mutableConfirmation.value = ArchiveConfirmation(
@@ -141,7 +142,8 @@ class OfflineDownloadManager(
                 val files = snapshot.posts.flatMap { post -> post.files.map { post.number to it } }
                     .filter { it.second.path.isNotBlank() }
                     .distinctBy { MediaUrlResolver.resolve(boardId, it.second.path)?.toString() ?: it.second.path }
-                val expected = files.sumOf { it.second.sizeKb.coerceAtLeast(0).toLong() * 1024L }
+                val missingFiles = files.filterNot { archiveStore.hasMedia(boardId, it.second.path) }
+                val expected = missingFiles.sumOf { it.second.sizeKb.coerceAtLeast(0).toLong() * 1024L }
                 updateJob(id) { it.copy(totalFiles = files.size, expectedBytes = expected) }
                 var completed = 0
                 var bytes = 0L
@@ -151,8 +153,7 @@ class OfflineDownloadManager(
                     currentCoroutineContext().ensureActive()
                     if (archiveStore.hasMedia(boardId, file.path)) {
                         completed++
-                        bytes += file.sizeKb.coerceAtLeast(0).toLong() * 1024L
-                        updateJob(id) { it.copy(completedFiles = completed, bytesDownloaded = bytes, currentFileName = null) }
+                        updateJob(id) { it.copy(completedFiles = completed, currentFileName = null) }
                         continue
                     }
                     if (file.sizeKb > 0) {
