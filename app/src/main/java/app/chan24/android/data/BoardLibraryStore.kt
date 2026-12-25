@@ -170,7 +170,7 @@ class BoardLibraryStore(context: Context) {
             buildList {
                 for (index in 0 until json.length()) {
                     val name = BoardLibraryReducer.normalizeGroupName(json.optString(index)) ?: continue
-                    if (none { it.equals(name, ignoreCase = true) }) add(name)
+                    if (this.none { existing: String -> existing.equals(name, ignoreCase = true) }) add(name)
                 }
             }
         }.getOrDefault(emptyList())
