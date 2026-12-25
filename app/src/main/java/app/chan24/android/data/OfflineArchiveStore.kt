@@ -84,7 +84,7 @@ class OfflineArchiveStore(context: Context) {
             val bytes = json.toString().toByteArray(Charsets.UTF_8)
             if (bytes.size > MAX_THREAD_BYTES) throw IOException("Тред слишком велик для офлайн-архива")
             atomicWrite(file, bytes)
-            val totalBytes = file.length() + mediaKeys(file).sumOf { mediaFile(it, "").takeIf(File::isFile)?.length() ?: 0L }
+            val totalBytes = file.length() + mediaKeys(file).sumOf { key -> mediaFile(key, "").takeIf { it.isFile }?.length() ?: 0L }
             val previous = mutableEntries.value.firstOrNull { it.id == id }
             val entry = OfflineArchiveEntry(
                 id = id, boardId = snapshot.boardId, threadNumber = snapshot.threadNumber,
@@ -140,21 +140,21 @@ class OfflineArchiveStore(context: Context) {
 
     suspend fun missingMediaCount(entry: OfflineArchiveEntry): Int? {
         val snapshot = readThread(entry.boardId, entry.threadNumber) ?: return null
-        return snapshot.posts.flatMap { it.files }.map { it.path }.distinct().count { path ->
-            path.isNotBlank() && !runBlockingMediaCheck(entry.boardId, path)
+        var missing = 0
+        for (path in snapshot.posts.flatMap { it.files }.map { it.path }.filter(String::isNotBlank).distinct()) {
+            if (!hasMedia(entry.boardId, path)) missing++
         }
+        return missing
     }
-
-    private suspend fun runBlockingMediaCheck(boardId: String, path: String): Boolean = hasMedia(boardId, path)
 
     private fun cleanupUnreferencedMedia() {
         val retained = mutableSetOf<String>()
         root.listFiles()?.filter { it.isFile && it.name.endsWith(".thread.json") }?.forEach { file ->
             runCatching { mediaKeys(file) }.getOrDefault(emptySet()).forEach(retained::add)
         }
+        val retainedDigests = retained.mapTo(mutableSetOf(), ::digest)
         mediaRoot.listFiles()?.filter { it.isFile && it.extension == "bin" }?.forEach { file ->
-            val key = file.nameWithoutExtension
-            if (key !in retained) file.delete()
+            if (file.nameWithoutExtension !in retainedDigests) file.delete()
         }
     }
 
@@ -247,10 +247,8 @@ class OfflineArchiveStore(context: Context) {
     }
 
     private fun threadFile(boardId: String, number: Int) = File(root, digest(key(boardId, number)) + ".thread.json")
-    private fun mediaFile(url: String, path: String): File {
-        val ext = path.substringAfterLast('.', "bin").lowercase().filter(Char::isLetterOrDigit).take(8).ifBlank { "bin" }
-        return File(mediaRoot, digest(url) + ".$ext")
-    }
+    private fun mediaFile(url: String, path: String): File =
+        File(mediaRoot, digest(url) + ".bin")
     private fun key(boardId: String, number: Int) = "$boardId/$number"
     private fun digest(value: String) = MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
