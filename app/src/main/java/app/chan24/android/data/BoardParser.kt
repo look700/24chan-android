@@ -24,8 +24,7 @@ internal object BoardParser {
             val category = item.string("category").clean().ifEmpty { "Прочее" }
             Board(id, item.string("name").clean().ifEmpty { "/$id/" }, category,
                 item.string("info").clean(), BoardService.TWO_CHAN,
-                category.contains("18+", true) || id in NSFW_TWO_CHAN,
-                item["enable_likes"].asBoolean())
+                category.contains("18+", true) || id in NSFW_TWO_CHAN, item["enable_likes"].asBoolean())
         }.distinctBy { it.id }.sortedWith(compareBy(Board::category, Board::id))
     }
 
@@ -37,7 +36,8 @@ internal object BoardParser {
             val id = item.string("board")?.trim().orEmpty()
             if (id.isEmpty()) return@mapNotNull null
             val safe = item["ws_board"].asBoolean(true)
-            val category = FOUR_CATEGORIES[id] ?: if (safe) "Разное" else "Разное (18+)"
+            var category = FOUR_CATEGORIES[id] ?: if (safe) "Разное" else "Разное (18+)"
+            if (!safe && !category.contains("18+")) category = "Для взрослых (18+)"
             Board("4:$id", item.string("title").clean().ifEmpty { "/$id/" }, category,
                 item.string("meta_description").clean(), BoardService.FOUR_CHAN,
                 !safe || category.contains("18+"))

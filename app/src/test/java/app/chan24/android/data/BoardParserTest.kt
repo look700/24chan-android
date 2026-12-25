@@ -35,6 +35,12 @@ class BoardParserTest {
         assertEquals(BoardService.FOUR_CHAN, boards.first().service)
     }
 
+    @Test fun unsafeFourChanBoardIsMovedToAdultCategory() {
+        val boards = BoardParser.parseFourChan("""{"boards":[{"board":"g","title":"Technology","ws_board":0}]}""")
+        assertEquals("Для взрослых (18+)", boards.single().category)
+        assertTrue(boards.single().isNsfw)
+    }
+
     @Test fun stripsBasicHtmlFromBoardMetadata() {
         val payload = """{"boards":[{"board":"g","title":"<b>Technology</b>",
           "meta_description":"Talk &amp; discuss"}]}"""

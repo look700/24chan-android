@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,7 +19,7 @@ private enum class BoardFilter { ALL, TWO_CHAN, FOUR_CHAN }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BoardCatalogScreen(viewModel: BoardCatalogViewModel) {
+fun BoardCatalogScreen(viewModel: BoardCatalogViewModel, onBoardClick: (Board) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var search by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(BoardFilter.ALL) }
@@ -32,7 +33,6 @@ fun BoardCatalogScreen(viewModel: BoardCatalogViewModel) {
         sourceMatches && (query.isEmpty() || board.id.contains(query.trim('/'), true) ||
             board.name.contains(query, true) || board.category.contains(query, true))
     }
-
     Scaffold(topBar = {
         TopAppBar(title = {
             Column {
@@ -41,48 +41,37 @@ fun BoardCatalogScreen(viewModel: BoardCatalogViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }, actions = {
-            if (state.boards.isNotEmpty()) {
-                Text(state.boards.size.toString(), Modifier.padding(horizontal = 8.dp))
-            }
-            TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) {
-                Text("Обновить")
-            }
+            if (state.boards.isNotEmpty()) Text(state.boards.size.toString(), Modifier.padding(horizontal = 8.dp))
+            TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Text("Обновить") }
         })
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            OutlinedTextField(
-                value = search, onValueChange = { search = it },
+            OutlinedTextField(value = search, onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 singleLine = true, label = { Text("Поиск досок") },
-                placeholder = { Text("Название, раздел или ID") }
-            )
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                placeholder = { Text("Название, раздел или ID") })
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(filter == BoardFilter.ALL, { filter = BoardFilter.ALL }, label = { Text("Все") })
                 FilterChip(filter == BoardFilter.TWO_CHAN, { filter = BoardFilter.TWO_CHAN }, label = { Text("Двач") })
                 FilterChip(filter == BoardFilter.FOUR_CHAN, { filter = BoardFilter.FOUR_CHAN }, label = { Text("4chan") })
             }
             when {
                 state.isLoading && state.boards.isEmpty() -> LoadingState()
-                state.errorMessage != null && state.boards.isEmpty() ->
-                    ErrorState(state.errorMessage, viewModel::refresh)
+                state.errorMessage != null && state.boards.isEmpty() -> ErrorState(state.errorMessage, viewModel::refresh)
                 visible.isEmpty() -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(if (search.isNotBlank()) "Ничего не найдено" else "Список досок пуст")
                 }
                 else -> {
-                    state.errorMessage?.let {
-                        Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
+                    state.errorMessage?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                         visible.groupBy { it.category }.forEach { (category, boards) ->
                             item(key = "header:$category") {
-                                Text(category, Modifier.fillMaxWidth().padding(
-                                    start = 16.dp, top = 18.dp, end = 16.dp, bottom = 6.dp
-                                ), style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                Text(category, Modifier.fillMaxWidth().padding(start = 16.dp, top = 18.dp, end = 16.dp, bottom = 6.dp),
+                                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary)
                             }
-                            items(boards, key = { it.id }) { BoardRow(it) }
+                            items(boards, key = { it.id }) { BoardRow(it) { onBoardClick(it) } }
                         }
                     }
                 }
@@ -92,15 +81,13 @@ fun BoardCatalogScreen(viewModel: BoardCatalogViewModel) {
 }
 
 @Composable
-private fun BoardRow(board: Board) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)) {
+private fun BoardRow(board: Board, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val title = if (board.service == BoardService.FOUR_CHAN) {
-                "4chan /" + board.id.removePrefix("4:") + "/"
-            } else "/${board.id}/"
+            val title = if (board.service == BoardService.FOUR_CHAN) "4chan /" + board.id.removePrefix("4:") + "/"
+                else "/${board.id}/"
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            if (board.isNsfw) Text("18+", color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.labelSmall)
+            if (board.isNsfw) Text("18+", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
         }
         Text(board.name, style = MaterialTheme.typography.bodyMedium)
         if (board.info.isNotBlank()) Text(board.info, style = MaterialTheme.typography.bodySmall,
