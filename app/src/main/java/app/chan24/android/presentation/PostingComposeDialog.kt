@@ -247,7 +247,7 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                 }
                 if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(8.dp)) }
-                AndroidView(Modifier.weight(1f).fillMaxWidth(),factory={ ctx ->
+                AndroidView(factory = { ctx ->
                     WebView(ctx).apply {
                         webView=this
                         settings.javaScriptEnabled=true; settings.domStorageEnabled=true
@@ -281,7 +281,7 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                         val url=if(thread==0) "https://boards.4chan.org/$board/" else "https://boards.4chan.org/$board/thread/$thread"
                         loadUrl(url)
                     }
-                })
+                }, modifier = Modifier.weight(1f).fillMaxWidth())
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.End) {
                     TextButton(onClick={webView?.reload()}) { Text("Обновить") }
                 }
