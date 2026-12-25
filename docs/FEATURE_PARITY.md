@@ -36,7 +36,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [x] Recent boards with a 12-item cap and clear action.
 - [x] Hide 18+ boards toggle.
 - [x] Hide favorites from the general category list.
-- [ ] Favorite-board groups, create/rename/delete groups, assign and reorder.
+- [~] Favorite-board groups, create/rename/delete, and assign boards; group reordering remains.
 - [x] Pinned boards, independent of favorites.
 - [x] Recent boards and clear-recent action.
 - [x] Hide favorite boards from the general list.

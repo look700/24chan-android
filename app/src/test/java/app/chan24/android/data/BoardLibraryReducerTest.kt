@@ -46,4 +46,28 @@ class BoardLibraryReducerTest {
         assertEquals(state.favorites, cleared.favorites)
         assertEquals(state.pinned, cleared.pinned)
     }
+    @Test fun favoriteGroupsValidateNamesAndAssignments() {
+        var state = BoardLibraryState()
+        state = BoardLibraryReducer.toggleFavorite(state, "b")
+        state = BoardLibraryReducer.createFavoriteGroup(state, "  Work  ")!!
+        assertEquals(listOf("Work"), state.favoriteGroupNames)
+        assertEquals(null, BoardLibraryReducer.createFavoriteGroup(state, "work"))
+        state = BoardLibraryReducer.assignFavoriteBoard(state, "b", "Work")
+        assertEquals("Work", state.favoriteBoardGroups["b"])
+        assertEquals(state, BoardLibraryReducer.assignFavoriteBoard(state, "4:b", "Work"))
+        state = BoardLibraryReducer.renameFavoriteGroup(state, "Work", "Reading")!!
+        assertEquals("Reading", state.favoriteBoardGroups["b"])
+        state = BoardLibraryReducer.deleteFavoriteGroup(state, "Reading")
+        assertEquals(emptyMap<String, String>(), state.favoriteBoardGroups)
+        assertEquals(listOf("b"), state.favorites)
+    }
+
+    @Test fun removingFavoriteAlsoRemovesItsGroupAssignment() {
+        var state = BoardLibraryReducer.toggleFavorite(BoardLibraryState(), "b")
+        state = BoardLibraryReducer.createFavoriteGroup(state, "Group")!!
+        state = BoardLibraryReducer.assignFavoriteBoard(state, "b", "Group")
+        state = BoardLibraryReducer.toggleFavorite(state, "b")
+        assertEquals(emptyMap<String, String>(), state.favoriteBoardGroups)
+    }
+
 }

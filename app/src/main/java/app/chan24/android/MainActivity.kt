@@ -150,14 +150,12 @@ class MainActivity : ComponentActivity() {
                                         selectedBoard = selected
                                     }
                                 )
-                                AppTab.FAVORITES -> BoardCatalogScreen(
+                                AppTab.FAVORITES -> FavoritesScreen(
                                     boardViewModel, boardLibraryStore,
-                                    onOpenLibrary = { selectedTab = AppTab.BOOKMARKS },
-                                    onBoardClick = { selected ->
+                                    onOpenBoard = { selected ->
                                         boardLibraryStore.visit(selected.id)
                                         selectedBoard = selected
-                                    },
-                                    favoritesOnly = true
+                                    }
                                 )
                                 AppTab.MEDIA -> MediaLibraryScreen()
                                 AppTab.BOOKMARKS -> ThreadLibraryScreen(
