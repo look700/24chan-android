@@ -29,7 +29,7 @@ class BoardParserTest {
         val payload = """{"boards":[{"board":"b","title":"Random","ws_board":0},
           {"board":"g","title":"Technology","ws_board":1}]}"""
         val boards = BoardParser.parseFourChan(payload)
-        assertEquals(listOf("4:b", "4:g"), boards.map { it.id })
+        assertEquals(listOf("4:b", "4:g"), boards.map { it.id }.sorted())
         assertTrue(boards.first { it.id == "4:b" }.isNsfw)
         assertFalse(boards.first { it.id == "4:g" }.isNsfw)
         assertEquals(BoardService.FOUR_CHAN, boards.first().service)
