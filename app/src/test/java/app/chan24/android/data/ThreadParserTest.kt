@@ -60,6 +60,27 @@ class ThreadParserTest {
         assertEquals(listOf(4), ThreadParser.parseTwoChan(payload).map { it.number })
     }
 
+    @Test fun mergesTwoChanIncrementalPostsByNumberAndRefreshesBoundaryPost() {
+        val existing = """{"threads":[{"posts":[{"num":10,"comment":"old"},{"num":11,"comment":"keep"}]}]}"""
+        val delta = """{"result":1,"posts":[{"num":10,"comment":"updated"},{"num":12,"comment":"new"}]}"""
+        val merged = ThreadRemoteDataSource(HttpClient()).mergeTwoChan(existing, delta)
+        val posts = ThreadParser.parseTwoChan(merged)
+        assertEquals(listOf(10, 11, 12), posts.map { it.number })
+        assertEquals("updated", posts.first().plainText)
+        assertEquals("keep", posts[1].plainText)
+    }
+
+    @Test fun rejectsFailedTwoChanIncrementalResponse() {
+        val existing = """{"threads":[{"posts":[{"num":10}]}]}"""
+        val delta = """{"result":0,"posts":[{"num":11}]}"""
+        try {
+            ThreadRemoteDataSource(HttpClient()).mergeTwoChan(existing, delta)
+            fail("Expected failed incremental result to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: callers must fall back to a full response.
+        }
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnnamespacedFourChanBoard() {
         ThreadParser.parseFourChan("""{"posts":[]}""", "g")
