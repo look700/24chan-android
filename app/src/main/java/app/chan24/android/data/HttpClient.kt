@@ -14,13 +14,18 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.min
 
+data class HttpResult(val statusCode: Int, val body: String?, val lastModified: String?)
+
 class HttpClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).cookieJar(CookieJar.NO_COOKIES).build()
 ) {
-    suspend fun get(url: String): String {
+    suspend fun get(url: String): String =
+        getResponse(url).let { it.body ?: throw HttpStatusException(it.statusCode) }
+
+    suspend fun getResponse(url: String, ifModifiedSince: String? = null): HttpResult {
         val uri = runCatching { URI(url) }.getOrNull()
         val host = uri?.host?.lowercase()
         require(uri != null && uri.scheme.equals("https", ignoreCase = true) &&
@@ -29,18 +34,22 @@ class HttpClient(
             (host == TWO_CHAN_HOST || host == FOUR_CHAN_API_HOST)) {
             "Разрешены только HTTPS-запросы к API 2ch.su и 4chan"
         }
-
         val request = Request.Builder().url(url)
             .header("Accept", "application/json, text/plain, */*")
             .header("User-Agent", "24chan-android/0.1.0")
             .apply {
                 if (host == TWO_CHAN_HOST) header("Referer", "https://2ch.su/")
                 if (host == FOUR_CHAN_API_HOST) header("Referer", "https://boards.4chan.org/")
+                if (host == FOUR_CHAN_API_HOST && !ifModifiedSince.isNullOrBlank()) {
+                    header("If-Modified-Since", ifModifiedSince)
+                }
             }.get().build()
 
         repeat(MAX_ATTEMPTS) { attempt ->
             try {
                 execute(request).use { response ->
+                    val modified = response.header("Last-Modified") ?: ifModifiedSince
+                    if (response.code == 304) return HttpResult(304, null, modified)
                     if (response.isSuccessful) {
                         val body = response.body ?: throw IOException("Пустой ответ сервера")
                         if (body.contentLength() > MAX_RESPONSE_BYTES) throw ResponseTooLargeException()
@@ -57,7 +66,8 @@ class HttpClient(
                             }
                             output.toByteArray()
                         }
-                        return String(bytes, Charsets.UTF_8)
+                        if (bytes.isEmpty()) throw IOException("Пустой ответ сервера")
+                        return HttpResult(response.code, String(bytes, Charsets.UTF_8), modified)
                     }
                     if (response.code !in RETRYABLE || attempt == MAX_ATTEMPTS - 1) {
                         throw HttpStatusException(response.code)
