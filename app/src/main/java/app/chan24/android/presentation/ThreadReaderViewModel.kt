@@ -31,7 +31,16 @@ class ThreadReaderViewModel(
     private var loadJob: Job? = null
     private var generation = 0L
 
-    init { load() }
+    fun activate() {
+        if (loadJob?.isActive != true) load()
+    }
+
+    fun deactivate() {
+        generation++
+        loadJob?.cancel()
+        loadJob = null
+        mutableState.value = mutableState.value.copy(isLoading = false)
+    }
 
     fun refresh(forceFull: Boolean = false) {
         load(forceFull)
