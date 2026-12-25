@@ -8,12 +8,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 
 /**
- * Small, deliberately bounded HTML-to-Compose renderer for the markup emitted by
- * 2ch and 4chan. It keeps text readable without loading arbitrary remote HTML.
+ * Bounded HTML-to-Compose renderer for the markup emitted by 2ch and 4chan.
+ * It never interprets arbitrary HTML or loads remote resources.
  */
 internal object ThreadMarkupParser {
-    private data class OpenTag(val name: String, val style: SpanStyle)
-
+    private data class OpenTag(val name: String)
     private val tagRegex = Regex("""<(/?)([a-zA-Z0-9]+)([^>]*)>""")
     private val entityRegex = Regex("""&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|nbsp|hellip|mdash|ndash);""", RegexOption.IGNORE_CASE)
 
@@ -55,40 +54,46 @@ internal object ThreadMarkupParser {
             val closing = match.groupValues[1] == "/"
             val name = match.groupValues[2].lowercase()
             val attributes = match.groupValues[3]
-            if (name == "br" || name == "hr") {
-                append("\n")
-            } else if (name == "p" || name == "div") {
-                if (closing && isNotEmpty() && !toAnnotatedString().text.endsWith("\n")) append("\n")
-            } else if (closing) {
-                val index = open.indexOfLast { it.name == name }
-                if (index >= 0) {
-                    while (open.size > index) {
-                        popStyle()
-                        open.removeAt(open.lastIndex)
+            when {
+                name == "br" || name == "hr" -> append("\n")
+                name == "p" || name == "div" -> {
+                    if (closing && length > 0 && !toAnnotatedString().text.endsWith("\n")) append("\n")
+                }
+                closing -> {
+                    val index = open.indexOfLast { it.name == name }
+                    if (index >= 0) {
+                        while (open.size > index) {
+                            popStyle()
+                            open.removeAt(open.lastIndex)
+                        }
                     }
                 }
-            } else {
-                val style = when (name) {
-                    "b", "strong" -> SpanStyle(fontWeight = FontWeight.Bold)
-                    "i", "em" -> SpanStyle(fontStyle = FontStyle.Italic)
-                    "u" -> SpanStyle(textDecoration = TextDecoration.Underline)
-                    "s", "strike", "del" -> SpanStyle(textDecoration = TextDecoration.LineThrough)
-                    "a" -> SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
-                    "blockquote" -> SpanStyle(color = quoteColor)
-                    "span" -> when {
-                        attributes.contains("spoiler", ignoreCase = true) ->
-                            if (revealSpoilers) SpanStyle(color = normalColor)
-                            else SpanStyle(color = spoilerBackground, background = spoilerBackground)
-                        attributes.contains("quote", ignoreCase = true) ||
-                            attributes.contains("unkfunc", ignoreCase = true) -> SpanStyle(color = quoteColor)
-                        else -> SpanStyle()
+                else -> {
+                    val style: SpanStyle? = when (name) {
+                        "b", "strong" -> SpanStyle(fontWeight = FontWeight.Bold)
+                        "i", "em" -> SpanStyle(fontStyle = FontStyle.Italic)
+                        "u" -> SpanStyle(textDecoration = TextDecoration.Underline)
+                        "s", "strike", "del" -> SpanStyle(textDecoration = TextDecoration.LineThrough)
+                        "a" -> SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
+                        "blockquote" -> SpanStyle(color = quoteColor)
+                        "span" -> when {
+                            attributes.contains("spoiler", ignoreCase = true) ->
+                                if (revealSpoilers) SpanStyle(color = normalColor)
+                                else SpanStyle(color = spoilerBackground, background = spoilerBackground)
+                            attributes.contains("quote", ignoreCase = true) ||
+                                attributes.contains("unkfunc", ignoreCase = true) -> SpanStyle(color = quoteColor)
+                            else -> null
+                        }
+                        else -> null
                     }
-                    else -> SpanStyle()
+                    if (style != null) {
+                        pushStyle(style)
+                        open.add(OpenTag(name))
+                    }
                 }
-                pushStyle(style)
-                open.add(OpenTag(name, style))
             }
             cursor = match.range.last + 1
         }
         if (cursor < html.length) appendDecoded(html.substring(cursor))
     }.toAnnotatedString()
+}
