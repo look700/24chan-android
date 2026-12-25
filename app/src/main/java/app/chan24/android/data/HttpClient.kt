@@ -78,7 +78,9 @@ class HttpClient(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: EmptyHttpResponseException) {\n                throw error\n            } catch (error: ResponseTooLargeException) {
+            } catch (error: EmptyHttpResponseException) {
+                throw error
+            } catch (error: ResponseTooLargeException) {
                 throw error
             } catch (error: HttpStatusException) {
                 throw error
@@ -122,4 +124,5 @@ class HttpClient(
 }
 class HttpStatusException(val statusCode: Int) : IOException("Сервер вернул HTTP $statusCode")
 class ResponseTooLargeException : IOException("Ответ сервера превышает допустимый размер")
-\nclass EmptyHttpResponseException : IOException("Сервер вернул пустой ответ")\n
+
+class EmptyHttpResponseException : IOException("Сервер вернул пустой ответ")
