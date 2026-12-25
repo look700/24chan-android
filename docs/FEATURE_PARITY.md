@@ -114,7 +114,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 ## 6. History, own posts, and replies
 - [x] Thread history with timestamps and search, individual removal, and clear action.
 - [x] Disable history, clear accumulated history, hide the History tab, and stop recording new visits.
-- [ ] Track user's successfully submitted posts.
+- [~] Track successfully submitted 2ch posts and discover replies from loaded thread references; 4chan post-number tracking and background discovery remain.
 - [ ] Detect replies quoting user's posts.
 - [ ] Own-posts and replies screens with board/thread/post search.
 - [ ] Deep-link to the exact own post or reply.

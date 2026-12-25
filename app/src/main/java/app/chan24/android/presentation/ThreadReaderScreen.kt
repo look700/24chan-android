@@ -37,11 +37,14 @@ fun ThreadReaderScreen(
     libraryStore: ThreadLibraryStore,
     savedMediaStore: app.chan24.android.data.SavedMediaStore,
     offlineDownloadManager: app.chan24.android.data.OfflineDownloadManager,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    initialTargetPost: Int = 0,
+    onTargetHandled: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val archiveJobs by offlineDownloadManager.jobs.collectAsStateWithLifecycle()
+    val myPosts by viewModel.myPostsState.collectAsStateWithLifecycle()
     val archiveJob = archiveJobs.firstOrNull { it.boardId == state.boardId && it.threadNumber == state.threadNumber }
     val archivePreparing = offlineDownloadManager.isPreparing(state.boardId, state.threadNumber)
     val progressKey = "${state.boardId}/${state.threadNumber}"
@@ -54,6 +57,10 @@ fun ThreadReaderScreen(
     var viewerIndex by rememberSaveable(state.boardId, state.threadNumber) { mutableIntStateOf(-1) }
     var composeVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     val bookmarked = library.bookmarks.any { it.boardId == state.boardId && it.number == state.threadNumber }
+    val ownPostNumbers = remember(myPosts.entries, state.boardId, state.threadNumber) {
+        myPosts.entries.asSequence().filter { it.boardId == state.boardId && it.threadNumber == state.threadNumber }
+            .map { it.number }.toSet()
+    }
     var restoredScroll by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var searchVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var query by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf("") }
@@ -74,12 +81,22 @@ fun ThreadReaderScreen(
         if (state.posts.isNotEmpty()) libraryStore.updateBookmarkActivity(state.boardId, state.threadNumber, state.posts)
     }
 
-    LaunchedEffect(state.posts.isNotEmpty(), restoredScroll) {
+    LaunchedEffect(state.posts.isNotEmpty(), restoredScroll, initialTargetPost) {
         if (state.posts.isNotEmpty() && !restoredScroll) {
-            val targetPost = library.scrollPositions[progressKey] ?: library.readProgress[progressKey]
+            val targetPost = initialTargetPost.takeIf { it > 0 }
+                ?: library.scrollPositions[progressKey] ?: library.readProgress[progressKey]
             val index = targetPost?.let { target -> state.posts.indexOfFirst { it.number >= target } } ?: -1
-            if (index > 0) listState.scrollToItem(index)
+            if (index >= 0) listState.scrollToItem(index)
             restoredScroll = true
+            if (initialTargetPost > 0) onTargetHandled()
+        }
+    }
+    LaunchedEffect(initialTargetPost, state.posts) {
+        if (initialTargetPost > 0 && restoredScroll && state.posts.isNotEmpty()) {
+            val found = state.posts.indexOfFirst { it.number >= initialTargetPost }
+            val index = if (found >= 0) found else state.posts.lastIndex
+            if (index >= 0) listState.animateScrollToItem(index)
+            onTargetHandled()
         }
     }
 
@@ -192,6 +209,8 @@ fun ThreadReaderScreen(
                         boardId = state.boardId,
                         mediaRepository = mediaRepository,
                         mediaItems = mediaItems,
+                        isOwnPost = post.number in ownPostNumbers,
+                        isReplyToOwnPost = post.references.any { it in ownPostNumbers },
                         onNavigateToPost = { target ->
                             val index = visiblePosts.indexOfFirst { it.number == target }
                             if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
@@ -257,6 +276,8 @@ private fun PostCard(
     boardId: String,
     mediaRepository: MediaRepository,
     mediaItems: List<ThreadMediaItem>,
+    isOwnPost: Boolean,
+    isReplyToOwnPost: Boolean,
     onNavigateToPost: (Int) -> Unit,
     onOpenMedia: (Int) -> Unit,
     onSaveMedia: (app.chan24.android.domain.MediaAttachment, Int) -> Unit
@@ -280,17 +301,21 @@ private fun PostCard(
 
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    buildString {
-                        append(if (post.isOriginalPost) "OP" else "№${post.number}")
-                        post.displayName?.let { append(" · $it") }
-                        post.trip?.let { append(" · $it") }
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (post.isOriginalPost) colors.primary else colors.onSurface
-                )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        buildString {
+                            append(if (post.isOriginalPost) "OP" else "№${post.number}")
+                            post.displayName?.let { append(" · $it") }
+                            post.trip?.let { append(" · $it") }
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (post.isOriginalPost) colors.primary else colors.onSurface
+                    )
+                    if (isOwnPost) Text("МОЙ ПОСТ", style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                    else if (isReplyToOwnPost) Text("ОТВЕТ НА МОЙ ПОСТ", style = MaterialTheme.typography.labelSmall, color = colors.tertiary)
+                }
                 Text(post.date, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
             if (post.subject.isNotBlank()) {

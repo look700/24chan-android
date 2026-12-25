@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import app.chan24.android.domain.ThreadPost
 import app.chan24.android.domain.ThreadRepository
 import app.chan24.android.data.OfflineArchiveStore
+import app.chan24.android.data.MyPostsStore
+import app.chan24.android.data.MyPostsState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,8 +28,10 @@ class ThreadReaderViewModel(
     private val boardId: String,
     private val threadNumber: Int,
     private val repository: ThreadRepository,
-    private val archiveStore: OfflineArchiveStore? = null
+    private val archiveStore: OfflineArchiveStore? = null,
+    private val myPostsStore: MyPostsStore? = null
 ) : ViewModel() {
+    val myPostsState = myPostsStore?.state ?: MutableStateFlow(MyPostsState()).asStateFlow()
     private val mutableState = MutableStateFlow(ThreadReaderUiState(boardId, threadNumber))
     val state = mutableState.asStateFlow()
     private var loadJob: Job? = null
@@ -60,13 +64,17 @@ class ThreadReaderViewModel(
                     val archived = if (cached == null) archiveStore?.readThread(boardId, threadNumber) else null
                     if (request != generation) return@launch
                     val available = cached ?: archived
-                    if (available != null) mutableState.value = mutableState.value.copy(
-                        posts = available.posts, isShowingCache = true,
-                        notice = if (archived != null) "Офлайн-архив · сохранённая копия" else null
-                    )
+                    if (available != null) {
+                        myPostsStore?.recordReplies(boardId, threadNumber, available.posts)
+                        mutableState.value = mutableState.value.copy(
+                            posts = available.posts, isShowingCache = true,
+                            notice = if (archived != null) "Офлайн-архив · сохранённая копия" else null
+                        )
+                    }
                 }
                 val loaded = repository.loadThread(boardId, threadNumber, forceFull)
                 if (request != generation) return@launch
+                myPostsStore?.recordReplies(boardId, threadNumber, loaded.posts)
                 mutableState.value = mutableState.value.copy(
                     posts = loaded.posts, isLoading = false, isShowingCache = false,
                     errorMessage = null, notice = null
@@ -99,11 +107,12 @@ class ThreadReaderViewModelFactory(
     private val boardId: String,
     private val threadNumber: Int,
     private val repository: ThreadRepository,
-    private val archiveStore: OfflineArchiveStore? = null
+    private val archiveStore: OfflineArchiveStore? = null,
+    private val myPostsStore: MyPostsStore? = null
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass.isAssignableFrom(ThreadReaderViewModel::class.java))
         @Suppress("UNCHECKED_CAST")
-        return ThreadReaderViewModel(boardId, threadNumber, repository, archiveStore) as T
+        return ThreadReaderViewModel(boardId, threadNumber, repository, archiveStore, myPostsStore) as T
     }
 }

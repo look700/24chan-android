@@ -6,6 +6,8 @@ enum class AppTab(val title: String, val symbol: String) {
     MEDIA("Медиа", "▧"),
     BOOKMARKS("Треды", "▤"),
     HISTORY("История", "◷"),
+    MY_POSTS("Мои посты", "◉"),
+    REPLIES("Ответы", "↩"),
     SETTINGS("Настройки", "⚙");
 
     companion object {

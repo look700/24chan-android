@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
         OfflineDownloadManager.getInstance(applicationContext, threadRepository, mediaRepository, offlineArchiveStore)
     }
     private val navigationStore by lazy { AppNavigationStore(applicationContext) }
+    private val myPostsStore by lazy { MyPostsStore.getInstance(applicationContext) }
     private val boardViewModel: BoardCatalogViewModel by lazy {
         ViewModelProvider(this, BoardCatalogViewModelFactory(boardRepository))[BoardCatalogViewModel::class.java]
     }
@@ -51,7 +52,7 @@ class MainActivity : ComponentActivity() {
             .get("catalog:$boardId", ThreadCatalogViewModel::class.java)
 
     private fun threadReaderViewModel(boardId: String, number: Int): ThreadReaderViewModel =
-        ViewModelProvider(this, ThreadReaderViewModelFactory(boardId, number, threadRepository, offlineArchiveStore))
+        ViewModelProvider(this, ThreadReaderViewModelFactory(boardId, number, threadRepository, offlineArchiveStore, myPostsStore))
             .get("reader:$boardId:$number", ThreadReaderViewModel::class.java)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
             var selectedThread by rememberSaveable { mutableIntStateOf(0) }
             var settingsCategory by rememberSaveable { mutableStateOf<String?>(null) }
             var returnToFavoritesFeed by rememberSaveable { mutableStateOf(false) }
+            var pendingTargetPost by rememberSaveable { mutableIntStateOf(0) }
 
             LaunchedEffect(selectedTab, visibleTabs) {
                 if (selectedTab !in visibleTabs) selectedTab = visibleTabs.firstOrNull() ?: AppTab.BOARDS
@@ -83,7 +85,13 @@ class MainActivity : ComponentActivity() {
                 threadLibraryStore.visitThread(boardId, number, title, allowHistory = navigationState.historyEnabled)
                 selectedThread = number
                 selectedTab = AppTab.BOARDS
+                returnToFavoritesFeed = false
                 settingsCategory = null
+            }
+
+            val openMyPost: (String, Int, Int, String) -> Unit = { boardId, number, targetPost, title ->
+                openLibraryThread(boardId, number, title)
+                pendingTargetPost = targetPost
             }
 
             val inReader = selectedThread > 0
@@ -111,10 +119,14 @@ class MainActivity : ComponentActivity() {
                                                 if (navigationState.reselectTabReturnsToRoot) {
                                                     selectedBoard = null
                                                     selectedThread = 0
+                                                    returnToFavoritesFeed = false
                                                     settingsCategory = null
                                                 }
                                             } else {
                                                 selectedTab = tab
+                                                selectedBoard = null
+                                                selectedThread = 0
+                                                returnToFavoritesFeed = false
                                                 settingsCategory = null
                                             }
                                         },
@@ -144,11 +156,20 @@ class MainActivity : ComponentActivity() {
                             board != null && selectedThread > 0 -> {
                                 val title = if (board.service == BoardService.FOUR_CHAN)
                                     "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
-                                ThreadReaderScreen(title, threadReaderViewModel(board.id, selectedThread),
-                                    mediaRepository, threadLibraryStore, savedMediaStore, offlineDownloadManager) {
+                                ThreadReaderScreen(
+                                    boardTitle = title,
+                                    viewModel = threadReaderViewModel(board.id, selectedThread),
+                                    mediaRepository = mediaRepository,
+                                    libraryStore = threadLibraryStore,
+                                    savedMediaStore = savedMediaStore,
+                                    offlineDownloadManager = offlineDownloadManager,
+                                    onBack = {
                                         selectedThread = 0
                                         if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
-                                    }
+                                    },
+                                    initialTargetPost = pendingTargetPost,
+                                    onTargetHandled = { pendingTargetPost = 0 }
+                                )
                             }
                             board != null -> {
                                 val title = if (board.service == BoardService.FOUR_CHAN)
@@ -186,6 +207,8 @@ class MainActivity : ComponentActivity() {
                                         returnToFavoritesFeed = true
                                     }
                                 )
+                                AppTab.MY_POSTS -> MyPostsScreen(myPostsStore, openMyPost)
+                                AppTab.REPLIES -> MyPostRepliesScreen(myPostsStore, openMyPost)
                                 AppTab.MEDIA -> MediaLibraryScreen(
                                     savedMediaStore, threadLibraryStore, threadRepository, mediaRepository,
                                     offlineArchiveStore, openLibraryThread
