@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import app.chan24.android.data.AppNavigationStore
 import app.chan24.android.data.BoardLibraryStore
 import app.chan24.android.data.ThreadLibraryStore

@@ -5,7 +5,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import app.chan24.android.domain.MediaAttachment
 import app.chan24.android.domain.MediaKind
-import app.chan24.android.presentation.ThreadMediaViewer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,7 +55,7 @@ class SavedMediaStore(context: Context) {
         val bytes = repository.loadOriginal(boardId, file.path)
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(id.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val extension = file.name.substringAfterLast('.', file.extension)
             .lowercase().filter { it.isLetterOrDigit() }.take(8).ifBlank { "bin" }
         val destination = File(directory, "$digest.$extension")

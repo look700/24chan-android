@@ -55,7 +55,7 @@ class MediaRepository(context: Context) {
             return disk
         }
 
-        val created = scope.async(start = CoroutineStart.LAZY) { fetchAndCache(key, url.toString(), maxBytes) }
+        val created = scope.async(start = CoroutineStart.LAZY) { fetchAndCache(key, url.toString(), maxBytes, requireImage = variant == "thumbnail") }
         val existing = inFlight.putIfAbsent(key, created)
         val request = existing ?: created
         if (existing != null) {
@@ -67,10 +67,10 @@ class MediaRepository(context: Context) {
         return request.await().also { memory.put(key, it) }
     }
 
-    private suspend fun fetchAndCache(key: String, url: String, maxBytes: Int): ByteArray = withContext(Dispatchers.IO) {
+    private suspend fun fetchAndCache(key: String, url: String, maxBytes: Int, requireImage: Boolean): ByteArray = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)
-            .header("Accept", "image/avif,image/webp,image/apng,image/*")
+            .header("Accept", if (requireImage) "image/avif,image/webp,image/apng,image/*" else "*/*")
             .header("User-Agent", "24chan-android/0.1.0")
             .get()
             .build()
@@ -80,7 +80,7 @@ class MediaRepository(context: Context) {
             val body = response.body ?: throw IOException("Пустой ответ с миниатюрой")
             if (body.contentLength() > maxBytes.toLong()) throw IOException("Миниатюра слишком большая")
             val mime = body.contentType()?.type
-            if (mime != null && mime != "image") throw IOException("Сервер вернул не изображение")
+            if (requireImage && mime != null && mime != "image") throw IOException("Сервер вернул не изображение")
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(8 * 1024)
             var total = 0
