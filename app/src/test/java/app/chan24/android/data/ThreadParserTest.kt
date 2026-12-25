@@ -22,9 +22,7 @@ class ThreadParserTest {
         assertEquals("Тема", op.subject)
         assertEquals("Аноним", op.name)
         assertEquals("poster-1", op.posterId)
-        assertEquals("Привет & мир
-
-ответ >>101", op.plainText)
+        assertEquals("Привет & мир\n\nответ >>101", op.plainText)
         assertTrue(op.html.contains("<a data-num="))
         assertEquals(listOf(99, 101), op.references)
         assertEquals(4, op.likes)
@@ -44,8 +42,7 @@ class ThreadParserTest {
         val posts = ThreadParser.parseFourChan(payload, "4:g")
         assertEquals(listOf(200, 201), posts.map { it.number })
         assertTrue(posts.first().isOriginalPost)
-        assertEquals("sage
->>201", posts.first().plainText)
+        assertEquals("sage\n>>201", posts.first().plainText)
         assertEquals(listOf(201), posts.first().references)
         val file = posts.first().files.single()
         assertEquals("https://i.4cdn.org/g/12345.webm", file.path)
@@ -56,8 +53,7 @@ class ThreadParserTest {
     }
 
     @Test fun decodesNumericAndNamedEntitiesAndKeepsParagraphBreaks() {
-        assertEquals("A & B
-C … 😀", ThreadParser.cleanHtml("A &amp; B</p>C &hellip; &#x1F600;"))
+        assertEquals("A & B\nC … 😀", ThreadParser.cleanHtml("A &amp; B</p>C &hellip; &#x1F600;"))
     }
 
     @Test fun ignoresInvalidPostNumbersAndDeduplicatesByNumber() {
