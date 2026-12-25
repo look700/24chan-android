@@ -16,7 +16,7 @@ internal class ThreadCache(context: Context) {
 
     suspend fun read(boardId: String, number: Int): CachedThread? = withContext(Dispatchers.IO) {
         val target = file(boardId, number)
-        if (!target.isFile || target.length() !in 1..MAX_CACHE_BYTES) return@withContext null
+        if (!target.isFile || target.length() !in 1L..MAX_CACHE_BYTES.toLong()) return@withContext null
         val raw = runCatching { target.readText(Charsets.UTF_8) }.getOrNull() ?: return@withContext null
         CachedThread(raw, preferences.getString("lm:${key(boardId, number)}", null),
             preferences.getLong("full:${key(boardId, number)}", 0L))
