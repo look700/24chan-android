@@ -18,6 +18,10 @@ import app.chan24.android.data.AppNavigationStore
 import app.chan24.android.data.BoardLibraryStore
 import app.chan24.android.data.ThreadLibraryStore
 import app.chan24.android.data.PostingApi
+import app.chan24.android.data.OfflineArchiveStore
+import app.chan24.android.data.OfflineDownloadManager
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import app.chan24.android.domain.AppTab
 
 private data class SettingsEntry(val id: String, val title: String, val subtitle: String, val icon: String)
@@ -107,13 +111,18 @@ fun SettingsCategoryScreen(
     onBack: () -> Unit,
     navigationStore: AppNavigationStore,
     boardLibraryStore: BoardLibraryStore,
-    threadLibraryStore: ThreadLibraryStore
+    threadLibraryStore: ThreadLibraryStore,
+    archiveStore: OfflineArchiveStore,
+    downloadManager: OfflineDownloadManager,
+    onOpenThread: (String, Int, String) -> Unit,
+    onOpenMediaLibrary: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
     val navigationState by navigationStore.state.collectAsStateWithLifecycle()
     val boardState by boardLibraryStore.state.collectAsStateWithLifecycle()
     var revision by remember { mutableIntStateOf(0) }
+    var showOfflineArchives by rememberSaveable(category) { mutableStateOf(false) }
     fun bool(key: String, default: Boolean) = prefs.getBoolean(key, default)
     fun setBool(key: String, value: Boolean) { prefs.edit().putBoolean(key, value).apply(); revision++ }
     val entry = settingsEntries.firstOrNull { it.id == category } ?: settingsEntries.last()
@@ -159,7 +168,22 @@ fun SettingsCategoryScreen(
                     PreferenceInfo("Стили iOS для переноса: Двач классический, 4chan классический, Modern, AMOLED / Midnight, Terminal / Retro и Paper / Editorial. Пока используется системная палитра Android; здесь будет единый движок оформления.")
                 }
                 "security" -> PreferenceInfo("Биометрическая блокировка и защита содержимого при сворачивании приложения пока не подключены. Переключатель не показываем, чтобы не создавать ложное ощущение защиты.")
-                "storage" -> PreferenceInfo("Раздел будет управлять отдельно HTTP-кэшем, медиакэшем, офлайн-архивами и сохранёнными файлами. Сейчас эти категории ещё не разделены.")
+                "storage" -> {
+                    if (showOfflineArchives) {
+                        OfflineArchiveManagementScreen(archiveStore, downloadManager,
+                            onBack = { showOfflineArchives = false }, onOpenThread = onOpenThread)
+                    } else {
+                        val archives by archiveStore.entries.collectAsStateWithLifecycle()
+                        val jobs by downloadManager.jobs.collectAsStateWithLifecycle()
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Хранилище", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Офлайн-треды: " + archives.size + " · активные и прерванные загрузки: " + jobs.size)
+                            Button(onClick = { showOfflineArchives = true }, modifier = Modifier.fillMaxWidth()) { Text("Управление скачанными тредами") }
+                            OutlinedButton(onClick = onOpenMediaLibrary, modifier = Modifier.fillMaxWidth()) { Text("Открыть медиатеку") }
+                            PreferenceInfo("Инструменты управления хранилищем. Списки файлов и содержимое архивов открываются в отдельных разделах, как в iOS.")
+                        }
+                    }
+                }
                 "backup" -> PreferenceInfo("Экспорт и восстановление появятся после фиксации версионируемой схемы данных и миграций.")
                 "posting" -> PostingSettingsContent()
                 else -> {
@@ -341,13 +365,32 @@ fun MediaLibraryScreen(
 private fun PostingSettingsContent() {
     val context = LocalContext.current
     val api = remember { PostingApi(context) }
+    val prefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    val draftPrefs = remember { context.getSharedPreferences("posting-drafts", android.content.Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
+    var postName by rememberSaveable { mutableStateOf(prefs.getString("postName", "") ?: "") }
+    var fourChanName by rememberSaveable { mutableStateOf(prefs.getString("fourChanPostName", "") ?: "") }
+    var stripMetadata by rememberSaveable { mutableStateOf(prefs.getBoolean("stripMetadata", true)) }
     var passcode by rememberSaveable { mutableStateOf("") }
     var status by remember { mutableStateOf("Статус сессии не проверен.") }
+    var fourChanStatus by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val twoChanDraftCount = draftPrefs.all.keys.count { it.startsWith("draft:") }
+    val fourChanDraftPrefs = remember { context.getSharedPreferences("fourchan-drafts", android.content.Context.MODE_PRIVATE) }
+    val fourChanDraftCount = fourChanDraftPrefs.all.size
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("2ch", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Пасскод 2ch создаёт серверную сессию и позволяет публиковать без обычной CAPTCHA. Сам код не сохраняется; cookie сессии хранится локально.")
+        OutlinedTextField(
+            value = postName, onValueChange = { postName = it; prefs.edit().putString("postName", it).apply() },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Имя по умолчанию") }, singleLine = true
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Удалять EXIF и геотеги из картинок", Modifier.weight(1f))
+            Switch(checked = stripMetadata, onCheckedChange = {
+                stripMetadata = it; prefs.edit().putBoolean("stripMetadata", it).apply()
+            })
+        }
+        Text("Пасскод создаёт серверную сессию. Сам код не сохраняется — хранится только cookie сайта.")
         OutlinedTextField(
             value = passcode, onValueChange = { passcode = it },
             modifier = Modifier.fillMaxWidth(), label = { Text("Пасскод 2ch") }, singleLine = true
@@ -363,15 +406,48 @@ private fun PostingSettingsContent() {
         OutlinedButton(onClick = {
             scope.launch {
                 busy = true
-                status = try { if (api.passSessionActive()) "Активная серверная сессия 2ch." else "Сессия не активна; потребуется CAPTCHA." }
+                status = try { if (api.passSessionActive()) "Сервер подтвердил активную сессию без CAPTCHA." else "Сессия не действует; потребуется CAPTCHA или повторный вход." }
                     catch (e: Exception) { e.localizedMessage ?: "Не удалось проверить сессию." }
                 busy = false
             }
         }, enabled = !busy) { Text("Проверить сессию") }
-        TextButton(onClick = { api.logout(); status = "Локальная сессия 2ch очищена." }, enabled = !busy) { Text("Выйти") }
+        TextButton(onClick = { api.logout(); status = "Локальная сессия 2ch очищена." }, enabled = !busy) { Text("Выйти из пасскода") }
+        Text("Сохранённые черновики: " + twoChanDraftCount, style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = {
+            val edit = draftPrefs.edit()
+            draftPrefs.all.keys.filter { it.startsWith("draft:") }.forEach { edit.remove(it) }
+            edit.apply()
+            status = "Черновики 2ch удалены."
+        }, enabled = twoChanDraftCount > 0) { Text("Удалить все черновики Двача") }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider()
-        Text("4chan использует собственную веб-сессию и штатную форму сайта. Управление её cookies выполняется встроенным WebView.")
+        Text("4chan", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = fourChanName, onValueChange = { fourChanName = it; prefs.edit().putString("fourChanPostName", it).apply() },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Имя по умолчанию для 4chan") }, singleLine = true
+        )
+        Text("Форма, CAPTCHA и вложения работают через сайт внутри приложения. Cookies сохраняются между открытиями.")
+        Text("Черновики 4chan: " + fourChanDraftCount, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = {
+            busy = true
+            CookieManager.getInstance().removeAllCookies {
+                CookieManager.getInstance().flush()
+                WebStorage.getInstance().deleteAllData()
+                fourChanStatus = "Cookies и локальные данные WebView очищены."
+                busy = false
+            }
+        }, enabled = !busy) { Text("Очистить сессию 4chan") }
+        OutlinedButton(onClick = {
+            val cookies = CookieManager.getInstance().getCookie("https://boards.4chan.org")
+            fourChanStatus = if (cookies.isNullOrBlank()) "Локальные cookies 4chan не найдены." else "Локальные cookies 4chan сохранены. Это не гарантирует активность 4chan Pass."
+        }, enabled = !busy) { Text("Проверить состояние сессии") }
+        TextButton(onClick = {
+            fourChanDraftPrefs.edit().clear().apply()
+            fourChanStatus = "Черновики 4chan удалены."
+        }, enabled = fourChanDraftCount > 0) { Text("Удалить черновики 4chan") }
+        fourChanStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Text("Для нового треда 4chan требует изображение. Сайт может потребовать ожидание после CAPTCHA. Режим паранойи должен отключать сохранение черновиков; файлы и CAPTCHA в черновики не включаются.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

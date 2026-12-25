@@ -1,9 +1,11 @@
 package app.chan24.android.presentation
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -55,7 +57,7 @@ private fun TwoChanPostingDialog(
     val paranoia = remember { context.getSharedPreferences("app-settings",0).getBoolean("paranoia",false) }
     val key = "draft:"+board+":"+thread
     val reviewKey = "uncertain:"+board+":"+thread
-    var name by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf(context.getSharedPreferences("app-settings",0).getString("postName","") ?: "") }
         var subject by rememberSaveable { mutableStateOf("") }
     var comment by rememberSaveable { mutableStateOf(initialText) }
     var sage by rememberSaveable { mutableStateOf(false) }
@@ -80,11 +82,13 @@ private fun TwoChanPostingDialog(
                     val mime=context.contentResolver.getType(uri) ?: "application/octet-stream"
                     val allowed=setOf("image/jpeg","image/png","image/gif","image/webp","video/mp4","video/webm","video/x-matroska","video/quicktime","audio/ogg","audio/mpeg","audio/mp4","audio/wav")
                     require(mime in allowed) { "Формат файла не поддерживается: "+mime }
-                    val bytes=context.contentResolver.openInputStream(uri)?.use { input ->
+                    val rawBytes=context.contentResolver.openInputStream(uri)?.use { input ->
                         val out=java.io.ByteArrayOutputStream(); val buffer=ByteArray(8192); var total=0
                         while(true) { val n=input.read(buffer); if(n<0) break; total+=n; require(total<=40*1024*1024) { "Файл слишком большой." }; out.write(buffer,0,n) }
                         out.toByteArray()
                     } ?: error("Не удалось прочитать файл.")
+                    val strip = context.getSharedPreferences("app-settings",0).getBoolean("stripMetadata",true)
+                    val bytes = if(strip && (mime=="image/jpeg" || mime=="image/png")) stripPostingImageMetadata(rawBytes,mime) else rawBytes
                     require(bytes.isNotEmpty())
                     val ext=when(mime) {
                         "image/jpeg"->"jpg"; "image/png"->"png"; "image/gif"->"gif"; "image/webp"->"webp"
@@ -250,6 +254,19 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                 AndroidView(factory = { ctx ->
                     WebView(ctx).apply {
                         webView=this
+                        val defaultName = context.getSharedPreferences("app-settings",0).getString("fourChanPostName","").orEmpty()
+                        val draftPrefs = context.getSharedPreferences("fourchan-drafts",0)
+                        val draftKey = "draft:"+board+":"+thread
+                        val paranoia = context.getSharedPreferences("app-settings",0).getBoolean("paranoia",false)
+                        addJavascriptInterface(object {
+                            @JavascriptInterface fun saveDraft(text:String,name:String,subject:String) {
+                                if(paranoia) return
+                                draftPrefs.edit().putString(draftKey,org.json.JSONObject().put("text",text).put("name",name).put("subject",subject).toString()).apply()
+                                if(name.isNotBlank() && !name.equals("anonymous",true)) {
+                                    context.getSharedPreferences("app-settings",0).edit().putString("fourChanBoardName:"+board,name).apply()
+                                }
+                            }
+                        },"Chan24Android")
                         settings.javaScriptEnabled=true; settings.domStorageEnabled=true
                         settings.allowFileAccess=false; settings.allowContentAccess=true
                         CookieManager.getInstance().setAcceptCookie(true)
@@ -265,14 +282,21 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                             override fun onPageStarted(v:WebView?,url:String?,favicon:android.graphics.Bitmap?) { loading=true; error=null }
                             override fun onPageFinished(v:WebView?,url:String?) {
                                 loading=false
-                                if(!initialText.isBlank()) {
-                                    val escaped=org.json.JSONObject.quote(initialText)
-                                    v?.evaluateJavascript("(function(){var t=document.querySelector('textarea[name=com]');if(t&&!t.value){t.value=$escaped;t.dispatchEvent(new Event('input',{bubbles:true}));}})();",null)
+                                val saved = runCatching { org.json.JSONObject(draftPrefs.getString(draftKey,"{}") ?: "{}") }.getOrNull()
+                                val savedText = saved?.optString("text").orEmpty().ifBlank { initialText }
+                                val savedName = saved?.optString("name").orEmpty().ifBlank {
+                                    context.getSharedPreferences("app-settings",0).getString("fourChanBoardName:"+board,defaultName).orEmpty()
                                 }
+                                val savedSubject = saved?.optString("subject").orEmpty()
+                                val values = org.json.JSONArray().put(savedText).put(savedName).put(savedSubject).toString()
+                                val title = if(thread==0) "Start a New Thread" else "Reply"
+                                val titleJson = org.json.JSONObject.quote(title)
+                                val script = "(function(){if(window.__chan24ComposerOpened)return;const visible=e=>e&&e.getClientRects().length&&getComputedStyle(e).display!=='none';let f=document.querySelector('textarea[name=com],textarea#com');if(!visible(f)){const b=Array.from(document.querySelectorAll('a,button,input[type=button]')).find(e=>(e.textContent||e.value||'').replace(/[\\[\\]]/g,'').trim()==="+titleJson+");if(b)b.click();}window.__chan24ComposerOpened=true;setTimeout(function(){const v="+values+";const t=document.querySelector('textarea[name=com],textarea#com');if(t&&!t.value&&v[0]){t.value=v[0];t.dispatchEvent(new Event('input',{bubbles:true}));}const n=document.querySelector('input[name=name]');if(n&&(!n.value.trim()||n.value.trim().toLowerCase()==='anonymous')&&v[1]){n.value=v[1];n.dispatchEvent(new Event('input',{bubbles:true}));}const s=document.querySelector('input[name=sub]');if(s&&!s.value&&v[2]){s.value=v[2];s.dispatchEvent(new Event('input',{bubbles:true}));}},350);document.addEventListener('input',function(){const t=document.querySelector('textarea[name=com],textarea#com'),n=document.querySelector('input[name=name]'),s=document.querySelector('input[name=sub]');if(window.Chan24Android&&t)window.Chan24Android.saveDraft(t.value,n?n.value:'',s?s.value:'');},true);})();"
+                                v?.evaluateJavascript(script,null)
                             }
                             override fun shouldOverrideUrlLoading(v:WebView?,request:WebResourceRequest?):Boolean {
                                 val u=request?.url ?: return false
-                                return u.scheme!="https" || !(u.host=="boards.4chan.org" || u.host=="sys.4chan.org" || u.host=="4chan.org")
+                                return u.scheme!="https" || !(u.host=="boards.4chan.org" || u.host=="boards.4channel.org" || u.host=="sys.4chan.org" || u.host=="sys.4channel.org" || u.host=="4chan.org" || u.host=="4channel.org")
                             }
                             override fun onReceivedError(v:WebView?,req:WebResourceRequest?,e:android.webkit.WebResourceError?) {
                                 if(req?.isForMainFrame==true) { loading=false; error="Не удалось загрузить форму 4chan. Проверьте соединение и обновите." }
@@ -287,5 +311,20 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                 }
             }
         }
+    }
+}
+private fun stripPostingImageMetadata(bytes: ByteArray, mime: String): ByteArray {
+    val source = BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: return bytes
+    val longest = maxOf(source.width,source.height)
+    val scale = minOf(1f,2560f / longest.coerceAtLeast(1))
+    val bitmap = if(scale < 1f) Bitmap.createScaledBitmap(source,(source.width*scale).toInt().coerceAtLeast(1),(source.height*scale).toInt().coerceAtLeast(1),true) else source
+    return try {
+        val output=java.io.ByteArrayOutputStream()
+        val format=if(mime=="image/png") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+        bitmap.compress(format,90,output)
+        output.toByteArray().takeIf { it.isNotEmpty() } ?: bytes
+    } finally {
+        if(bitmap!==source) bitmap.recycle()
+        source.recycle()
     }
 }

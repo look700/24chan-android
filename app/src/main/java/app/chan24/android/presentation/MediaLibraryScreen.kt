@@ -77,6 +77,7 @@ fun MediaLibraryScreen(
     var pendingArchiveRemoval by remember { mutableStateOf<OfflineArchiveEntry?>(null) }
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(section) { if (section == "archives") section = "saved" }
     LaunchedEffect(Unit) {
         store.reconcile()
         archiveStore.reconcile()
@@ -246,21 +247,15 @@ fun MediaLibraryScreen(
                             Text("Обновить")
                         }
                     }
-                    if (section == "archives" && (archives.isNotEmpty() || jobs.isNotEmpty())) {
-                        TextButton(onClick = { scope.launch { downloadManager.clearAll() } }) {
-                            Text("Удалить всё")
-                        }
-                    }
                 }
             )
         }
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            PrimaryTabRow(selectedTabIndex = when (section) { "downloaded" -> 1; "cache" -> 2; "archives" -> 3; else -> 0 }) {
-                Tab(section == "saved", { section = "saved" }, text = { Text("Сохранённое") })
-                Tab(section == "downloaded", { section = "downloaded" }, text = { Text("Файлы архивов") })
+            PrimaryTabRow(selectedTabIndex = when (section) { "downloaded" -> 1; "cache" -> 2; else -> 0 }) {
+                Tab(section == "saved", { section = "saved" }, text = { Text("Скачанные") })
+                Tab(section == "downloaded", { section = "downloaded" }, text = { Text("Скачанные треды") })
                 Tab(section == "cache", { section = "cache" }, text = { Text("Кэш") })
-                Tab(section == "archives", { section = "archives" }, text = { Text("Архивы") })
             }
             if (section != "archives") {
                 OutlinedTextField(
