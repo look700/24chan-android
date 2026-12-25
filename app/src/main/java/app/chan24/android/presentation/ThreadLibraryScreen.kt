@@ -25,9 +25,10 @@ private enum class ThreadLibrarySection { BOOKMARKS, HISTORY }
 @Composable
 fun ThreadLibraryScreen(
     store: ThreadLibraryStore,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onOpenThread: (String, Int, String) -> Unit,
-    initialSection: String = "BOOKMARKS"
+    initialSection: String = "BOOKMARKS",
+    showSectionTabs: Boolean = true
 ) {
     val state by store.state.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf(if (initialSection == "HISTORY") ThreadLibrarySection.HISTORY else ThreadLibrarySection.BOOKMARKS) }
@@ -61,7 +62,7 @@ fun ThreadLibraryScreen(
         TopAppBar(
             title = {
                 Column {
-                    Text("Треды", fontWeight = FontWeight.SemiBold)
+                    Text(if (section == ThreadLibrarySection.BOOKMARKS) "Закладки" else "История", fontWeight = FontWeight.SemiBold)
                     Text(
                         if (section == ThreadLibrarySection.BOOKMARKS) "Закладки · ${state.bookmarks.size}"
                         else "История · ${state.history.size}",
@@ -70,7 +71,7 @@ fun ThreadLibraryScreen(
                     )
                 }
             },
-            navigationIcon = { TextButton(onClick = onBack) { Text("Назад") } },
+            navigationIcon = { if (onBack != null) TextButton(onClick = onBack) { Text("Назад") } },
             actions = {
                 if (section == ThreadLibrarySection.BOOKMARKS) {
                     TextButton(onClick = { showCreateFolder = true; folderError = null }) { Text("Новая папка") }
@@ -81,7 +82,7 @@ fun ThreadLibraryScreen(
         )
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            ScrollableTabRow(
+            if (showSectionTabs) ScrollableTabRow(
                 selectedTabIndex = if (section == ThreadLibrarySection.BOOKMARKS) 0 else 1,
                 edgePadding = 12.dp
             ) {

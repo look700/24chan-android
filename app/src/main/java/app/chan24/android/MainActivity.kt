@@ -5,6 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -14,6 +17,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModelProvider
 import app.chan24.android.data.*
 import app.chan24.android.domain.Board
@@ -110,61 +114,65 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 ) { contentInsets ->
-                    val board = selectedBoard
-                    when {
-                        settingsCategory != null -> SettingsCategoryScreen(
-                            category = settingsCategory!!,
-                            onBack = { settingsCategory = null }
-                        )
-                        board != null && selectedThread > 0 -> {
-                            val title = if (board.service == BoardService.FOUR_CHAN)
-                                "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
-                            ThreadReaderScreen(title, threadReaderViewModel(board.id, selectedThread),
-                                mediaRepository, threadLibraryStore) { selectedThread = 0 }
-                        }
-                        board != null -> {
-                            val title = if (board.service == BoardService.FOUR_CHAN)
-                                "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
-                            ThreadCatalogScreen(board.id, title, threadCatalogViewModel(board.id), threadLibraryStore,
-                                onBack = { selectedBoard = null }, onOpenThread = { thread ->
-                                    threadLibraryStore.visitThread(board.id, thread.id, thread.title)
-                                    selectedThread = thread.id
-                                })
-                        }
-                        else -> when (selectedTab) {
-                            AppTab.BOARDS -> BoardCatalogScreen(
-                                boardViewModel, boardLibraryStore,
-                                onOpenLibrary = { selectedTab = AppTab.BOOKMARKS },
-                                onBoardClick = { selected ->
-                                    boardLibraryStore.visit(selected.id)
-                                    selectedBoard = selected
-                                }
+                    Box(Modifier.fillMaxSize().padding(contentInsets)) {
+                        val board = selectedBoard
+                        when {
+                            settingsCategory != null -> SettingsCategoryScreen(
+                                category = settingsCategory!!,
+                                onBack = { settingsCategory = null }
                             )
-                            AppTab.FAVORITES -> BoardCatalogScreen(
-                                boardViewModel, boardLibraryStore,
-                                onOpenLibrary = { selectedTab = AppTab.BOOKMARKS },
-                                onBoardClick = { selected ->
-                                    boardLibraryStore.visit(selected.id)
-                                    selectedBoard = selected
-                                },
-                                favoritesOnly = true
-                            )
-                            AppTab.MEDIA -> MediaLibraryScreen()
-                            AppTab.BOOKMARKS -> ThreadLibraryScreen(
-                                threadLibraryStore,
-                                onBack = { selectedTab = AppTab.BOARDS },
-                                onOpenThread = openLibraryThread,
-                                initialSection = "BOOKMARKS"
-                            )
-                            AppTab.HISTORY -> ThreadLibraryScreen(
-                                threadLibraryStore,
-                                onBack = { selectedTab = AppTab.BOARDS },
-                                onOpenThread = openLibraryThread,
-                                initialSection = "HISTORY"
-                            )
-                            AppTab.SETTINGS -> SettingsHomeScreen(
-                                onOpenCategory = { settingsCategory = it }
-                            )
+                            board != null && selectedThread > 0 -> {
+                                val title = if (board.service == BoardService.FOUR_CHAN)
+                                    "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
+                                ThreadReaderScreen(title, threadReaderViewModel(board.id, selectedThread),
+                                    mediaRepository, threadLibraryStore) { selectedThread = 0 }
+                            }
+                            board != null -> {
+                                val title = if (board.service == BoardService.FOUR_CHAN)
+                                    "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
+                                ThreadCatalogScreen(board.id, title, threadCatalogViewModel(board.id), threadLibraryStore,
+                                    onBack = { selectedBoard = null }, onOpenThread = { thread ->
+                                        threadLibraryStore.visitThread(board.id, thread.id, thread.title)
+                                        selectedThread = thread.id
+                                    })
+                            }
+                            else -> when (selectedTab) {
+                                AppTab.BOARDS -> BoardCatalogScreen(
+                                    boardViewModel, boardLibraryStore,
+                                    onOpenLibrary = { selectedTab = AppTab.BOOKMARKS },
+                                    onBoardClick = { selected ->
+                                        boardLibraryStore.visit(selected.id)
+                                        selectedBoard = selected
+                                    }
+                                )
+                                AppTab.FAVORITES -> BoardCatalogScreen(
+                                    boardViewModel, boardLibraryStore,
+                                    onOpenLibrary = { selectedTab = AppTab.BOOKMARKS },
+                                    onBoardClick = { selected ->
+                                        boardLibraryStore.visit(selected.id)
+                                        selectedBoard = selected
+                                    },
+                                    favoritesOnly = true
+                                )
+                                AppTab.MEDIA -> MediaLibraryScreen()
+                                AppTab.BOOKMARKS -> ThreadLibraryScreen(
+                                    threadLibraryStore,
+                                    onBack = null,
+                                    onOpenThread = openLibraryThread,
+                                    initialSection = "BOOKMARKS",
+                                    showSectionTabs = false
+                                )
+                                AppTab.HISTORY -> ThreadLibraryScreen(
+                                    threadLibraryStore,
+                                    onBack = null,
+                                    onOpenThread = openLibraryThread,
+                                    initialSection = "HISTORY",
+                                    showSectionTabs = false
+                                )
+                                AppTab.SETTINGS -> SettingsHomeScreen(
+                                    onOpenCategory = { settingsCategory = it }
+                                )
+                            }
                         }
                     }
                 }
