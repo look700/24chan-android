@@ -234,7 +234,7 @@ private fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository: 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when {
             bytes != null -> AsyncImage(
-                model = bytes,
+                model = bytes!!,
                 contentDescription = item.file.name,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit
@@ -258,7 +258,7 @@ private fun Media3PlayerPage(boardId: String, item: ThreadMediaItem, repository:
     }
     var retry by remember(item.file.path) { mutableIntStateOf(0) }
     var playbackError by remember(item.file.path) { mutableStateOf(false) }
-    val player = remember(uri, retry) {
+    val exoPlayer = remember(uri, retry) {
         if (uri == null) null else {
             val httpFactory = OkHttpDataSource.Factory(repository.playbackCallFactory())
                 .setUserAgent("24chan-android/0.1.0")
@@ -272,18 +272,18 @@ private fun Media3PlayerPage(boardId: String, item: ThreadMediaItem, repository:
         }
     }
 
-    DisposableEffect(player) {
-        if (player == null) onDispose { }
+    DisposableEffect(exoPlayer) {
+        if (exoPlayer == null) onDispose { }
         else {
             val listener = object : Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                     playbackError = true
                 }
             }
-            player.addListener(listener)
+            exoPlayer.addListener(listener)
             onDispose {
-                player.removeListener(listener)
-                player.release()
+                exoPlayer.removeListener(listener)
+                exoPlayer.release()
             }
         }
     }
@@ -304,15 +304,15 @@ private fun Media3PlayerPage(boardId: String, item: ThreadMediaItem, repository:
         } else if (playbackError) {
             Text("Не удалось воспроизвести файл. Формат или кодек может не поддерживаться устройством.", color = Color.White)
             OutlinedButton(onClick = { playbackError = false; retry++ }) { Text("Повторить", color = Color.White) }
-        } else if (player != null) {
+        } else if (exoPlayer != null) {
             AndroidView(
                 factory = { viewContext ->
                     PlayerView(viewContext).apply {
                         useController = true
-                        player = this@Media3PlayerPage.run { player }
+                        player = exoPlayer
                     }
                 },
-                update = { it.player = player },
+                update = { it.player = exoPlayer },
                 modifier = Modifier.fillMaxWidth().height(if (item.file.kind == MediaKind.AUDIO) 150.dp else 320.dp)
             )
         }
