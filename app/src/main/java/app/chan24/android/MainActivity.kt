@@ -36,6 +36,10 @@ class MainActivity : ComponentActivity() {
     private val combinedCatalogStore by lazy { CombinedCatalogStore(applicationContext) }
     private val threadLibraryStore by lazy { ThreadLibraryStore(applicationContext) }
     private val savedMediaStore by lazy { SavedMediaStore(applicationContext) }
+    private val offlineArchiveStore by lazy { OfflineArchiveStore(applicationContext) }
+    private val offlineDownloadManager by lazy {
+        OfflineDownloadManager(applicationContext, threadRepository, mediaRepository, offlineArchiveStore)
+    }
     private val navigationStore by lazy { AppNavigationStore(applicationContext) }
     private val boardViewModel: BoardCatalogViewModel by lazy {
         ViewModelProvider(this, BoardCatalogViewModelFactory(boardRepository))[BoardCatalogViewModel::class.java]
@@ -46,7 +50,7 @@ class MainActivity : ComponentActivity() {
             .get("catalog:$boardId", ThreadCatalogViewModel::class.java)
 
     private fun threadReaderViewModel(boardId: String, number: Int): ThreadReaderViewModel =
-        ViewModelProvider(this, ThreadReaderViewModelFactory(boardId, number, threadRepository))
+        ViewModelProvider(this, ThreadReaderViewModelFactory(boardId, number, threadRepository, offlineArchiveStore))
             .get("reader:$boardId:$number", ThreadReaderViewModel::class.java)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -136,7 +140,7 @@ class MainActivity : ComponentActivity() {
                                 val title = if (board.service == BoardService.FOUR_CHAN)
                                     "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
                                 ThreadReaderScreen(title, threadReaderViewModel(board.id, selectedThread),
-                                    mediaRepository, threadLibraryStore, savedMediaStore) {
+                                    mediaRepository, threadLibraryStore, savedMediaStore, offlineDownloadManager) {
                                         selectedThread = 0
                                         if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
                                     }
@@ -177,7 +181,10 @@ class MainActivity : ComponentActivity() {
                                         returnToFavoritesFeed = true
                                     }
                                 )
-                                AppTab.MEDIA -> MediaLibraryScreen(savedMediaStore)
+                                AppTab.MEDIA -> MediaLibraryScreen(
+                                    savedMediaStore, threadLibraryStore, threadRepository, mediaRepository,
+                                    offlineArchiveStore, offlineDownloadManager, openLibraryThread
+                                )
                                 AppTab.BOOKMARKS -> ThreadLibraryScreen(
                                     threadLibraryStore,
                                     onBack = null,

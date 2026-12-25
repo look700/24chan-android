@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit
  */
 class MediaRepository(context: Context) {
     private val cacheDirectory = File(context.cacheDir, "media-thumbnails").apply { mkdirs() }
+    private val archiveStore = OfflineArchiveStore(context)
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -57,6 +58,13 @@ class MediaRepository(context: Context) {
             ?: throw IOException("Недопустимый адрес вложения")
         val key = variant + "|" + url.toString()
         memory.get(key)?.let { return it }
+        if (variant == "original") {
+            val archived = archiveStore.readMedia(boardId, path)
+            if (archived != null) {
+                memory.put(key, archived)
+                return archived
+            }
+        }
 
         val disk = withContext(Dispatchers.IO) { readDisk(key) }
         if (disk != null) {
