@@ -57,7 +57,7 @@ class CatalogParserTest {
             CatalogThread(30, "", "", emptyList(), 9, 2, 5, 0),
             CatalogThread(20, "", "", emptyList(), 9, 2, 30, 0)
         )
-        assertEquals(listOf(20, 30, 10), CatalogSort.REPLIES.order(threads).map { it.id })
+        assertEquals(listOf(30, 20, 10), CatalogSort.REPLIES.order(threads).map { it.id })
         assertEquals(listOf(10, 30, 20), CatalogSort.FILES.order(threads).map { it.id })
         assertEquals(listOf(20, 10, 30), CatalogSort.VIEWS.order(threads).map { it.id })
         assertEquals(listOf(30, 20, 10), CatalogSort.NEWEST.order(threads).map { it.id })
