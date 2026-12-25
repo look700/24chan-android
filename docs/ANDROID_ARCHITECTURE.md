@@ -1,97 +1,41 @@
 # Android architecture decision record
 
-**Status:** Proposed baseline  
+**Status:** Initial implementation baseline  
 **Date:** 2026-12-25  
-**Scope:** 24chan Android, independent from 24chan iOS
+**Application ID:** `app.chan24.android`
 
-## 1. Product and platform boundary
+## Platform and build
+- Native Kotlin application with Jetpack Compose.
+- Android Gradle Plugin 9.6.0, Gradle 9.9.3, JDK 17.
+- Compile/target SDK 37; minimum SDK 26.
+- Compose compiler plugin follows the Kotlin toolchain; Compose libraries are aligned with the Compose BOM.
+- One Gradle app module initially. Package boundaries are enforced in source; module splitting is deferred until justified.
 
-The iOS application is the behavioral reference. Android is a separate native application, not a Swift-to-Kotlin line-by-line translation. Preserve user-visible capabilities and important behavioral guarantees while using Android lifecycle, navigation, storage, media, and permission models.
+## Package boundaries
+- `domain`: app-facing entities and repository contracts.
+- `data`: remote API clients, parsing, repository implementations, and later persistence adapters.
+- `presentation`: Compose screens, immutable UI state, and ViewModels.
+- `platform`: Android-specific storage, media, security, and background-work adapters as introduced.
 
-The Android repository owns its own package namespace, build, CI, tests, release process, and persistence schema. No Android change may modify the iOS repository.
+## State and concurrency
+- ViewModels expose immutable StateFlow UI state.
+- Compose collects state with lifecycle awareness.
+- Network calls use cancellable coroutines; no unmanaged global scopes.
+- GET requests may retry only on known transient failures.
+- Mutating operations must not be automatically replayed after ambiguous transport failures.
 
-## 2. Initial application shape
+## Network policy
+- 2ch API origin is fixed to `https://2ch.su`.
+- 4chan API origin is fixed to `https://a.4cdn.org`.
+- The initial client disables redirects and cookies. Redirect behavior must be explicitly reviewed before any future change.
+- Referer is set only to the corresponding service's public root for its own API host.
+- No arbitrary URL is accepted by the API client.
+- Requests have bounded connect/read/call timeouts and a bounded retry policy.
 
-Start with one Gradle application module and enforce package boundaries:
+## Board identity and source parity
+4chan board IDs are namespaced as `4:<board>` so that 2ch `/b/` and 4chan `/b/` remain separate records in bookmarks, history, filters, and navigation.
 
-- `app`: application entry point, dependency composition, navigation, Compose UI.
-- `core/network`: HTTP client configuration, host policy, headers, error normalization.
-- `core/common`: dispatchers, clocks, IDs, logging abstractions, result types.
-- `domain/model`: stable app-facing entities.
-- `domain/repository`: repository contracts.
-- `domain/usecase`: business operations and validation.
-- `data/remote/twoch`: 2ch.su DTOs, serializers, API services.
-- `data/remote/fourchan`: 4chan DTOs and API services.
-- `data/local`: Room database, DataStore preferences, migrations.
-- `data/repository`: repository implementations and cache policy.
-- `feature/*`: feature-oriented presentation packages.
-- `platform/media`, `platform/download`, `platform/security`: Android-specific adapters.
+The board catalog can report partial success if one service is unavailable. A failure from one origin must not hide a successful result from the other.
 
-Do not create a separate Gradle module for every package at the outset. Split modules only when dependency boundaries and build performance justify it.
-
-## 3. UI and state
-
-- Kotlin and Jetpack Compose.
-- Unidirectional data flow: immutable screen state, explicit user intents, and state updates owned by ViewModels.
-- Collect state with lifecycle-aware Compose APIs.
-- Keep composables focused on rendering and event forwarding; put business rules in use cases/domain code.
-- Use Navigation Compose with typed or otherwise centrally defined destinations; avoid passing large mutable objects through navigation.
-- Model loading, empty, content, and recoverable error states explicitly.
-- Preserve scroll position and in-progress user input across expected configuration changes and navigation.
-
-## 4. Concurrency
-
-- Kotlin Coroutines and Flow.
-- Structured concurrency; no unmanaged global scopes.
-- Inject dispatchers and clocks where deterministic tests need them.
-- Cancel obsolete searches/refreshes and protect against stale responses with request generations or equivalent ownership.
-- UI state mutation stays on the main dispatcher; disk and blocking work stays off the main thread.
-- Background downloads use WorkManager only when work must survive process death or app exit; foreground user-visible transfers should expose progress and cancellation.
-
-## 5. Network and trust boundaries
-
-- One centrally configured HTTP client per service policy, with explicit timeouts, redirect behavior, user agent, and header rules.
-- HTTPS only for configured service origins. Never forward cookies, authorization, or Referer to an untrusted host after redirects.
-- Treat API payloads as untrusted. Decode tolerant server fields at DTO boundaries, then map into strict domain models.
-- Retry only operations known to be safe and idempotent. Do not automatically retry post submission after an ambiguous transport failure: the server may already have accepted it.
-- Distinguish rejected submissions from uncertain submissions in the UI and domain result.
-- Bound response sizes, attachment sizes, decompression, and concurrent media requests.
-- Redact credentials, cookies, captcha answers, and post contents from logs.
-
-## 6. Persistence and storage ownership
-
-Use separate storage responsibilities:
-
-- Room: structured user data and metadata (bookmarks, folders, history, read markers, hidden threads, offline archive index, download records).
-- DataStore: small preferences and appearance/settings values.
-- Cache: disposable HTTP/image/media cache with bounded size and eviction.
-- Downloads: user-owned exported files, managed through Android storage APIs.
-- Offline archives: persistent app-owned snapshots and media with explicit ownership/reference tracking.
-
-Never treat a cache entry as an offline archive. Do not delete shared media until all retained archive references have been verified. If metadata is unreadable or ownership is uncertain, prefer retaining data over destructive cleanup.
-
-Database changes require explicit, tested migrations. Backup/restore must validate schema version, paths, sizes, and content before writing.
-
-## 7. Media and platform integration
-
-- Coil for image loading and thumbnail presentation.
-- AndroidX Media3 for supported audio/video playback; WebM support depends on codec/container support on the target device.
-- Use content URIs and Android document/photo pickers rather than raw filesystem paths.
-- Use Photo Picker / Storage Access Framework for user-selected media and exports.
-- Use AndroidX Biometric for device authentication, while handling devices without enrolled biometrics.
-- Apply privacy cover behavior when the app backgrounds where Android lifecycle/window APIs permit; document platform limitations rather than promising identical behavior to iOS.
-
-Library choices are provisional until the dependency catalog and target SDK are reviewed together.
-
-## 8. Testing strategy
-
-- Unit tests for parsing, DTO mapping, sorting, filters, validation, retry policy, and state reducers.
-- Repository tests with fake HTTP responses and an in-memory database.
-- Migration tests from every released schema version.
-- Compose UI tests for critical navigation and posting flows.
-- Instrumentation tests for platform APIs that cannot be meaningfully tested on the JVM.
-- Regression tests for known iOS invariants: safe posting semantics, conservative archive cleanup, bookmark/folder integrity, read tracking, and privacy preferences.
-
-## 9. Delivery gates
-
-A feature is not complete merely because its screen renders. It must include domain behavior, persistence where applicable, loading/error/empty states, accessibility semantics, cancellation/lifecycle handling, tests, and documentation. A release candidate requires a reproducible Release build and the relevant automated test suite.
+## Current implementation boundary
+The first vertical slice implements remote board catalogs and their searchable Compose presentation. Thread catalog and reader navigation are intentionally not represented as working features yet; they are the next data/presentation milestone.
