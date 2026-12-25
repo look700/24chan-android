@@ -191,8 +191,8 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [x] Generate privacy-safe attachment names and validate MIME/extension.
 - [~] 2ch POST is never automatically replayed after an ambiguous transport failure; 4chan WebView persists uncertain submissions, parses redirect confirmation, and blocks repeat POST until review (live-device validation remains).
 - [~] 2ch distinguishes rejected, accepted, and uncertain results; 4chan now has a redirect parser plus a review gate for ambiguous outcomes, pending live-device validation.
-- [ ] Track own posts only after confirmed successful submission.
-- [ ] My-post and reply tracking integration.
+- [~] Track 2ch and 4chan posts after confirmed submission; ambiguous 4chan outcomes require manual post-number confirmation.
+- [~] Persist own posts and discover replies while opening their threads; continuous background refresh remains.
 
 ## 11. Appearance, themes, and reading preferences
 - [ ] Dvach Classic palette and typography.

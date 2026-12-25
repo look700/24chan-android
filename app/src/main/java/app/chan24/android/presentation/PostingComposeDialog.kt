@@ -3,6 +3,7 @@ package app.chan24.android.presentation
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
@@ -22,6 +23,8 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -37,6 +40,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import java.io.ByteArrayInputStream
 import java.net.URI
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 fun PostingComposeDialog(
@@ -261,6 +265,8 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
     val inFlightKey="submission-in-flight:"+board+":"+thread
     var submissionNeedsReview by rememberSaveable { mutableStateOf(draftPrefs.getBoolean(reviewKey,false)) }
     var submissionInProgress by remember { mutableStateOf(false) }
+    var manualPostNumber by rememberSaveable(board, thread) { mutableStateOf("") }
+    val submissionStarted = remember(board, thread) { AtomicBoolean(false) }
     LaunchedEffect(board,thread) { draftPrefs.edit().remove(inFlightKey).apply() }
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val view=webView ?: return@rememberLauncherForActivityResult
@@ -293,6 +299,7 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                         settings.javaScriptEnabled=true; settings.domStorageEnabled=true
                         settings.allowFileAccess=false; settings.allowContentAccess=true
                         CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         webChromeClient=object:WebChromeClient() {
                             override fun onShowFileChooser(v:WebView?, cb:android.webkit.ValueCallback<Array<Uri>>?, params:FileChooserParams?):Boolean {
                                 if(this@apply.tag is android.webkit.ValueCallback<*>) (this@apply.tag as android.webkit.ValueCallback<Array<Uri>>).onReceiveValue(null)
@@ -305,10 +312,12 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                             override fun onPageStarted(v:WebView?,url:String?,favicon:android.graphics.Bitmap?) { loading=true; error=null }
                             override fun onPageFinished(v:WebView?,url:String?) {
                                 loading=false
-                                if(submissionInProgress && url!=null) {
-                                    val confirmation=FourChanSubmissionConfirmationParser.parse(url,board,thread)
+                                var confirmedSubmission = false
+                                if(submissionStarted.compareAndSet(true,false) && url!=null) {
                                     submissionInProgress=false
+                                    val confirmation=FourChanSubmissionConfirmationParser.parse(url,board,thread)
                                     if(confirmation!=null) {
+                                        confirmedSubmission = true
                                         submissionNeedsReview=false
                                         draftPrefs.edit().remove(reviewKey).remove(inFlightKey).remove(draftKey).apply()
                                         onPosted(confirmation.postNumber ?: confirmation.threadNumber)
@@ -318,6 +327,7 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                                         error="4chan не подтвердил результат. Проверьте тред перед повторной отправкой."
                                     }
                                 }
+                                if (confirmedSubmission) return
                                 val saved = runCatching { org.json.JSONObject(draftPrefs.getString(draftKey,"{}") ?: "{}") }.getOrNull()
                                 val savedText = saved?.optString("text").orEmpty().ifBlank { initialText }
                                 val savedName = saved?.optString("name").orEmpty().ifBlank {
@@ -332,12 +342,11 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                             }
                             override fun shouldInterceptRequest(v:WebView?,request:WebResourceRequest?):WebResourceResponse? {
                                 val u=request?.url ?: return null
-                                val isPost=request.isForMainFrame && request.method.equals("POST",true) &&
-                                    (u.host=="sys.4chan.org" || u.host=="sys.4channel.org") && u.path=="/"+board+"/post"
+                                val isPost=FourChanPostRequestPolicy.isSubmissionRequest(u.toString(),request.method,board)
                                 if(isPost) {
-                                    val inFlight=draftPrefs.getBoolean(inFlightKey,false)
-                                    if(draftPrefs.getBoolean(reviewKey,false) && !inFlight) {
+                                    if(draftPrefs.getBoolean(reviewKey,false)) {
                                         Handler(Looper.getMainLooper()).post {
+                                            submissionInProgress=false
                                             submissionNeedsReview=true
                                             error="Повторная отправка заблокирована: сначала проверьте предыдущий результат."
                                         }
@@ -345,7 +354,13 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                                             mapOf("Cache-Control" to "no-store"),ByteArrayInputStream("Проверьте предыдущую отправку.".toByteArray()))
                                     }
                                     draftPrefs.edit().putBoolean(reviewKey,true).putBoolean(inFlightKey,true).apply()
-                                    Handler(Looper.getMainLooper()).post { submissionInProgress=true; submissionNeedsReview=false }
+                                    submissionStarted.set(true)
+                                    Handler(Looper.getMainLooper()).post {
+                                        if (submissionStarted.get()) {
+                                            submissionInProgress=true
+                                            submissionNeedsReview=false
+                                        }
+                                    }
                                 }
                                 return null
                             }
@@ -356,7 +371,7 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                             override fun onReceivedError(v:WebView?,req:WebResourceRequest?,e:android.webkit.WebResourceError?) {
                                 if(req?.isForMainFrame==true) {
                                     loading=false
-                                    if(submissionInProgress) {
+                                    if(submissionStarted.compareAndSet(true,false)) {
                                         submissionInProgress=false
                                         submissionNeedsReview=true
                                         draftPrefs.edit().putBoolean(reviewKey,true).remove(inFlightKey).apply()
@@ -377,18 +392,34 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                     AlertDialog(
                         onDismissRequest = {},
                         title = { Text("Проверьте результат публикации") },
-                        text = { Text("4chan не подтвердил отправку. Откройте исходный тред и убедитесь, появился ли пост. Повторная отправка заблокирована до вашего решения.") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("4chan не подтвердил отправку. Проверьте исходный тред в браузере. Повторная отправка заблокирована до вашего решения.")
+                                OutlinedTextField(
+                                    value = manualPostNumber,
+                                    onValueChange = { manualPostNumber = it.filter(Char::isDigit).take(12) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    label = { Text("Номер найденного поста") }
+                                )
+                            }
+                        },
                         confirmButton = {
                             Row {
                                 TextButton(onClick={
-                                    submissionNeedsReview=false
-                                    webView?.loadUrl(if(thread==0) "https://boards.4chan.org/"+board+"/" else "https://boards.4chan.org/"+board+"/thread/"+thread)
+                                    val target = if(thread==0) "https://boards.4chan.org/"+board+"/" else "https://boards.4chan.org/"+board+"/thread/"+thread
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
                                 }) { Text("Открыть тред") }
                                 TextButton(onClick={
+                                    val parsed = webView?.url?.let { FourChanSubmissionConfirmationParser.parse(it,board,thread) }
+                                    val number = manualPostNumber.toIntOrNull()?.takeIf { it > 0 }
+                                        ?: parsed?.postNumber ?: parsed?.threadNumber
+                                    if (number != null) onPosted(number)
                                     draftPrefs.edit().remove(reviewKey).remove(inFlightKey).remove(draftKey).apply()
                                     submissionNeedsReview=false
                                     onDismiss()
-                                }) { Text("Пост найден — закрыть") }
+                                }, enabled = manualPostNumber.toIntOrNull()?.let { it > 0 } == true || webView?.url?.let { FourChanSubmissionConfirmationParser.parse(it,board,thread) } != null) { Text("Пост найден — закрыть") }
                             }
                         },
                         dismissButton = {
@@ -400,6 +431,16 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                         }
                     )
                 }
+            }
+        }
+    }
+    DisposableEffect(webView) {
+        onDispose {
+            webView?.let { view ->
+                view.stopLoading()
+                view.webChromeClient = null
+                view.webViewClient = null
+                view.destroy()
             }
         }
     }
@@ -426,6 +467,16 @@ private fun stripPostingImageMetadata(bytes: ByteArray, mime: String): ByteArray
     }
 }
 
+
+internal object FourChanPostRequestPolicy {
+    fun isSubmissionRequest(rawUrl: String, method: String, board: String): Boolean {
+        if (!method.equals("POST", ignoreCase = true) || !board.matches(Regex("[a-zA-Z0-9]+"))) return false
+        val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return false
+        return uri.scheme == "https" && uri.userInfo == null && uri.port in listOf(-1, 443) &&
+            uri.host?.lowercase() in setOf("sys.4chan.org", "sys.4channel.org") &&
+            uri.rawQuery == null && uri.rawFragment == null && uri.path == "/" + board + "/post"
+    }
+}
 
 internal data class FourChanSubmissionConfirmation(val threadNumber:Int,val postNumber:Int?)
 
