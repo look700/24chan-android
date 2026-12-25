@@ -20,6 +20,8 @@ import androidx.compose.runtime.getValue
 import app.chan24.android.domain.ThreadPost
 import app.chan24.android.domain.MediaKind
 import app.chan24.android.data.MediaRepository
+import app.chan24.android.data.ThreadLibraryStore
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -30,9 +32,14 @@ fun ThreadReaderScreen(
     boardTitle: String,
     viewModel: ThreadReaderViewModel,
     mediaRepository: MediaRepository,
+    libraryStore: ThreadLibraryStore,
     onBack: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val library by libraryStore.state.collectAsStateWithLifecycle()
+    val progressKey = "${state.boardId}/${state.threadNumber}"
+    val bookmarked = library.bookmarks.any { it.boardId == state.boardId && it.number == state.threadNumber }
+    var restoredScroll by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var searchVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var query by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -46,6 +53,36 @@ fun ThreadReaderScreen(
                 post.plainText.contains(normalized, ignoreCase = true) ||
                 post.files.any { it.name.contains(normalized, ignoreCase = true) }
         }
+    }
+
+    LaunchedEffect(state.posts) {
+        if (state.posts.isNotEmpty()) libraryStore.updateBookmarkActivity(state.boardId, state.threadNumber, state.posts)
+    }
+
+    LaunchedEffect(state.posts.isNotEmpty(), restoredScroll) {
+        if (state.posts.isNotEmpty() && !restoredScroll) {
+            val targetPost = library.scrollPositions[progressKey] ?: library.readProgress[progressKey]
+            val index = targetPost?.let { target -> state.posts.indexOfFirst { it.number >= target } } ?: -1
+            if (index > 0) listState.scrollToItem(index)
+            restoredScroll = true
+        }
+    }
+
+    LaunchedEffect(state.posts, query) {
+        if (query.isNotBlank()) return@LaunchedEffect
+        snapshotFlow {
+            val visibleItems = listState.layoutInfo.visibleItemsInfo
+            (visibleItems.firstOrNull()?.index ?: -1) to (visibleItems.lastOrNull()?.index ?: -1)
+        }
+            .distinctUntilChanged()
+            .collect { (firstIndex, lastIndex) ->
+                state.posts.getOrNull(lastIndex)?.let { post ->
+                    libraryStore.markRead(state.boardId, state.threadNumber, post.number)
+                }
+                state.posts.getOrNull(firstIndex)?.let { post ->
+                    libraryStore.setScrollPosition(state.boardId, state.threadNumber, post.number)
+                }
+            }
     }
 
     DisposableEffect(viewModel) {
@@ -72,6 +109,9 @@ fun ThreadReaderScreen(
                     searchVisible = !searchVisible
                     if (!searchVisible) query = ""
                 }) { Text(if (searchVisible) "Закрыть" else "Поиск") }
+                TextButton(onClick = { libraryStore.toggleBookmark(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: state.posts.firstOrNull()?.plainText?.lineSequence()?.firstOrNull()?.take(60) ?: "Тред №${state.threadNumber}") }) {
+                    Text(if (bookmarked) "★" else "☆")
+                }
                 TextButton(onClick = { viewModel.refresh(true) }, enabled = !state.isLoading) { Text("Обновить") }
             }
         )

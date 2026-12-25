@@ -12,11 +12,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.domain.CatalogSort
+import app.chan24.android.data.ThreadLibraryStore
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, onBack: () -> Unit, onOpenThread: (Int) -> Unit) {
+fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, libraryStore: ThreadLibraryStore, onBack: () -> Unit, onOpenThread: (app.chan24.android.domain.CatalogThread) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val library by libraryStore.state.collectAsStateWithLifecycle()
     var search by rememberSaveable(boardId) { mutableStateOf("") }
     val threads = remember(state.threads, state.sort, search) { viewModel.visibleThreads(search) }
 
@@ -65,20 +67,27 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     }
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(threads, key = { it.id }) { thread ->
-                            Column(Modifier.fillMaxWidth().clickable { onOpenThread(thread.id) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                Text(thread.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                if (thread.comment.isNotBlank()) Text(
-                                    thread.comment, style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 5,
-                                    modifier = Modifier.padding(top = 5.dp))
-                                if (thread.attachments.isNotEmpty()) Text(
-                                    thread.attachments.joinToString { it.name }, style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 5.dp))
-                                Text(buildString {
-                                    append("№ ${thread.id}  ·  ${thread.postsCount} ответов  ·  ${thread.filesCount} файлов")
-                                    if (thread.views > 0) append("  ·  ${thread.views} просмотров")
-                                }, style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 7.dp))
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f).clickable { onOpenThread(thread) }.padding(vertical = 5.dp)) {
+                                    Text(thread.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    if (thread.comment.isNotBlank()) Text(
+                                        thread.comment, style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 5,
+                                        modifier = Modifier.padding(top = 5.dp))
+                                    if (thread.attachments.isNotEmpty()) Text(
+                                        thread.attachments.joinToString { it.name }, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 5.dp))
+                                    Text(buildString {
+                                        append("№ ${thread.id}  ·  ${thread.postsCount} ответов  ·  ${thread.filesCount} файлов")
+                                        if (thread.views > 0) append("  ·  ${thread.views} просмотров")
+                                    }, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 7.dp))
+                                }
+                                val bookmarked = library.bookmarks.any { it.boardId == boardId && it.number == thread.id }
+                                TextButton(onClick = { libraryStore.toggleBookmark(boardId, thread.id, thread.title) }) {
+                                    Text(if (bookmarked) "★" else "☆")
+                                }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                         }

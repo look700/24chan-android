@@ -15,10 +15,11 @@ The iOS application at [look700/24chan-ios](https://github.com/look700/24chan-io
 - Distinct namespaced 4chan board IDs (for example, `4:g`) to avoid collisions with 2ch.
 - Search by board ID, title, and category; source filters for Dvach and 4chan.
 - Persistent board favorites, pins, recent-board list, and optional hiding of 18+ boards/favorites from the general list.
+- Thread bookmarks with folders, history, bookmark activity/unread counts, and persistent read/scroll progress.
 - Explicit loading, empty, retry, and error states.
 - Cancellable HTTP GET requests, strict HTTPS host allowlist, no cookies, no automatic redirects, bounded retries, and response-size limits.
 - Parser and media URL security regression tests; Android CI for unit tests, lint, and debug APK assembly.
-- Thread reader with 2ch/4chan parsing, incremental updates, cache-first loading, search, rich post markup, spoiler reveal, and quote navigation.
+- Thread reader with 2ch/4chan parsing, incremental updates, cache-first loading, search, rich post markup, spoiler reveal, quote navigation, and read-position restoration.
 - Validated media URL resolution plus bounded memory/disk thumbnail caching, in-flight request coalescing, and downsampled thumbnail decoding.
 - Detailed iOS-to-Android parity checklist covering browsing, organization, reading, media, downloads, posting, appearance, privacy, settings, and recovery.
 

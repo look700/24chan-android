@@ -25,6 +25,7 @@ private enum class BoardFilter { ALL, TWO_CHAN, FOUR_CHAN }
 fun BoardCatalogScreen(
     viewModel: BoardCatalogViewModel,
     libraryStore: BoardLibraryStore,
+    onOpenLibrary: () -> Unit,
     onBoardClick: (Board) -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -62,6 +63,7 @@ fun BoardCatalogScreen(
             }
         }, actions = {
             if (state.boards.isNotEmpty()) Text(state.boards.size.toString(), Modifier.padding(horizontal = 8.dp))
+            TextButton(onClick = onOpenLibrary) { Text("Треды") }
             TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Text("Обновить") }
             Box {
                 IconButton(onClick = { showSectionsMenu = true }) { Text("⋮") }
@@ -114,25 +116,25 @@ fun BoardCatalogScreen(
                             item(key = "section:recent") {
                                 SectionHeader("Недавние", action = "Очистить", onAction = libraryStore::clearRecent)
                             }
-                            items(recentBoards, key = { "recent:\${it.id}" }) { board ->
+                            items(recentBoards, key = { "recent:${it.id}" }) { board ->
                                 BoardRow(board, library, libraryStore) { onBoardClick(board) }
                             }
                         }
                         if (search.isBlank() && library.showPinned && pinnedBoards.isNotEmpty()) {
                             item(key = "section:pinned") { SectionHeader("Закреплённые") }
-                            items(pinnedBoards, key = { "pinned:\${it.id}" }) { board ->
+                            items(pinnedBoards, key = { "pinned:${it.id}" }) { board ->
                                 BoardRow(board, library, libraryStore) { onBoardClick(board) }
                             }
                         }
                         if (search.isBlank() && !library.hideFavorites && favoriteBoards.isNotEmpty()) {
                             item(key = "section:favorites") { SectionHeader("Избранное") }
-                            items(favoriteBoards, key = { "favorite:\${it.id}" }) { board ->
+                            items(favoriteBoards, key = { "favorite:${it.id}" }) { board ->
                                 BoardRow(board, library, libraryStore) { onBoardClick(board) }
                             }
                         }
                         categoryBoards.groupBy(Board::category).forEach { (category, boards) ->
                             item(key = "category:$category") { SectionHeader(category) }
-                            items(boards, key = { "all:\${it.id}" }) { board ->
+                            items(boards, key = { "all:${it.id}" }) { board ->
                                 BoardRow(board, library, libraryStore) { onBoardClick(board) }
                             }
                         }
@@ -166,7 +168,7 @@ private fun BoardRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 8.dp)) {
                 val title = if (board.service == BoardService.FOUR_CHAN) "4chan /" + board.id.removePrefix("4:") + "/"
-                    else "/\${board.id}/"
+                    else "/${board.id}/"
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(board.name, style = MaterialTheme.typography.bodyMedium)
                 if (board.info.isNotBlank()) Text(board.info, style = MaterialTheme.typography.bodySmall,

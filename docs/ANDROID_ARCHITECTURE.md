@@ -44,7 +44,8 @@ Implemented vertical slices:
 - Board catalogs for both services, category grouping, search, and source filtering.
 - Thread catalogs with sorting, search, OP text/attachment metadata, and navigation.
 - Thread parsing, cache-first reading, 2ch delta refresh, 4chan conditional refresh, and failure retention.
-- Post cards with bounded HTML markup rendering, spoilers, metadata, in-thread search, and quote navigation.
+- Post cards with bounded HTML markup rendering, spoilers, metadata, in-thread search, quote navigation, and persisted read progress.
+- Persistent user libraries for board favorites/pins/recents and thread bookmarks/folders/history.
 - Validated remote image thumbnail resolution, bounded memory/disk cache, request coalescing, and downsampled decoding.
 
 Not implemented yet: full user navigation/tabs, local organization stores, read tracking, reply backlinks, combined catalogs, full media viewer/playback, downloads/offline archives, posting, theme engine, searchable settings, privacy, and backup/restore. See docs/FEATURE_PARITY.md for the detailed source-of-truth checklist.

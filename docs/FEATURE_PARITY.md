@@ -73,8 +73,9 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [x] Search within a thread by number, author, text, and filename.
 - [x] Navigate to referenced posts (>>number) within the current result set.
 - [x] Refresh thread and retain visible content on request failure.
-- [ ] Read tracking: last-read post, unread count, visit state, and incremental read progress.
-- [ ] Restore last scroll position and jump to last-read / first unread / last post.
+- [x] Read tracking: last-read post, visit state, and incremental progress from the last visible post.
+- [x] Restore last saved scroll position when reopening a thread.
+- [~] Restore last saved scroll position; explicit jump-to-last-read / first-unread / last-post controls remain.
 - [ ] Search match navigation (previous/next) and match counter.
 - [ ] Reply backlinks, reply counts, and navigation to posts that quote the current post.
 - [ ] Branch/reply-tree view and nested quote context.
@@ -91,21 +92,21 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [ ] Persist reading preferences and per-thread scroll state.
 
 ## 5. Bookmarks, folders, collections, and activity
-- [ ] Bookmark/unbookmark threads, separate from history.
-- [ ] Create, rename, delete, and validate bookmark folders.
+- [x] Bookmark/unbookmark threads from catalog rows and the thread reader, separate from history.
+- [~] Create folders, assign/unassign bookmarks, filter by folder, validate names and assignments; rename/delete UI and bulk operations remain.
 - [ ] Assign/move multiple bookmarks to folders and support unfiled items.
 - [ ] Bulk selection, delete, clear, and folder operations.
-- [ ] Track last activity, last post number, last checked time, and unread reply count.
+- [x] Track last activity, last post number, last checked time, and unread reply count for bookmarked threads.
 - [ ] Refresh bookmark activity with throttling and slow-connection support.
 - [ ] Sort bookmarks by manual order, unread replies, and latest activity.
 - [ ] Custom thread collections independent of folders.
 - [ ] Add/remove multiple threads to/from collections.
-- [ ] Search bookmarks by board, title, and thread number.
+- [x] Search bookmarks by board, title, and thread number.
 - [ ] Migrate legacy favorites into bookmarks without duplicates.
 - [ ] Validate and repair folder assignments and collection references.
 
 ## 6. History, own posts, and replies
-- [ ] Thread history with timestamps and search.
+- [x] Thread history with timestamps and search, individual removal, and clear action.
 - [ ] Disable history and clear accumulated history when requested.
 - [ ] Track user's successfully submitted posts.
 - [ ] Detect replies quoting user's posts.
