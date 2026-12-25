@@ -6,14 +6,28 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.ViewModelProvider
 import app.chan24.android.data.*
 import app.chan24.android.domain.Board
 import app.chan24.android.domain.BoardService
 import app.chan24.android.presentation.*
+
+private enum class AppTab(val title: String, val symbol: String) {
+    BOARDS("Доски", "▦"),
+    FAVORITES("Избранное", "★"),
+    MEDIA("Медиа", "▧"),
+    BOOKMARKS("Треды", "▤"),
+    HISTORY("История", "◷"),
+    SETTINGS("Настройки", "⚙")
+}
 
 class MainActivity : ComponentActivity() {
     private val httpClient by lazy { HttpClient() }
@@ -38,53 +52,120 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            var selectedTab by rememberSaveable { mutableStateOf(AppTab.BOARDS) }
             var selectedBoard by remember { mutableStateOf<Board?>(null) }
-            var selectedThread by remember { mutableIntStateOf(0) }
-            var showThreadLibrary by remember { mutableStateOf(false) }
-            BackHandler(enabled = showThreadLibrary || selectedThread > 0 || selectedBoard != null) {
-                if (showThreadLibrary) showThreadLibrary = false
-                else if (selectedThread > 0) selectedThread = 0 else selectedBoard = null
+            var selectedThread by rememberSaveable { mutableIntStateOf(0) }
+            var settingsCategory by rememberSaveable { mutableStateOf<String?>(null) }
+
+            val openLibraryThread: (String, Int, String) -> Unit = { boardId, number, title ->
+                val found = boardViewModel.state.value.boards.firstOrNull { it.id == boardId }
+                selectedBoard = found ?: Board(
+                    id = boardId,
+                    name = boardId.removePrefix("4:"),
+                    category = if (boardId.startsWith("4:")) "4chan" else "2ch",
+                    info = "",
+                    service = if (boardId.startsWith("4:")) BoardService.FOUR_CHAN else BoardService.TWO_CHAN,
+                    isNsfw = false
+                )
+                boardLibraryStore.visit(boardId)
+                threadLibraryStore.visitThread(boardId, number, title)
+                selectedThread = number
+                selectedTab = AppTab.BOARDS
+                settingsCategory = null
             }
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                val board = selectedBoard
+
+            val inReader = selectedThread > 0
+            BackHandler(enabled = settingsCategory != null || inReader || selectedBoard != null) {
                 when {
-                    showThreadLibrary -> ThreadLibraryScreen(
-                        threadLibraryStore,
-                        onBack = { showThreadLibrary = false },
-                        onOpenThread = { boardId, number, title ->
-                            val found = boardViewModel.state.value.boards.firstOrNull { it.id == boardId }
-                            selectedBoard = found ?: Board(
-                                id = boardId,
-                                name = boardId.removePrefix("4:"),
-                                category = if (boardId.startsWith("4:")) "4chan" else "2ch",
-                                info = "",
-                                service = if (boardId.startsWith("4:")) BoardService.FOUR_CHAN else BoardService.TWO_CHAN,
-                                isNsfw = false
+                    settingsCategory != null -> settingsCategory = null
+                    inReader -> selectedThread = 0
+                    selectedBoard != null -> selectedBoard = null
+                }
+            }
+
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+                Scaffold(
+                    bottomBar = {
+                        if (!inReader) {
+                            NavigationBar {
+                                AppTab.entries.forEach { tab ->
+                                    NavigationBarItem(
+                                        selected = selectedTab == tab,
+                                        onClick = {
+                                            if (selectedTab == tab) {
+                                                selectedBoard = null
+                                                selectedThread = 0
+                                                settingsCategory = null
+                                            } else {
+                                                selectedTab = tab
+                                                settingsCategory = null
+                                            }
+                                        },
+                                        icon = { Text(tab.symbol, style = MaterialTheme.typography.titleMedium) },
+                                        label = { Text(tab.title, maxLines = 1) },
+                                        alwaysShowLabel = true
+                                    )
+                                }
+                            }
+                        }
+                    }
+                ) { contentInsets ->
+                    val board = selectedBoard
+                    when {
+                        settingsCategory != null -> SettingsCategoryScreen(
+                            category = settingsCategory!!,
+                            onBack = { settingsCategory = null }
+                        )
+                        board != null && selectedThread > 0 -> {
+                            val title = if (board.service == BoardService.FOUR_CHAN)
+                                "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
+                            ThreadReaderScreen(title, threadReaderViewModel(board.id, selectedThread),
+                                mediaRepository, threadLibraryStore) { selectedThread = 0 }
+                        }
+                        board != null -> {
+                            val title = if (board.service == BoardService.FOUR_CHAN)
+                                "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
+                            ThreadCatalogScreen(board.id, title, threadCatalogViewModel(board.id), threadLibraryStore,
+                                onBack = { selectedBoard = null }, onOpenThread = { thread ->
+                                    threadLibraryStore.visitThread(board.id, thread.id, thread.title)
+                                    selectedThread = thread.id
+                                })
+                        }
+                        else -> when (selectedTab) {
+                            AppTab.BOARDS -> BoardCatalogScreen(
+                                boardViewModel, boardLibraryStore,
+                                onOpenLibrary = { selectedTab = AppTab.BOOKMARKS },
+                                onBoardClick = { selected ->
+                                    boardLibraryStore.visit(selected.id)
+                                    selectedBoard = selected
+                                }
                             )
-                            threadLibraryStore.visitThread(boardId, number, title)
-                            selectedThread = number
-                            showThreadLibrary = false
+                            AppTab.FAVORITES -> BoardCatalogScreen(
+                                boardViewModel, boardLibraryStore,
+                                onOpenLibrary = { selectedTab = AppTab.BOOKMARKS },
+                                onBoardClick = { selected ->
+                                    boardLibraryStore.visit(selected.id)
+                                    selectedBoard = selected
+                                },
+                                favoritesOnly = true
+                            )
+                            AppTab.MEDIA -> MediaLibraryScreen()
+                            AppTab.BOOKMARKS -> ThreadLibraryScreen(
+                                threadLibraryStore,
+                                onBack = { selectedTab = AppTab.BOARDS },
+                                onOpenThread = openLibraryThread,
+                                initialSection = "BOOKMARKS"
+                            )
+                            AppTab.HISTORY -> ThreadLibraryScreen(
+                                threadLibraryStore,
+                                onBack = { selectedTab = AppTab.BOARDS },
+                                onOpenThread = openLibraryThread,
+                                initialSection = "HISTORY"
+                            )
+                            AppTab.SETTINGS -> SettingsHomeScreen(
+                                onOpenCategory = { settingsCategory = it }
+                            )
                         }
-                    )
-                    board == null -> BoardCatalogScreen(boardViewModel, boardLibraryStore, onOpenLibrary = { showThreadLibrary = true }) { selected ->
-                        boardLibraryStore.visit(selected.id)
-                        selectedBoard = selected
-                    }
-                    selectedThread > 0 -> {
-                        val title = if (board.service == BoardService.FOUR_CHAN)
-                            "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
-                        ThreadReaderScreen(title, threadReaderViewModel(board.id, selectedThread), mediaRepository, threadLibraryStore) {
-                            selectedThread = 0
-                        }
-                    }
-                    else -> {
-                        val title = if (board.service == BoardService.FOUR_CHAN)
-                            "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
-                        ThreadCatalogScreen(board.id, title, threadCatalogViewModel(board.id), threadLibraryStore,
-                            onBack = { selectedBoard = null }, onOpenThread = { thread ->
-                                threadLibraryStore.visitThread(board.id, thread.id, thread.title)
-                                selectedThread = thread.id
-                            })
                     }
                 }
             }

@@ -26,7 +26,8 @@ fun BoardCatalogScreen(
     viewModel: BoardCatalogViewModel,
     libraryStore: BoardLibraryStore,
     onOpenLibrary: () -> Unit,
-    onBoardClick: (Board) -> Unit
+    onBoardClick: (Board) -> Unit,
+    favoritesOnly: Boolean = false
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
@@ -41,7 +42,7 @@ fun BoardCatalogScreen(
                 BoardFilter.FOUR_CHAN -> board.service == BoardService.FOUR_CHAN
             }
             val query = search.trim()
-            sourceMatches && (!library.hideNsfw || !board.isNsfw) &&
+            sourceMatches && (!library.hideNsfw || !board.isNsfw) && (!favoritesOnly || board.id in library.favorites) &&
                 (query.isEmpty() || board.id.contains(query.trim('/'), true) ||
                     board.name.contains(query, true) || board.category.contains(query, true))
         }
@@ -51,7 +52,7 @@ fun BoardCatalogScreen(
     val recentBoards = remember(library.recent, boardById) { library.recent.mapNotNull(boardById::get) }
     val favoriteBoards = remember(library.favorites, boardById) { library.favorites.mapNotNull(boardById::get) }
     val categoryBoards = remember(visible, library.hideFavorites, library.favorites, favoritesOnly) {
-        if (library.hideFavorites) visible.filterNot { it.id in library.favorites } else visible
+        if (favoritesOnly) visible else if (library.hideFavorites) visible.filterNot { it.id in library.favorites } else visible
     }
 
     Scaffold(topBar = {
@@ -63,7 +64,7 @@ fun BoardCatalogScreen(
             }
         }, actions = {
             if (state.boards.isNotEmpty()) Text(state.boards.size.toString(), Modifier.padding(horizontal = 8.dp))
-            TextButton(onClick = onOpenLibrary) { Text("Треды") }
+            if (!favoritesOnly) TextButton(onClick = onOpenLibrary) { Text("Треды") }
             TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Text("Обновить") }
             Box {
                 IconButton(onClick = { showSectionsMenu = true }) { Text("⋮") }
@@ -106,13 +107,13 @@ fun BoardCatalogScreen(
                 state.isLoading && state.boards.isEmpty() -> LoadingState()
                 state.errorMessage != null && state.boards.isEmpty() -> ErrorState(state.errorMessage, viewModel::refresh)
                 visible.isEmpty() -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                    Text(if (search.isNotBlank()) "Ничего не найдено" else "Список досок пуст")
+                    Text(if (search.isNotBlank()) "Ничего не найдено" else if (favoritesOnly) "В избранном пока нет досок" else "Список досок пуст")
                 }
                 else -> {
                     state.errorMessage?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                        if (search.isBlank() && library.showRecent && recentBoards.isNotEmpty()) {
+                        if (!favoritesOnly && search.isBlank() && library.showRecent && recentBoards.isNotEmpty()) {
                             item(key = "section:recent") {
                                 SectionHeader("Недавние", action = "Очистить", onAction = libraryStore::clearRecent)
                             }
@@ -120,13 +121,13 @@ fun BoardCatalogScreen(
                                 BoardRow(board, library, libraryStore) { onBoardClick(board) }
                             }
                         }
-                        if (search.isBlank() && library.showPinned && pinnedBoards.isNotEmpty()) {
+                        if (!favoritesOnly && search.isBlank() && library.showPinned && pinnedBoards.isNotEmpty()) {
                             item(key = "section:pinned") { SectionHeader("Закреплённые") }
                             items(pinnedBoards, key = { "pinned:${it.id}" }) { board ->
                                 BoardRow(board, library, libraryStore) { onBoardClick(board) }
                             }
                         }
-                        if (search.isBlank() && !library.hideFavorites && favoriteBoards.isNotEmpty()) {
+                        if (search.isBlank() && !favoritesOnly && !library.hideFavorites && favoriteBoards.isNotEmpty()) {
                             item(key = "section:favorites") { SectionHeader("Избранное") }
                             items(favoriteBoards, key = { "favorite:${it.id}" }) { board ->
                                 BoardRow(board, library, libraryStore) { onBoardClick(board) }
