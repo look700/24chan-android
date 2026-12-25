@@ -1,0 +1,82 @@
+package app.chan24.android.data
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.*
+import java.io.IOException
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.math.min
+
+class HttpClient(
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS)
+        .followRedirects(false).followSslRedirects(false).cookieJar(CookieJar.NO_COOKIES).build()
+) {
+    suspend fun get(url: String): String {
+        val host = runCatching { HttpUrl.get(url).host }.getOrNull()
+        require(host == TWO_CHAN_HOST || host == FOUR_CHAN_API_HOST) { "Запрос к недоверенному хосту запрещён" }
+        val request = Request.Builder().url(url)
+            .header("Accept", "application/json, text/plain, */*")
+            .header("User-Agent", "24chan-android/0.1.0")
+            .apply {
+                if (host == TWO_CHAN_HOST) header("Referer", "https://2ch.su/")
+                if (host == FOUR_CHAN_API_HOST) header("Referer", "https://boards.4chan.org/")
+            }.get().build()
+
+        repeat(MAX_ATTEMPTS) { attempt ->
+            try {
+                execute(request).use { response ->
+                    if (response.isSuccessful) return response.body?.string() ?: throw IOException("Пустой ответ сервера")
+                    if (response.code !in RETRYABLE || attempt == MAX_ATTEMPTS - 1) throw HttpStatusException(response.code)
+                    val wait = response.header("Retry-After")?.let(::parseRetryAfter)
+                        ?.coerceIn(0.0, 30.0) ?: backoff(attempt)
+                    delay((wait * 1000).toLong())
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: HttpStatusException) {
+                throw error
+            } catch (error: IOException) {
+                if (attempt == MAX_ATTEMPTS - 1) throw error
+                delay((backoff(attempt) * 1000).toLong())
+            }
+        }
+        throw IOException("Сетевая ошибка")
+    }
+
+    private suspend fun execute(request: Request): Response = suspendCancellableCoroutine { continuation ->
+        val call = client.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, error: IOException) {
+                if (continuation.isActive) continuation.resumeWithException(error)
+            }
+            override fun onResponse(call: Call, response: Response) {
+                if (continuation.isActive) continuation.resume(response) else response.close()
+            }
+        })
+    }
+
+    private fun parseRetryAfter(value: String): Double? {
+        value.toDoubleOrNull()?.takeIf { it >= 0 }?.let { return it }
+        return runCatching {
+            val date = ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME)
+            (date.toInstant().toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(0) / 1000.0
+        }.getOrNull()
+    }
+    private fun backoff(attempt: Int) = min(0.5 * (1 shl attempt), 4.0)
+
+    companion object {
+        const val TWO_CHAN_HOST = "2ch.su"
+        const val FOUR_CHAN_API_HOST = "a.4cdn.org"
+        private const val MAX_ATTEMPTS = 3
+        private val RETRYABLE = setOf(408, 425, 429, 500, 502, 503, 504)
+    }
+}
+class HttpStatusException(val statusCode: Int) : IOException("Сервер вернул HTTP $statusCode")
