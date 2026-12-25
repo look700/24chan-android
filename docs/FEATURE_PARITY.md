@@ -13,14 +13,18 @@ Items are complete only after Android implementation and verification.
 - [x] Add searchable/filterable board catalog screen and loading/error/empty states.
 - [x] Add board parser regression tests.
 - [x] Add CI for unit tests, lint, and debug APK assembly.
-- [ ] Run CI and fix build/test/lint failures.
+- [x] Run CI and fix build/test/lint failures.
 - [ ] Add Gradle wrapper scripts and wrapper JAR; verify wrapper reproducibility.
 
 ## Read-only browsing
 - [x] Board catalog for 2ch.su.
 - [x] Board catalog for 4chan.
 - [x] Search and source filters in board catalog.
-- [ ] Thread catalog, sorting, search, list/grid, post/media previews.
+- [x] Thread catalog with sorting, search, and thread opening.
+- [x] Thread reader with in-thread search, refresh, incremental updates, and cache-first loading.
+- [x] Post cards with HTML formatting, spoiler reveal, metadata, and quote navigation.
+- [x] Safe remote image thumbnail resolution and bounded thumbnail cache.
+- [ ] Thread catalog list/grid modes and rich previews.
 - [ ] Thread loading, refresh, incremental updates, and caching.
 - [ ] Post rendering, HTML parsing, quote links and backlinks.
 - [ ] In-thread search and read markers.
@@ -34,7 +38,7 @@ Items are complete only after Android implementation and verification.
 - [ ] Persistence schema, migrations, and integrity tests.
 
 ## Media, downloads, and offline
-- [ ] Image viewer, zoom, gallery navigation.
+- [ ] Full image viewer, zoom, gallery navigation (thumbnail rendering is implemented).
 - [ ] GIF playback.
 - [ ] Video/audio playback and lifecycle-safe controls.
 - [ ] WebM capability detection and graceful fallback.

@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,11 +11,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import app.chan24.android.domain.ThreadPost
+import app.chan24.android.domain.MediaKind
+import app.chan24.android.data.MediaRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -22,6 +27,7 @@ import kotlinx.coroutines.launch
 fun ThreadReaderScreen(
     boardTitle: String,
     viewModel: ThreadReaderViewModel,
+    mediaRepository: MediaRepository,
     onBack: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -102,7 +108,7 @@ fun ThreadReaderScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(visiblePosts, key = { it.number }) { post ->
-                    PostCard(post) { target ->
+                    PostCard(post, state.boardId, mediaRepository) { target ->
                         val index = visiblePosts.indexOfFirst { it.number == target }
                         if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
                     }
@@ -113,7 +119,7 @@ fun ThreadReaderScreen(
 }
 
 @Composable
-private fun PostCard(post: ThreadPost, onNavigateToPost: (Int) -> Unit) {
+private fun PostCard(post: ThreadPost, boardId: String, mediaRepository: MediaRepository, onNavigateToPost: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var spoilersRevealed by remember(post.number) { mutableStateOf(false) }
     val hasSpoilers = remember(post.html) {
@@ -160,6 +166,9 @@ private fun PostCard(post: ThreadPost, onNavigateToPost: (Int) -> Unit) {
             if (post.files.isNotEmpty()) {
                 HorizontalDivider()
                 post.files.forEach { file ->
+                    if (file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF) {
+                        MediaThumbnail(boardId, file, mediaRepository)
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(file.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         Text(
@@ -199,3 +208,42 @@ private fun PostCard(post: ThreadPost, onNavigateToPost: (Int) -> Unit) {
         }
     }
 }
+
+@Composable
+private fun MediaThumbnail(
+    boardId: String,
+    file: app.chan24.android.domain.MediaAttachment,
+    repository: MediaRepository
+) {
+    val bitmap by produceState<android.graphics.Bitmap?>(null, boardId, file.thumbnail, repository) {
+        value = try {
+            val bytes = repository.loadThumbnail(boardId, file.thumbnail.ifBlank { file.path })
+            withContext(kotlinx.coroutines.Dispatchers.Default) {
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!.asImageBitmap(),
+            contentDescription = file.name,
+            modifier = Modifier.sizeIn(maxWidth = 220.dp, maxHeight = 220.dp),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+        )
+    } else {
+        Surface(
+            modifier = Modifier.size(112.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant
+        ) {
+            Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                Text("Миниатюра", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+

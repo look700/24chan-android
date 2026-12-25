@@ -2,7 +2,7 @@
 
 Native Android client for 2ch.su and 4chan.
 
-**Status: early development.** The repository now contains the native Kotlin/Jetpack Compose application foundation and the first working feature slice: loading, parsing, searching, and filtering the board catalogs for both services. CI is being brought online; the project is not yet considered build-verified or release-ready.
+**Status: early development.** The native Kotlin/Jetpack Compose app now supports both board catalogs, thread catalogs, cache-first thread reading, post parsing/rendering, in-thread search, quote navigation, and safe image thumbnail loading with bounded caches. Unit tests, Android lint, and debug APK assembly pass in CI. The project is not yet release-ready.
 
 The iOS application at [look700/24chan-ios](https://github.com/look700/24chan-ios) is the behavioral and feature reference, not a source-code template. Android is implemented independently using native platform APIs.
 
@@ -16,7 +16,9 @@ The iOS application at [look700/24chan-ios](https://github.com/look700/24chan-io
 - Search by board ID, title, and category; source filters for Dvach and 4chan.
 - Explicit loading, empty, retry, and error states.
 - Cancellable HTTP GET requests, strict HTTPS host allowlist, no cookies, no automatic redirects, bounded retries, and response-size limits.
-- Parser regression tests and an Android CI workflow.
+- Parser and media URL security regression tests; Android CI for unit tests, lint, and debug APK assembly.
+- Thread reader with 2ch/4chan parsing, incremental updates, cache-first loading, search, rich post markup, spoiler reveal, and quote navigation.
+- Validated media URL resolution plus bounded memory/disk thumbnail caching and in-flight request coalescing.
 
 ## Planned product scope
 

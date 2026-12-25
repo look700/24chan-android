@@ -1,0 +1,139 @@
+package app.chan24.android.data
+
+import android.content.Context
+import android.util.LruCache
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/**
+ * Bounded thumbnail cache and downloader. Requests are keyed by their validated URL;
+ * concurrent callers share one network operation and redirects are never followed.
+ */
+class MediaRepository(context: Context) {
+    private val cacheDirectory = File(context.cacheDir, "media-thumbnails").apply { mkdirs() }
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .cookieJar(okhttp3.CookieJar.NO_COOKIES)
+        .build()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inFlight = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<ByteArray>>()
+    private val memory = object : LruCache<String, ByteArray>(MEMORY_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: ByteArray): Int = value.size
+    }
+
+    suspend fun loadThumbnail(boardId: String, path: String): ByteArray {
+        val url = MediaUrlResolver.resolve(boardId, path)
+            ?: throw IOException("Недопустимый адрес вложения")
+        val key = url.toString()
+        memory.get(key)?.let { return it }
+
+        val disk = withContext(Dispatchers.IO) { readDisk(key) }
+        if (disk != null) {
+            memory.put(key, disk)
+            return disk
+        }
+
+        val created = scope.async(start = CoroutineStart.LAZY) { fetchAndCache(key, url.toString()) }
+        val existing = inFlight.putIfAbsent(key, created)
+        val request = existing ?: created
+        if (existing != null) created.cancel() else created.start()
+        return try {
+            request.await().also { memory.put(key, it) }
+        } finally {
+            if (request.isCompleted) inFlight.remove(key, request)
+        }
+    }
+
+    private suspend fun fetchAndCache(key: String, url: String): ByteArray = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "image/avif,image/webp,image/apng,image/*")
+            .header("User-Agent", "24chan-android/0.1.0")
+            .get()
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Не удалось загрузить миниатюру (HTTP " + response.code + ")")
+            val body = response.body ?: throw IOException("Пустой ответ с миниатюрой")
+            if (body.contentLength() > MAX_IMAGE_BYTES.toLong()) throw IOException("Миниатюра слишком большая")
+            val mime = body.contentType()?.type
+            if (mime != null && mime != "image") throw IOException("Сервер вернул не изображение")
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            body.byteStream().use { input ->
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > MAX_IMAGE_BYTES) throw IOException("Миниатюра слишком большая")
+                    output.write(buffer, 0, count)
+                }
+            }
+            val bytes = output.toByteArray()
+            if (bytes.isEmpty()) throw IOException("Пустая миниатюра")
+            writeDisk(key, bytes)
+            bytes
+        }
+    }
+
+    private fun cacheFile(key: String): File {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(key.toByteArray(Charsets.UTF_8))
+            .joinToString("") { it.toUByte().toString(16).padStart(2, '0') }
+        return File(cacheDirectory, digest + ".img")
+    }
+
+    private fun readDisk(key: String): ByteArray? {
+        val file = cacheFile(key)
+        if (!file.isFile || file.length() !in 1..MAX_IMAGE_BYTES.toLong()) return null
+        return runCatching { file.readBytes().also { file.setLastModified(System.currentTimeMillis()) } }
+            .getOrNull()
+    }
+
+    private fun writeDisk(key: String, bytes: ByteArray) {
+        val destination = cacheFile(key)
+        val temporary = File(cacheDirectory, destination.name + ".tmp")
+        runCatching {
+            temporary.outputStream().buffered().use { it.write(bytes) }
+            if (!temporary.renameTo(destination)) {
+                destination.delete()
+                if (!temporary.renameTo(destination)) throw IOException("Не удалось сохранить кэш миниатюры")
+            }
+            evictDiskCache()
+        }.onFailure { temporary.delete() }
+    }
+
+    private fun evictDiskCache() {
+        val files = cacheDirectory.listFiles()?.filter { it.isFile && it.extension == "img" } ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= DISK_CACHE_BYTES) return
+        files.sortedBy { it.lastModified() }.forEach { file ->
+            if (total <= DISK_CACHE_BYTES) return
+            val size = file.length()
+            if (file.delete()) total -= size
+        }
+    }
+
+    private companion object {
+        const val MEMORY_CACHE_BYTES = 8 * 1024 * 1024
+        const val DISK_CACHE_BYTES = 96L * 1024 * 1024
+        const val MAX_IMAGE_BYTES = 12 * 1024 * 1024
+    }
+}
