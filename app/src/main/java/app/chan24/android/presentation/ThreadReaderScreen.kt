@@ -1,6 +1,7 @@
 package app.chan24.android.presentation
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,6 +39,13 @@ fun ThreadReaderScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val progressKey = "${state.boardId}/${state.threadNumber}"
+    val mediaItems = remember(state.posts) {
+        state.posts.flatMap { post ->
+            post.files.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF }
+                .map { ThreadMediaItem(post.number, it) }
+        }
+    }
+    var viewerIndex by rememberSaveable(state.boardId, state.threadNumber) { mutableIntStateOf(-1) }
     val bookmarked = library.bookmarks.any { it.boardId == state.boardId && it.number == state.threadNumber }
     var restoredScroll by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var searchVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
@@ -112,6 +120,9 @@ fun ThreadReaderScreen(
                 TextButton(onClick = { libraryStore.toggleBookmark(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: state.posts.firstOrNull()?.plainText?.lineSequence()?.firstOrNull()?.take(60) ?: "Тред №${state.threadNumber}") }) {
                     Text(if (bookmarked) "★" else "☆")
                 }
+                if (mediaItems.isNotEmpty()) {
+                    TextButton(onClick = { viewerIndex = 0 }) { Text("Медиа " + mediaItems.size) }
+                }
                 TextButton(onClick = { viewModel.refresh(true) }, enabled = !state.isLoading) { Text("Обновить") }
             }
         )
@@ -150,18 +161,41 @@ fun ThreadReaderScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(visiblePosts, key = { it.number }) { post ->
-                    PostCard(post, state.boardId, mediaRepository) { target ->
-                        val index = visiblePosts.indexOfFirst { it.number == target }
-                        if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
-                    }
+                    PostCard(
+                        post = post,
+                        boardId = state.boardId,
+                        mediaRepository = mediaRepository,
+                        mediaItems = mediaItems,
+                        onNavigateToPost = { target ->
+                            val index = visiblePosts.indexOfFirst { it.number == target }
+                            if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
+                        },
+                        onOpenMedia = { viewerIndex = it }
+                    )
                 }
             }
         }
     }
+    if (viewerIndex >= 0 && mediaItems.isNotEmpty()) {
+        ThreadMediaViewer(
+            items = mediaItems,
+            initialIndex = viewerIndex,
+            boardId = state.boardId,
+            repository = mediaRepository,
+            onDismiss = { viewerIndex = -1 }
+        )
+    }
 }
 
 @Composable
-private fun PostCard(post: ThreadPost, boardId: String, mediaRepository: MediaRepository, onNavigateToPost: (Int) -> Unit) {
+private fun PostCard(
+    post: ThreadPost,
+    boardId: String,
+    mediaRepository: MediaRepository,
+    mediaItems: List<ThreadMediaItem>,
+    onNavigateToPost: (Int) -> Unit,
+    onOpenMedia: (Int) -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     var spoilersRevealed by remember(post.number) { mutableStateOf(false) }
     val hasSpoilers = remember(post.html) {
@@ -209,7 +243,12 @@ private fun PostCard(post: ThreadPost, boardId: String, mediaRepository: MediaRe
                 HorizontalDivider()
                 post.files.forEach { file ->
                     if (file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF) {
-                        MediaThumbnail(boardId, file, mediaRepository)
+                        val mediaIndex = mediaItems.indexOfFirst {
+                            it.postNumber == post.number && it.file.path == file.path
+                        }
+                        MediaThumbnail(boardId, file, mediaRepository) {
+                            if (mediaIndex >= 0) onOpenMedia(mediaIndex)
+                        }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(file.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
@@ -255,7 +294,8 @@ private fun PostCard(post: ThreadPost, boardId: String, mediaRepository: MediaRe
 private fun MediaThumbnail(
     boardId: String,
     file: app.chan24.android.domain.MediaAttachment,
-    repository: MediaRepository
+    repository: MediaRepository,
+    onClick: () -> Unit
 ) {
     val imagePath = file.thumbnail.ifBlank { file.path }
     val maxDimensionPx = with(LocalDensity.current) { 220.dp.roundToPx() }
@@ -275,12 +315,12 @@ private fun MediaThumbnail(
         Image(
             bitmap = bitmap!!.asImageBitmap(),
             contentDescription = file.name,
-            modifier = Modifier.sizeIn(maxWidth = 220.dp, maxHeight = 220.dp),
+            modifier = Modifier.sizeIn(maxWidth = 220.dp, maxHeight = 220.dp).clickable(onClick = onClick),
             contentScale = androidx.compose.ui.layout.ContentScale.Fit
         )
     } else {
         Surface(
-            modifier = Modifier.size(112.dp),
+            modifier = Modifier.size(112.dp).clickable(onClick = onClick),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             color = MaterialTheme.colorScheme.surfaceVariant
         ) {

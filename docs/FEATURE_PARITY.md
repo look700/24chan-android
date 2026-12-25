@@ -135,7 +135,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 - [x] Coalesce concurrent thumbnail requests.
 - [x] Downsample thumbnails before bitmap decoding.
 - [ ] Full-resolution image loading and disk/memory cache coordination.
-- [ ] Image viewer with zoom, pan, paging, drag-to-dismiss, retry, and page lifecycle.
+- [~] Image viewer with full-size bounded loading, zoom, pan, horizontal paging, and retry; drag-to-dismiss, gesture arbitration, and detailed lifecycle handling remain.
 - [ ] Thread gallery with grid, adjustable thumbnail size, and media-only navigation.
 - [ ] GIF animation.
 - [ ] Inline MP4/MOV playback option.

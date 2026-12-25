@@ -37,10 +37,16 @@ class MediaRepository(context: Context) {
         override fun sizeOf(key: String, value: ByteArray): Int = value.size
     }
 
-    suspend fun loadThumbnail(boardId: String, path: String): ByteArray {
+    suspend fun loadThumbnail(boardId: String, path: String): ByteArray =
+        loadAsset(boardId, path, MAX_THUMBNAIL_BYTES, "thumbnail")
+
+    suspend fun loadOriginal(boardId: String, path: String): ByteArray =
+        loadAsset(boardId, path, MAX_ORIGINAL_BYTES, "original")
+
+    private suspend fun loadAsset(boardId: String, path: String, maxBytes: Int, variant: String): ByteArray {
         val url = MediaUrlResolver.resolve(boardId, path)
             ?: throw IOException("Недопустимый адрес вложения")
-        val key = url.toString()
+        val key = variant + "|" + url.toString()
         memory.get(key)?.let { return it }
 
         val disk = withContext(Dispatchers.IO) { readDisk(key) }
@@ -49,7 +55,7 @@ class MediaRepository(context: Context) {
             return disk
         }
 
-        val created = scope.async(start = CoroutineStart.LAZY) { fetchAndCache(key, url.toString()) }
+        val created = scope.async(start = CoroutineStart.LAZY) { fetchAndCache(key, url.toString(), maxBytes) }
         val existing = inFlight.putIfAbsent(key, created)
         val request = existing ?: created
         if (existing != null) {
@@ -61,7 +67,7 @@ class MediaRepository(context: Context) {
         return request.await().also { memory.put(key, it) }
     }
 
-    private suspend fun fetchAndCache(key: String, url: String): ByteArray = withContext(Dispatchers.IO) {
+    private suspend fun fetchAndCache(key: String, url: String, maxBytes: Int): ByteArray = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "image/avif,image/webp,image/apng,image/*")
@@ -72,7 +78,7 @@ class MediaRepository(context: Context) {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Не удалось загрузить миниатюру (HTTP " + response.code + ")")
             val body = response.body ?: throw IOException("Пустой ответ с миниатюрой")
-            if (body.contentLength() > MAX_IMAGE_BYTES.toLong()) throw IOException("Миниатюра слишком большая")
+            if (body.contentLength() > maxBytes.toLong()) throw IOException("Миниатюра слишком большая")
             val mime = body.contentType()?.type
             if (mime != null && mime != "image") throw IOException("Сервер вернул не изображение")
             val output = ByteArrayOutputStream()
@@ -83,7 +89,7 @@ class MediaRepository(context: Context) {
                     val count = input.read(buffer)
                     if (count < 0) break
                     total += count
-                    if (total > MAX_IMAGE_BYTES) throw IOException("Миниатюра слишком большая")
+                    if (total > maxBytes) throw IOException("Миниатюра слишком большая")
                     output.write(buffer, 0, count)
                 }
             }
@@ -103,7 +109,7 @@ class MediaRepository(context: Context) {
 
     private fun readDisk(key: String): ByteArray? {
         val file = cacheFile(key)
-        if (!file.isFile || file.length() !in 1..MAX_IMAGE_BYTES.toLong()) return null
+        if (!file.isFile || file.length() !in 1..MAX_ORIGINAL_BYTES.toLong()) return null
         return runCatching { file.readBytes().also { file.setLastModified(System.currentTimeMillis()) } }
             .getOrNull()
     }
@@ -135,6 +141,7 @@ class MediaRepository(context: Context) {
     private companion object {
         const val MEMORY_CACHE_BYTES = 8 * 1024 * 1024
         const val DISK_CACHE_BYTES = 96L * 1024 * 1024
-        const val MAX_IMAGE_BYTES = 12 * 1024 * 1024
+        const val MAX_THUMBNAIL_BYTES = 12 * 1024 * 1024
+        const val MAX_ORIGINAL_BYTES = 40 * 1024 * 1024
     }
 }
