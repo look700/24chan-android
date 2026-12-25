@@ -48,6 +48,7 @@ data class ThreadMediaItem(
     val file: MediaAttachment
 )
 
+@androidx.media3.common.util.UnstableApi
 @Composable
 fun ThreadMediaViewer(
     items: List<ThreadMediaItem>,
@@ -116,6 +117,7 @@ fun ThreadMediaViewer(
     }
 }
 
+@androidx.media3.common.util.UnstableApi
 @Composable
 private fun MediaViewerPage(
     boardId: String,

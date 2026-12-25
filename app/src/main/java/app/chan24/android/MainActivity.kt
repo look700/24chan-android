@@ -26,6 +26,7 @@ import app.chan24.android.domain.BoardService
 import app.chan24.android.domain.AppTab
 import app.chan24.android.presentation.*
 
+@androidx.media3.common.util.UnstableApi
 class MainActivity : ComponentActivity() {
     private val httpClient by lazy { HttpClient() }
     private val boardRepository by lazy { DefaultBoardRepository(BoardsRemoteDataSource(httpClient)) }
