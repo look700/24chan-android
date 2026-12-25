@@ -218,27 +218,117 @@ private fun PreferenceInfo(message: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MediaLibraryScreen() {
+fun MediaLibraryScreen(
+    store: app.chan24.android.data.SavedMediaStore
+) {
+    val entries by store.entries.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf("saved") }
-    Scaffold(topBar = { TopAppBar(title = { Text("Медиа", fontWeight = FontWeight.SemiBold) }) }) { insets ->
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("all") }
+    var sort by rememberSaveable { mutableStateOf("newest") }
+    var pendingRemoval by remember { mutableStateOf<app.chan24.android.data.SavedMediaEntry?>(null) }
+    LaunchedEffect(Unit) { store.reconcile() }
+    val visible = remember(entries, query, filter, sort) {
+        entries.filter { entry ->
+            val matchesQuery = query.isBlank() ||
+                entry.name.contains(query, true) ||
+                entry.boardId.contains(query, true) ||
+                entry.threadTitle.contains(query, true) ||
+                entry.postNumber.toString().contains(query)
+            val matchesType = when (filter) {
+                "images" -> entry.kind == app.chan24.android.domain.MediaKind.IMAGE || entry.kind == app.chan24.android.domain.MediaKind.GIF
+                "video" -> entry.kind == app.chan24.android.domain.MediaKind.VIDEO || entry.kind == app.chan24.android.domain.MediaKind.VLC
+                "audio" -> entry.kind == app.chan24.android.domain.MediaKind.AUDIO
+                "other" -> entry.kind == app.chan24.android.domain.MediaKind.OTHER
+                else -> true
+            }
+            matchesQuery && matchesType
+        }.let { values ->
+            when (sort) {
+                "oldest" -> values.sortedBy { it.savedAt }
+                "largest" -> values.sortedByDescending { it.sizeKb }
+                "name" -> values.sortedBy { it.name.lowercase() }
+                else -> values.sortedByDescending { it.savedAt }
+            }
+        }
+    }
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Медиатека", fontWeight = FontWeight.SemiBold) })
+    }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             PrimaryTabRow(selectedTabIndex = when (section) { "downloads" -> 1; "cache" -> 2; else -> 0 }) {
                 Tab(section == "saved", { section = "saved" }, text = { Text("Сохранённое") })
-                Tab(section == "downloads", { section = "downloads" }, text = { Text("Загрузки") })
+                Tab(section == "downloads", { section = "downloads" }, text = { Text("Архивы") })
                 Tab(section == "cache", { section = "cache" }, text = { Text("Кэш") })
             }
-            val (title, message) = when (section) {
-                "downloads" -> "Медиа из офлайн-тредов" to "Здесь будут вложения из скачанных тредов с переходом к исходному посту."
-                "cache" -> "Кэш изображений" to "Здесь появятся объём, сортировка и очистка временного кэша отдельно от сохранённых файлов."
-                else -> "Сохранённые медиа" to "Сохраняйте изображения и видео из постов. Здесь будут фильтры по типу, доске и исходному треду."
-            }
-            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("▧", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (section == "saved") {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    singleLine = true, label = { Text("Поиск по имени, доске или треду") }
+                )
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("all" to "Все", "images" to "Фото", "video" to "Видео", "audio" to "Аудио", "other" to "Другие").forEach { (key, title) ->
+                        FilterChip(selected = filter == key, onClick = { filter = key }, label = { Text(title) })
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                    var expanded by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { expanded = true }) { Text("Сортировка: " + when(sort) {
+                            "oldest" -> "старые"; "largest" -> "размер"; "name" -> "имя"; else -> "новые"
+                        }) }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            listOf("newest" to "Сначала новые", "oldest" to "Сначала старые", "largest" to "Сначала большие", "name" to "По имени").forEach { (key, title) ->
+                                DropdownMenuItem(text = { Text(title) }, onClick = { sort = key; expanded = false })
+                            }
+                        }
+                    }
+                }
+                if (visible.isEmpty()) {
+                    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Text(if (entries.isEmpty()) "Пока нет сохранённых файлов. Сохраняйте вложения прямо из постов." else "Ничего не найдено.")
+                    }
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(visible, key = { it.id }) { item ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                        Text("${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
+                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${item.sizeKb} КБ · ${item.kind.name.lowercase()}",
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    TextButton(onClick = { pendingRemoval = item }) { Text("Удалить") }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text(if (section == "downloads")
+                        "Здесь будут медиа из офлайн-архивов тредов. Сохранённые вручную файлы уже доступны во вкладке «Сохранённое»."
+                    else "Здесь будут доступны реальные оригиналы из временного кэша. Миниатюры не считаются скачанными файлами.")
                 }
             }
         }
+    }
+    pendingRemoval?.let { item ->
+        AlertDialog(
+            onDismissRequest = { pendingRemoval = null },
+            title = { Text("Удалить файл?") },
+            text = { Text(item.name + " будет удалён из медиатеки и локального хранилища.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val selected = item
+                    pendingRemoval = null
+                    LaunchedEffect(selected.id) { store.remove(selected) }
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Отмена") } }
+        )
     }
 }

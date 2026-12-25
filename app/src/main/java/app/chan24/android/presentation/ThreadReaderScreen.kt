@@ -34,6 +34,7 @@ fun ThreadReaderScreen(
     viewModel: ThreadReaderViewModel,
     mediaRepository: MediaRepository,
     libraryStore: ThreadLibraryStore,
+    savedMediaStore: app.chan24.android.data.SavedMediaStore,
     onBack: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -170,7 +171,18 @@ fun ThreadReaderScreen(
                             val index = visiblePosts.indexOfFirst { it.number == target }
                             if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
                         },
-                        onOpenMedia = { viewerIndex = it }
+                        onOpenMedia = { viewerIndex = it },
+                        onSaveMedia = { file, postNumber ->
+                            scope.launch {
+                                runCatching {
+                                    savedMediaStore.save(
+                                        state.boardId, state.threadNumber,
+                                        state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}",
+                                        postNumber, file, mediaRepository
+                                    )
+                                }
+                            }
+                        }
                     )
                 }
             }
@@ -194,7 +206,8 @@ private fun PostCard(
     mediaRepository: MediaRepository,
     mediaItems: List<ThreadMediaItem>,
     onNavigateToPost: (Int) -> Unit,
-    onOpenMedia: (Int) -> Unit
+    onOpenMedia: (Int) -> Unit,
+    onSaveMedia: (app.chan24.android.domain.MediaAttachment, Int) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     var spoilersRevealed by remember(post.number) { mutableStateOf(false) }
@@ -252,6 +265,7 @@ private fun PostCard(
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(file.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { onSaveMedia(file, post.number) }) { Text("Сохранить") }
                         Text(
                             buildString {
                                 if (file.width > 0 && file.height > 0) append("${file.width}×${file.height}")

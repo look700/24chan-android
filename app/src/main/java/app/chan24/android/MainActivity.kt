@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
     private val boardLibraryStore by lazy { BoardLibraryStore(applicationContext) }
     private val combinedCatalogStore by lazy { CombinedCatalogStore(applicationContext) }
     private val threadLibraryStore by lazy { ThreadLibraryStore(applicationContext) }
+    private val savedMediaStore by lazy { SavedMediaStore(applicationContext) }
     private val navigationStore by lazy { AppNavigationStore(applicationContext) }
     private val boardViewModel: BoardCatalogViewModel by lazy {
         ViewModelProvider(this, BoardCatalogViewModelFactory(boardRepository))[BoardCatalogViewModel::class.java]
@@ -135,7 +136,7 @@ class MainActivity : ComponentActivity() {
                                 val title = if (board.service == BoardService.FOUR_CHAN)
                                     "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
                                 ThreadReaderScreen(title, threadReaderViewModel(board.id, selectedThread),
-                                    mediaRepository, threadLibraryStore) {
+                                    mediaRepository, threadLibraryStore, savedMediaStore) {
                                         selectedThread = 0
                                         if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
                                     }
@@ -176,7 +177,7 @@ class MainActivity : ComponentActivity() {
                                         returnToFavoritesFeed = true
                                     }
                                 )
-                                AppTab.MEDIA -> MediaLibraryScreen()
+                                AppTab.MEDIA -> MediaLibraryScreen(savedMediaStore)
                                 AppTab.BOOKMARKS -> ThreadLibraryScreen(
                                     threadLibraryStore,
                                     onBack = null,
