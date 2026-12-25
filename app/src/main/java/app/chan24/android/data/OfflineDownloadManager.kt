@@ -1,0 +1,226 @@
+package app.chan24.android.data
+
+import android.content.Context
+import app.chan24.android.domain.ThreadRepository
+import app.chan24.android.domain.ThreadSnapshot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+
+data class ArchiveEstimate(val postCount: Int, val mediaCount: Int, val estimatedBytes: Long)
+data class ArchiveConfirmation(
+    val boardId: String, val threadNumber: Int, val title: String,
+    val estimate: ArchiveEstimate, val isUpdate: Boolean
+)
+data class ArchiveDownloadJob(
+    val boardId: String, val threadNumber: Int, val title: String, val startedAt: Long,
+    val completedFiles: Int = 0, val totalFiles: Int = 0,
+    val bytesDownloaded: Long = 0, val expectedBytes: Long = 0,
+    val currentFileName: String? = null, val isPaused: Boolean = false,
+    val isCancelling: Boolean = false, val error: String? = null
+) {
+    val id: String get() = "$${boardId}/$${threadNumber}"
+    val fraction: Float get() = if (totalFiles <= 0) 0f else
+        (completedFiles.toFloat() / totalFiles).coerceIn(0f, 1f)
+}
+
+class OfflineDownloadManager(
+    context: Context,
+    private val threadRepository: ThreadRepository,
+    private val mediaRepository: MediaRepository,
+    private val archiveStore: OfflineArchiveStore
+) {
+    private val prefs = context.applicationContext.getSharedPreferences("offline-download-recovery", Context.MODE_PRIVATE)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mutableJobs = MutableStateFlow(restoreJobs())
+    val jobs: StateFlow<List<ArchiveDownloadJob>> = mutableJobs
+    private val mutableConfirmation = MutableStateFlow<ArchiveConfirmation?>(null)
+    val confirmation: StateFlow<ArchiveConfirmation?> = mutableConfirmation
+    private val mutablePreparing = MutableStateFlow<Set<String>>(emptySet())
+    val preparing: StateFlow<Set<String>> = mutablePreparing
+    private val mutableError = MutableStateFlow<String?>(null)
+    val preparationError: StateFlow<String?> = mutableError
+    private val running = ConcurrentHashMap<String, Job>()
+    private val pauseSignals = ConcurrentHashMap<String, MutableStateFlow<Boolean>>()
+    private val preparedSnapshots = ConcurrentHashMap<String, ThreadSnapshot>()
+
+    fun request(boardId: String, threadNumber: Int, title: String) {
+        val id = "$${boardId}/$${threadNumber}"
+        if (id in mutablePreparing.value || running[id]?.isActive == true) return
+        mutablePreparing.value = mutablePreparing.value + id
+        mutableError.value = null
+        scope.launch {
+            try {
+                val snapshot = withContext(Dispatchers.IO) {
+                    threadRepository.loadThread(boardId, threadNumber, forceFullRefresh = archiveStore.contains(boardId, threadNumber))
+                }
+                val uniqueFiles = snapshot.posts.flatMap { it.files }.filter { it.path.isNotBlank() }
+                    .distinctBy { MediaUrlResolver.resolve(boardId, it.path)?.toString() ?: it.path }
+                val estimate = uniqueFiles.sumOf { it.sizeKb.coerceAtLeast(0).toLong() * 1024L } +
+                    snapshot.posts.size.toLong() * 900L
+                preparedSnapshots[id] = snapshot
+                mutableConfirmation.value = ArchiveConfirmation(
+                    boardId, threadNumber,
+                    title.ifBlank { snapshot.posts.firstOrNull()?.subject ?: "Тред №$${threadNumber}" },
+                    ArchiveEstimate(snapshot.posts.size, uniqueFiles.size, estimate),
+                    archiveStore.contains(boardId, threadNumber)
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                mutableError.value = error.message ?: "Не удалось подготовить офлайн-архив"
+            } finally {
+                mutablePreparing.value = mutablePreparing.value - id
+            }
+        }
+    }
+
+    fun dismissConfirmation() {
+        mutableConfirmation.value?.let { preparedSnapshots.remove(it.boardId + "/" + it.threadNumber) }
+        mutableConfirmation.value = null
+    }
+    fun dismissError() { mutableError.value = null }
+
+    fun confirm() {
+        val confirmation = mutableConfirmation.value ?: return
+        mutableConfirmation.value = null
+        val id = confirmation.boardId + "/" + confirmation.threadNumber
+        start(confirmation.boardId, confirmation.threadNumber, confirmation.title, preparedSnapshots.remove(id))
+    }
+
+    fun start(boardId: String, threadNumber: Int, title: String, prepared: ThreadSnapshot? = null) {
+        val id = "$${boardId}/$${threadNumber}"
+        if (running[id]?.isActive == true) return
+        mutableJobs.value = mutableJobs.value.filterNot { it.id == id } +
+            ArchiveDownloadJob(boardId, threadNumber, title, System.currentTimeMillis())
+        persistJobs()
+        val pause = MutableStateFlow(false)
+        pauseSignals[id] = pause
+        val task = scope.launch(Dispatchers.IO) {
+            try {
+                val snapshot = prepared ?: threadRepository.loadThread(boardId, threadNumber)
+                val files = snapshot.posts.flatMap { post -> post.files.map { post.number to it } }
+                    .filter { it.second.path.isNotBlank() }
+                    .distinctBy { MediaUrlResolver.resolve(boardId, it.second.path)?.toString() ?: it.second.path }
+                val expected = files.sumOf { it.second.sizeKb.coerceAtLeast(0).toLong() * 1024L }
+                updateJob(id) { it.copy(totalFiles = files.size, expectedBytes = expected) }
+                var completed = 0
+                var bytes = 0L
+                var missing = 0
+                for ((_, file) in files) {
+                    pause.first { !it }
+                    currentCoroutineContext().ensureActive()
+                    if (archiveStore.hasMedia(boardId, file.path)) {
+                        completed++
+                        updateJob(id) { it.copy(completedFiles = completed, currentFileName = null) }
+                        continue
+                    }
+                    try {
+                        updateJob(id) { it.copy(currentFileName = file.name) }
+                        val data = mediaRepository.loadOriginal(boardId, file.path)
+                        archiveStore.saveMedia(boardId, file.path, data)
+                        completed++
+                        bytes += data.size.toLong()
+                        updateJob(id) { it.copy(completedFiles = completed, bytesDownloaded = bytes, currentFileName = null) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        missing++
+                        completed++
+                        updateJob(id) { it.copy(completedFiles = completed, currentFileName = null) }
+                    }
+                }
+                pause.first { !it }
+                archiveStore.saveThread(snapshot, title, missing)
+                if (missing > 0) updateJob(id) {
+                    it.copy(error = "Тред сохранён, но не удалось скачать вложений: $missing. Нажмите «Повторить».")
+                } else removeJob(id)
+            } catch (cancelled: CancellationException) {
+                removeJob(id)
+                throw cancelled
+            } catch (error: Exception) {
+                updateJob(id) { it.copy(error = error.message ?: "Ошибка офлайн-загрузки", isPaused = false, currentFileName = null) }
+            } finally {
+                pauseSignals.remove(id)
+                running.remove(id)
+                persistJobs()
+            }
+        }
+        running[id] = task
+    }
+
+    fun pause(id: String) {
+        pauseSignals[id]?.value = true
+        updateJob(id) { it.copy(isPaused = true) }
+    }
+    fun resume(id: String) {
+        pauseSignals[id]?.value = false
+        updateJob(id) { it.copy(isPaused = false) }
+    }
+    fun cancel(id: String) {
+        updateJob(id) { it.copy(isCancelling = true) }
+        running[id]?.cancel()
+        if (running[id] == null) removeJob(id)
+    }
+    fun retry(id: String) {
+        val job = mutableJobs.value.firstOrNull { it.id == id } ?: return
+        if (job.error != null) start(job.boardId, job.threadNumber, job.title)
+    }
+    suspend fun removeArchive(entry: OfflineArchiveEntry) {
+        cancel(entry.id)
+        running[entry.id]?.cancelAndJoin()
+        archiveStore.remove(entry)
+    }
+    suspend fun clearAll() {
+        running.values.toList().forEach { it.cancel() }
+        running.values.toList().forEach { it.join() }
+        mutableJobs.value = emptyList()
+        persistJobs()
+        archiveStore.removeAll()
+    }
+
+    private fun updateJob(id: String, transform: (ArchiveDownloadJob) -> ArchiveDownloadJob) {
+        mutableJobs.value = mutableJobs.value.map { if (it.id == id) transform(it) else it }
+        persistJobs()
+    }
+    private fun removeJob(id: String) {
+        mutableJobs.value = mutableJobs.value.filterNot { it.id == id }
+        persistJobs()
+    }
+    private fun persistJobs() {
+        val array = JSONArray()
+        mutableJobs.value.filter { it.error == null || it.error.contains("прервана", true) }.forEach { job ->
+            array.put(JSONObject().apply {
+                put("boardId", job.boardId); put("threadNumber", job.threadNumber)
+                put("title", job.title); put("startedAt", job.startedAt)
+            })
+        }
+        prefs.edit().putString("jobs.v1", array.toString()).apply()
+    }
+    private fun restoreJobs(): List<ArchiveDownloadJob> {
+        val raw = prefs.getString("jobs.v1", null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { i ->
+                val o = array.optJSONObject(i) ?: return@mapNotNull null
+                ArchiveDownloadJob(
+                    o.getString("boardId"), o.getInt("threadNumber"), o.optString("title"),
+                    o.optLong("startedAt"), error = "Загрузка прервана закрытием приложения. Нажмите «Повторить»."
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+}
