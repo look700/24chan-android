@@ -43,6 +43,15 @@ class MediaRepository(context: Context) {
     suspend fun loadOriginal(boardId: String, path: String): ByteArray =
         loadAsset(boardId, path, MAX_ORIGINAL_BYTES, "original")
 
+    /** Returns true only when the validated original (not its thumbnail) is present locally. */
+    fun isOriginalCached(boardId: String, path: String): Boolean {
+        val url = MediaUrlResolver.resolve(boardId, path) ?: return false
+        val key = "original|" + url.toString()
+        memory.get(key)?.let { if (it.isNotEmpty()) return true }
+        val file = cacheFile(key)
+        return file.isFile && file.length() in 1..MAX_ORIGINAL_BYTES.toLong()
+    }
+
     private suspend fun loadAsset(boardId: String, path: String, maxBytes: Int, variant: String): ByteArray {
         val url = MediaUrlResolver.resolve(boardId, path)
             ?: throw IOException("Недопустимый адрес вложения")
