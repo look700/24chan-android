@@ -6,7 +6,7 @@
 
 ## Platform and build
 - Native Kotlin application with Jetpack Compose.
-- Android Gradle Plugin 9.6.0, Gradle 9.9.3, JDK 17.
+- Android Gradle Plugin 9.5.3, Gradle 9.6.0, JDK 17.
 - Compile/target SDK 36; minimum SDK 26.
 - Compose compiler plugin follows the Kotlin toolchain; Compose libraries are aligned with the Compose BOM.
 - One Gradle app module initially. Package boundaries are enforced in source; module splitting is deferred until justified.
