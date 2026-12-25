@@ -20,6 +20,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
     var search by rememberSaveable(boardId) { mutableStateOf("") }
+    var composeVisible by rememberSaveable(boardId) { mutableStateOf(false) }
     val threads = remember(state.threads, state.sort, search) { viewModel.visibleThreads(search) }
 
     Scaffold(topBar = {
@@ -32,7 +33,10 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                 }
             },
             navigationIcon = { TextButton(onClick = onBack) { Text("Назад") } },
-            actions = { TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Text("Обновить") } }
+            actions = {
+                TextButton(onClick = { composeVisible = true }) { Text("Новый тред") }
+                TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Text("Обновить") }
+            }
         )
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
@@ -95,5 +99,13 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                 }
             }
         }
+    }
+    if (composeVisible) {
+        PostingComposeDialog(
+            boardId = boardId,
+            threadNumber = 0,
+            onDismiss = { composeVisible = false },
+            onPosted = { composeVisible = false; viewModel.refresh() }
+        )
     }
 }

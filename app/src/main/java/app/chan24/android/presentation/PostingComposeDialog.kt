@@ -1,0 +1,291 @@
+package app.chan24.android.presentation
+
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.chan24.android.data.*
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+@Composable
+fun PostingComposeDialog(
+    boardId: String,
+    threadNumber: Int,
+    initialText: String = "",
+    onDismiss: () -> Unit,
+    onPosted: (Int) -> Unit
+) {
+    if (boardId.startsWith("4:")) {
+        FourChanPostingDialog(boardId.removePrefix("4:"), threadNumber, initialText, onDismiss, onPosted)
+    } else {
+        TwoChanPostingDialog(boardId, threadNumber, initialText, onDismiss, onPosted)
+    }
+}
+
+@Composable
+private fun TwoChanPostingDialog(
+    board: String, thread: Int, initialText: String, onDismiss: () -> Unit, onPosted: (Int) -> Unit
+) {
+    val context = LocalContext.current
+    val api = remember { PostingApi(context) }
+    val prefs = remember { context.getSharedPreferences("posting-drafts", 0) }
+    val paranoia = remember { context.getSharedPreferences("app-settings",0).getBoolean("paranoia",false) }
+    val key = "draft:"+board+":"+thread
+    val reviewKey = "uncertain:"+board+":"+thread
+    var name by rememberSaveable { mutableStateOf("") }
+        var subject by rememberSaveable { mutableStateOf("") }
+    var comment by rememberSaveable { mutableStateOf(initialText) }
+    var sage by rememberSaveable { mutableStateOf(false) }
+    var opMark by rememberSaveable { mutableStateOf(false) }
+    var files by remember { mutableStateOf(emptyList<PostingAttachment>()) }
+    var captcha by remember { mutableStateOf<PostingCaptchaStart?>(null) }
+    var captchaStep by remember { mutableStateOf<PostingCaptchaStep?>(null) }
+    var captchaVisible by remember { mutableStateOf(false) }
+    var challenge by remember { mutableStateOf<PostingChallenge?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var uncertain by remember { mutableStateOf(prefs.getBoolean(reviewKey,false)) }
+    var posted by remember { mutableIntStateOf(0) }
+    val scope= rememberCoroutineScope()
+
+    val picker= rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        scope.launch {
+            val added=mutableListOf<PostingAttachment>()
+            for(uri in uris) {
+                if(files.size+added.size>=4) break
+                runCatching {
+                    val mime=context.contentResolver.getType(uri) ?: "application/octet-stream"
+                    val allowed=setOf("image/jpeg","image/png","image/gif","image/webp","video/mp4","video/webm","video/x-matroska","video/quicktime","audio/ogg","audio/mpeg","audio/mp4","audio/wav")
+                    require(mime in allowed) { "Формат файла не поддерживается: "+mime }
+                    val bytes=context.contentResolver.openInputStream(uri)?.use { input ->
+                        val out=java.io.ByteArrayOutputStream(); val buffer=ByteArray(8192); var total=0
+                        while(true) { val n=input.read(buffer); if(n<0) break; total+=n; require(total<=40*1024*1024) { "Файл слишком большой." }; out.write(buffer,0,n) }
+                        out.toByteArray()
+                    } ?: error("Не удалось прочитать файл.")
+                    require(bytes.isNotEmpty())
+                    val ext=when(mime) {
+                        "image/jpeg"->"jpg"; "image/png"->"png"; "image/gif"->"gif"; "image/webp"->"webp"
+                        "video/mp4"->"mp4"; "video/webm"->"webm"; "video/x-matroska"->"mkv"; "video/quicktime"->"mov"
+                        "audio/ogg"->"ogg"; "audio/mpeg"->"mp3"; "audio/mp4"->"m4a"; "audio/wav"->"wav"; else->"bin"
+                    }
+                    val random=UUID.randomUUID().toString().replace("-","").take(10)
+                    added += PostingAttachment(random+"."+ext,mime,bytes)
+                }.onFailure { message=it.localizedMessage }
+            }
+            if(files.sumOf { it.bytes.size }+added.sumOf { it.bytes.size } > 40*1024*1024) message="Общий размер вложений не должен превышать 40 МБ."
+            else files=files+added
+        }
+    }
+
+    fun persistDraft() {
+        if(paranoia) return
+        val obj=org.json.JSONObject().put("name",name).put("subject",subject)
+            .put("comment",comment).put("sage",sage).put("opMark",opMark)
+        prefs.edit().putString(key,obj.toString()).apply()
+    }
+    suspend fun send(token:String, proof:Int?) {
+        busy=true; message=null
+        try {
+            when(val result=api.submit(board,thread,name,if(sage) "sage" else "",subject,comment,opMark,token,proof,files)) {
+                is PostingResult.Posted -> {
+                    posted=result.number; prefs.edit().remove(key).remove(reviewKey).apply()
+                    onPosted(result.number)
+                }
+                PostingResult.AcceptedWithoutNumber -> {
+                    uncertain=true; prefs.edit().putBoolean(reviewKey,true).apply()
+                    message="Сайт принял запрос, но не вернул номер поста. Проверьте тред перед закрытием."
+                }
+            }
+        } catch(e:PostingUncertain) {
+            uncertain=true; prefs.edit().putBoolean(reviewKey,true).apply(); message=e.localizedMessage
+        } catch(e:Exception) { message=e.localizedMessage ?: "Не удалось отправить пост." }
+        finally { busy=false }
+    }
+
+    LaunchedEffect(Unit) {
+        if(!paranoia) {
+            runCatching { org.json.JSONObject(prefs.getString(key,"{}") ?: "{}") }.getOrNull()?.let { d ->
+                name=d.optString("name",name); subject=d.optString("subject",subject)
+                val saved=d.optString("comment")
+                if(saved.isNotBlank()) comment=if(initialText.isBlank() || saved.contains(initialText)) saved else saved+"\n"+initialText
+                sage=d.optBoolean("sage"); opMark=d.optBoolean("opMark")
+            }
+        }
+        runCatching { api.beginCaptcha() }.onSuccess { start ->
+            captcha=start
+            when(start) {
+                is PostingCaptchaStart.Captcha -> { captchaStep=start.step; challenge=start.challenge }
+                is PostingCaptchaStart.NoCaptcha -> challenge=start.challenge
+            }
+        }.onFailure { message=it.localizedMessage }
+    }
+
+    Dialog(onDismissRequest={ if(!busy) { persistDraft(); onDismiss() } }, properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=true)) {
+        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                    Text(if(thread==0) "Новый тред /$board/" else "Ответ в /$board/",style=MaterialTheme.typography.titleLarge)
+                    TextButton(onClick={persistDraft();onDismiss()},enabled=!busy) { Text("Закрыть") }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    if(thread==0) OutlinedTextField(subject,{subject=it},Modifier.fillMaxWidth(),label={Text("Тема (необязательно")},singleLine=true)
+                    OutlinedTextField(comment,{comment=it},Modifier.fillMaxWidth().heightIn(min=160.dp),label={Text("Комментарий")})
+                    Text(comment.length.toString()+" / 15000",style=MaterialTheme.typography.labelSmall)
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        listOf("[b]" to "[/b]","[i]" to "[/i]","[u]" to "[/u]","[spoiler]" to "[/spoiler]").forEach { (a,b) ->
+                            OutlinedButton(onClick={comment += a+b},contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)) { Text(a.removePrefix("[").removeSuffix("]")) }
+                        }
+                    }
+                    OutlinedTextField(name,{name=it},Modifier.fillMaxWidth(),label={Text("Имя (необязательно")},singleLine=true)
+                    if(thread>0) Row { Checkbox(opMark,{opMark=it}); Text("ОП треда",Modifier.padding(top=12.dp)) }
+                    Row { Checkbox(sage,{sage=it}); Text("Sage",Modifier.padding(top=12.dp)) }
+                    Text("Файлы (до 4, общий размер до 40 МБ)",style=MaterialTheme.typography.titleSmall)
+                    files.forEach { f ->
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                            Text(f.name+" · "+(f.bytes.size/1024)+" КБ",Modifier.weight(1f))
+                            TextButton(onClick={files=files-f}) { Text("Убрать") }
+                        }
+                    }
+                    OutlinedButton(onClick={picker.launch(arrayOf("image/*","video/*","audio/*","application/octet-stream"))},enabled=files.size<4 && !busy) { Text("Добавить файлы") }
+                    if(captchaVisible && captchaStep!=null) {
+                        Text("Выберите эмодзи с картинки",style=MaterialTheme.typography.titleSmall)
+                        captchaStep?.image?.let { bytes -> BitmapFactory.decodeByteArray(bytes,0,bytes.size)?.let { Image(it.asImageBitmap(),null,Modifier.fillMaxWidth().heightIn(max=180.dp)) } }
+                        LazyVerticalGrid(columns=GridCells.Fixed(5),modifier=Modifier.fillMaxWidth().heightIn(max=260.dp)) {
+                            itemsIndexed(captchaStep?.keyboard.orEmpty()) { index, bytes ->
+                                val bmp=remember(bytes) { BitmapFactory.decodeByteArray(bytes,0,bytes.size)?.asImageBitmap() }
+                                if(bmp!=null) IconButton(onClick={
+                                    scope.launch {
+                                        busy=true
+                                        try {
+                                            val (token,next)=api.clickCaptcha((captcha as? PostingCaptchaStart.Captcha)?.id ?: return@launch,index)
+                                            if(token!=null) { captchaStep=null; captchaVisible=false; val proof=challenge?.let { api.solve(it) }; send(token,proof) }
+                                            else captchaStep=next
+                                        } catch(e:Exception) { message=e.localizedMessage }
+                                        finally { busy=false }
+                                    }
+                                },enabled=!busy) { Image(bmp,null,Modifier.size(48.dp)) }
+                            }
+                        }
+                    } else if(captcha is PostingCaptchaStart.NoCaptcha) {
+                        Text("Активная сессия пасскода: CAPTCHA не требуется.",style=MaterialTheme.typography.bodySmall)
+                    } else if(captcha==null && message==null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    message?.let { Text(it,color=MaterialTheme.colorScheme.error) }
+                    if(uncertain) {
+                        Text("Предыдущая отправка не подтверждена. Сначала проверьте тред — автоматический повтор заблокирован.",color=MaterialTheme.colorScheme.error)
+                        OutlinedButton(onClick={ uncertain=false; prefs.edit().remove(reviewKey).apply() },enabled=!busy) { Text("Проверил: поста нет — разрешить повтор") }
+                    }
+                    if(posted>0) Text("Пост опубликован: №$posted",color=MaterialTheme.colorScheme.primary)
+                }
+                Button(onClick={
+                    persistDraft()
+                    scope.launch {
+                        if(uncertain) { message="Сначала подтвердите, что предыдущего поста нет."; return@launch }
+                        if(comment.isBlank() && files.isEmpty()) { message="Добавьте текст или вложение."; return@launch }
+                        val start=captcha
+                        when(start) {
+                            is PostingCaptchaStart.Captcha -> { captchaVisible=true }
+                            is PostingCaptchaStart.NoCaptcha -> { val proof=start.challenge?.let { api.solve(it) }; send("",proof) }
+                            null -> {
+                                message=null
+                                try {
+                                    when(val fresh=api.beginCaptcha()) {
+                                        is PostingCaptchaStart.Captcha -> { captcha=fresh; captchaStep=fresh.step; challenge=fresh.challenge; captchaVisible=true }
+                                        is PostingCaptchaStart.NoCaptcha -> { captcha=fresh; challenge=fresh.challenge; send("",fresh.challenge?.let { api.solve(it) }) }
+                                    }
+                                } catch(e:Exception) { message=e.localizedMessage }
+                            }
+                        }
+                    }
+                },Modifier.fillMaxWidth(),enabled=!busy && posted==0 && !uncertain) { Text(if(busy) "Отправка…" else "Отправить") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onDismiss:()->Unit,onPosted:(Int)->Unit) {
+    val context=LocalContext.current
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val launcher=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val view=webView ?: return@rememberLauncherForActivityResult
+        val callback= view.tag as? android.webkit.ValueCallback<Array<Uri>>
+        callback?.onReceiveValue(uris.toTypedArray()); view.tag=null
+    }
+    Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+                    Text(if(thread==0) "Новый тред /$board/ · 4chan" else "Ответ в /$board/ · 4chan",Modifier.padding(top=14.dp))
+                    TextButton(onClick=onDismiss) { Text("Закрыть") }
+                }
+                if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(8.dp)) }
+                AndroidView(Modifier.weight(1f).fillMaxWidth(),factory={ ctx ->
+                    WebView(ctx).apply {
+                        webView=this
+                        settings.javaScriptEnabled=true; settings.domStorageEnabled=true
+                        settings.allowFileAccess=false; settings.allowContentAccess=true
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        webChromeClient=object:WebChromeClient() {
+                            override fun onShowFileChooser(v:WebView?, cb:android.webkit.ValueCallback<Array<Uri>>?, params:FileChooserParams?):Boolean {
+                                if(this@apply.tag is android.webkit.ValueCallback<*>) (this@apply.tag as android.webkit.ValueCallback<Array<Uri>>).onReceiveValue(null)
+                                this@apply.tag=cb
+                                launcher.launch(arrayOf("image/*","video/*","audio/*"))
+                                return true
+                            }
+                        }
+                        webViewClient=object:WebViewClient() {
+                            override fun onPageStarted(v:WebView?,url:String?,favicon:android.graphics.Bitmap?) { loading=true; error=null }
+                            override fun onPageFinished(v:WebView?,url:String?) {
+                                loading=false
+                                if(!initialText.isBlank()) {
+                                    val escaped=org.json.JSONObject.quote(initialText)
+                                    v?.evaluateJavascript("(function(){var t=document.querySelector('textarea[name=com]');if(t&&!t.value){t.value=$escaped;t.dispatchEvent(new Event('input',{bubbles:true}));}})();",null)
+                                }
+                            }
+                            override fun shouldOverrideUrlLoading(v:WebView?,request:WebResourceRequest?):Boolean {
+                                val u=request?.url ?: return false
+                                return u.scheme!="https" || !(u.host=="boards.4chan.org" || u.host=="sys.4chan.org" || u.host=="4chan.org")
+                            }
+                            override fun onReceivedError(v:WebView?,req:WebResourceRequest?,e:android.webkit.WebResourceError?) {
+                                if(req?.isForMainFrame==true) { loading=false; error="Не удалось загрузить форму 4chan. Проверьте соединение и обновите." }
+                            }
+                        }
+                        val url=if(thread==0) "https://boards.4chan.org/$board/" else "https://boards.4chan.org/$board/thread/$thread"
+                        loadUrl(url)
+                    }
+                })
+                Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.End) {
+                    TextButton(onClick={webView?.reload()}) { Text("Обновить") }
+                }
+            }
+        }
+    }
+}

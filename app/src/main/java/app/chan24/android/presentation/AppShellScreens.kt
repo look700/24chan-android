@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import app.chan24.android.data.AppNavigationStore
 import app.chan24.android.data.BoardLibraryStore
 import app.chan24.android.data.ThreadLibraryStore
+import app.chan24.android.data.PostingApi
 import app.chan24.android.domain.AppTab
 
 private data class SettingsEntry(val id: String, val title: String, val subtitle: String, val icon: String)
@@ -160,7 +161,7 @@ fun SettingsCategoryScreen(
                 "security" -> PreferenceInfo("Биометрическая блокировка и защита содержимого при сворачивании приложения пока не подключены. Переключатель не показываем, чтобы не создавать ложное ощущение защиты.")
                 "storage" -> PreferenceInfo("Раздел будет управлять отдельно HTTP-кэшем, медиакэшем, офлайн-архивами и сохранёнными файлами. Сейчас эти категории ещё не разделены.")
                 "backup" -> PreferenceInfo("Экспорт и восстановление появятся после фиксации версионируемой схемы данных и миграций.")
-                "posting" -> PreferenceInfo("Публикация, CAPTCHA, сессии и черновики будут перенесены как отдельный законченный поток для каждого движка.")
+                "posting" -> PostingSettingsContent()
                 else -> {
                     PreferenceInfo("24chan для Android. Нативный клиент 2ch и 4chan. Функции будут переноситься по единому плану совместимости с iOS.")
                 }
@@ -332,5 +333,45 @@ fun MediaLibraryScreen(
             },
             dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Отмена") } }
         )
+    }
+}
+
+
+@Composable
+private fun PostingSettingsContent() {
+    val context = LocalContext.current
+    val api = remember { PostingApi(context) }
+    val scope = rememberCoroutineScope()
+    var passcode by rememberSaveable { mutableStateOf("") }
+    var status by remember { mutableStateOf("Статус сессии не проверен.") }
+    var busy by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("2ch", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("Пасскод 2ch создаёт серверную сессию и позволяет публиковать без обычной CAPTCHA. Сам код не сохраняется; cookie сессии хранится локально.")
+        OutlinedTextField(
+            value = passcode, onValueChange = { passcode = it },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Пасскод 2ch") }, singleLine = true
+        )
+        Button(onClick = {
+            scope.launch {
+                busy = true
+                status = try { api.passLogin(passcode); passcode = ""; "Пасскод принят сервером. Сессия создана." }
+                    catch (e: Exception) { e.localizedMessage ?: "Не удалось войти." }
+                busy = false
+            }
+        }, enabled = !busy && passcode.isNotBlank()) { Text("Войти по пасскоду") }
+        OutlinedButton(onClick = {
+            scope.launch {
+                busy = true
+                status = try { if (api.passSessionActive()) "Активная серверная сессия 2ch." else "Сессия не активна; потребуется CAPTCHA." }
+                    catch (e: Exception) { e.localizedMessage ?: "Не удалось проверить сессию." }
+                busy = false
+            }
+        }, enabled = !busy) { Text("Проверить сессию") }
+        TextButton(onClick = { api.logout(); status = "Локальная сессия 2ch очищена." }, enabled = !busy) { Text("Выйти") }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider()
+        Text("4chan использует собственную веб-сессию и штатную форму сайта. Управление её cookies выполняется встроенным WebView.")
     }
 }

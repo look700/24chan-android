@@ -52,6 +52,7 @@ fun ThreadReaderScreen(
         }
     }
     var viewerIndex by rememberSaveable(state.boardId, state.threadNumber) { mutableIntStateOf(-1) }
+    var composeVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     val bookmarked = library.bookmarks.any { it.boardId == state.boardId && it.number == state.threadNumber }
     var restoredScroll by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var searchVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
@@ -119,6 +120,7 @@ fun ThreadReaderScreen(
             },
             navigationIcon = { TextButton(onClick = onBack) { Text("Назад") } },
             actions = {
+                TextButton(onClick = { composeVisible = true }) { Text("Ответить") }
                 TextButton(onClick = {
                     searchVisible = !searchVisible
                     if (!searchVisible) query = ""
@@ -237,6 +239,14 @@ fun ThreadReaderScreen(
             boardId = state.boardId,
             repository = mediaRepository,
             onDismiss = { viewerIndex = -1 }
+        )
+    }
+    if (composeVisible) {
+        PostingComposeDialog(
+            boardId = state.boardId,
+            threadNumber = state.threadNumber,
+            onDismiss = { composeVisible = false },
+            onPosted = { composeVisible = false; viewModel.refresh(true) }
         )
     }
 }
