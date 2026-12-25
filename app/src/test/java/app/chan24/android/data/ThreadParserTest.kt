@@ -1,0 +1,67 @@
+package app.chan24.android.data
+
+import app.chan24.android.domain.MediaKind
+import org.junit.Assert.*
+import org.junit.Test
+
+class ThreadParserTest {
+    @Test fun parsesTwoChanPostsAndPreservesRichHtmlAndMetadata() {
+        val payload = """{"threads":[{"posts":[
+          {"num":"100","op":"1","subject":"<b>Тема</b>","name":"Аноним ID: ABC123",
+           "date":"25.12.26","timestamp":"1798200000","comment":"<p>Привет &amp; мир</p><br><a data-num=\"99\">ответ</a> >>101",
+           "likes":"4","dislikes":1,"poster_id":"poster-1","country":"RU",
+           "icon":"<img src=\"/icons/flags/ru.gif\">",
+           "files":[{"path":"/src/a.webp","thumbnail":"/thumb/a.jpg","fullname":"a.webp","size":"256","width":640,"height":480}]},
+          {"num":101,"op":0,"name":"Anonymous","comment":"<span class=\"spoiler\">секрет</span> >>100"}
+        ]}]}"""
+        val posts = ThreadParser.parseTwoChan(payload)
+        assertEquals(listOf(100, 101), posts.map { it.number })
+        val op = posts.first()
+        assertTrue(op.isOriginalPost)
+        assertEquals("Тема", op.subject)
+        assertEquals("Аноним", op.name)
+        assertEquals("ABC123", op.posterId)
+        assertEquals("Привет & мир\nответ >>101", op.plainText)
+        assertTrue(op.html.contains("<a data-num="))
+        assertEquals(listOf(99, 101), op.references)
+        assertEquals(4, op.likes)
+        assertEquals("RU", op.countryCode)
+        assertEquals("/icons/flags/ru.gif", op.flagPath)
+        assertEquals(1, op.files.size)
+        assertEquals(MediaKind.IMAGE, op.files.single().kind)
+    }
+
+    @Test fun parsesFourChanThreadAndMapsFilesAndQuoteLinks() {
+        val payload = """{"posts":[
+          {"no":200,"sub":"Hello","name":"Anonymous","now":"Today","time":1700000000,
+           "com":"<span class=\"quote\">sage</span><br>>>201","tim":12345,"ext":".webm",
+           "filename":"clip","fsize":2048,"w":1280,"h":720,"trip":"!!trip","id":"ABCD","country":"US"},
+          {"no":201,"com":"reply","filedeleted":1,"tim":9,"ext":".jpg"}
+        ]}"""
+        val posts = ThreadParser.parseFourChan(payload, "4:g")
+        assertEquals(listOf(200, 201), posts.map { it.number })
+        assertTrue(posts.first().isOriginalPost)
+        assertEquals("sage\n>>201", posts.first().plainText)
+        assertEquals(listOf(201), posts.first().references)
+        val file = posts.first().files.single()
+        assertEquals("https://i.4cdn.org/g/12345.webm", file.path)
+        assertEquals(MediaKind.VLC, file.kind)
+        assertEquals(2, file.sizeKb)
+        assertTrue(posts.last().files.isEmpty())
+        assertEquals("ABCD", posts.first().posterId)
+    }
+
+    @Test fun decodesNumericAndNamedEntitiesAndKeepsParagraphBreaks() {
+        assertEquals("A & B\nC … 😀", ThreadParser.cleanHtml("A &amp; B</p>C &hellip; &#x1F600;"))
+    }
+
+    @Test fun ignoresInvalidPostNumbersAndDeduplicatesByNumber() {
+        val payload = """{"posts":[{"num":0},{"num":4,"comment":"first"},{"num":"4","comment":"duplicate"}]}"""
+        assertEquals(listOf(4), ThreadParser.parseTwoChan(payload).map { it.number })
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnnamespacedFourChanBoard() {
+        ThreadParser.parseFourChan("""{"posts":[]}""", "g")
+    }
+}
