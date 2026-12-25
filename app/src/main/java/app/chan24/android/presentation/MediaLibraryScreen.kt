@@ -133,6 +133,7 @@ fun MediaLibraryScreen(
                                     if (!mediaRepository.isOriginalCached(board, file.path)) return@mapNotNull null
                                     CachedMediaRow(
                                         id = "${board}/${number}/${post.number}/${file.path}",
+                                        path = file.path,
                                         boardId = board,
                                         threadNumber = number,
                                         threadTitle = title,
