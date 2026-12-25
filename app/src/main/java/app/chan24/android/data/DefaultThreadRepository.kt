@@ -4,8 +4,10 @@ import android.content.Context
 import app.chan24.android.domain.ThreadRepository
 import app.chan24.android.domain.ThreadSnapshot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 class DefaultThreadRepository(context: Context, private val remote: ThreadRemoteDataSource) : ThreadRepository {
@@ -15,7 +17,9 @@ class DefaultThreadRepository(context: Context, private val remote: ThreadRemote
 
     override suspend fun cachedThread(boardId: String, threadNumber: Int): ThreadSnapshot? {
         val cached = cache.read(boardId, threadNumber) ?: return null
-        return runCatching { ThreadSnapshot(boardId, threadNumber, parse(boardId, cached.rawPayload), cached.lastFullRefreshAt) }.getOrNull()
+        return runCatching {
+            ThreadSnapshot(boardId, threadNumber, parse(boardId, cached.rawPayload), cached.lastFullRefreshAt)
+        }.getOrNull()
     }
 
     override suspend fun loadThread(boardId: String, threadNumber: Int, forceFullRefresh: Boolean): ThreadSnapshot =
@@ -30,22 +34,24 @@ class DefaultThreadRepository(context: Context, private val remote: ThreadRemote
                     if (cachedPosts != null && cached != null)
                         return@withLock ThreadSnapshot(boardId, threadNumber, cachedPosts, cached.lastFullRefreshAt)
                     val recovered = remote.fetch(boardId, threadNumber, null)
-                    val raw = recovered.rawPayload ?: throw IOException("4chan вернул 304 без локальной копии")
+                    val raw = recovered.rawPayload ?: throw EmptyHttpResponseException()
                     val posts = recovered.posts ?: parse(boardId, raw)
                     cache.write(boardId, threadNumber, raw, recovered.lastModified)
                     return@withLock ThreadSnapshot(boardId, threadNumber, posts, now)
                 }
-                val raw = response.rawPayload ?: throw IOException("Пустой ответ 4chan")
+                val raw = response.rawPayload ?: throw EmptyHttpResponseException()
                 val posts = response.posts ?: parse(boardId, raw)
                 cache.write(boardId, threadNumber, raw, response.lastModified)
                 return@withLock ThreadSnapshot(boardId, threadNumber, posts, now)
             }
 
             val lastFull = cached?.lastFullRefreshAt ?: 0L
-            val needsFull = forceFullRefresh || cachedPosts == null || lastFull <= 0L || now - lastFull >= FULL_REFRESH_INTERVAL_MS
+            val needsFull = forceFullRefresh || cachedPosts == null || lastFull <= 0L ||
+                now - lastFull >= FULL_REFRESH_INTERVAL_MS
             if (!needsFull && cachedPosts != null && cached != null) {
                 try {
-                    val lastNumber = cachedPosts.lastOrNull()?.number ?: throw IllegalStateException("В кэше 2ch отсутствуют посты")
+                    val lastNumber = cachedPosts.lastOrNull()?.number
+                        ?: throw IllegalStateException("В кэше 2ch отсутствуют посты")
                     val delta = remote.fetchTwoChanDelta(boardId, threadNumber, lastNumber)
                     val mergedRaw = remote.mergeTwoChan(cached.rawPayload, delta)
                     val posts = parse(boardId, mergedRaw)
@@ -54,20 +60,26 @@ class DefaultThreadRepository(context: Context, private val remote: ThreadRemote
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    if (error !is IllegalArgumentException && error !is IllegalStateException &&
-                        (error !is HttpStatusException || error.statusCode !in setOf(404, 405))) throw error
-                    // Недоступный incremental endpoint: восстановление полным ответом.
+                    val endpointUnavailable = error is IllegalArgumentException ||
+                        error is IllegalStateException || error is EmptyHttpResponseException ||
+                        (error is HttpStatusException && error.statusCode in setOf(404, 405))
+                    if (!endpointUnavailable) throw error
+                    // Mirrors iOS: only unavailable/invalid incremental responses trigger a full fetch.
                 }
             }
+
             val response = remote.fetch(boardId, threadNumber)
-            val raw = response.rawPayload ?: throw IOException("Пустой ответ 2ch")
+            val raw = response.rawPayload ?: throw EmptyHttpResponseException()
             val posts = response.posts ?: parse(boardId, raw)
             cache.write(boardId, threadNumber, raw, fullRefreshAt = now)
             ThreadSnapshot(boardId, threadNumber, posts, now)
         }
 
-    private fun parse(boardId: String, raw: String) =
-        if (boardId.startsWith("4:")) ThreadParser.parseFourChan(raw, boardId) else ThreadParser.parseTwoChan(raw)
+    /** JSON decoding and domain mapping can be substantial for large threads. */
+    private suspend fun parse(boardId: String, raw: String) = withContext(Dispatchers.Default) {
+        if (boardId.startsWith("4:")) ThreadParser.parseFourChan(raw, boardId)
+        else ThreadParser.parseTwoChan(raw)
+    }
 
     companion object { private const val FULL_REFRESH_INTERVAL_MS = 15 * 60 * 1000L }
 }

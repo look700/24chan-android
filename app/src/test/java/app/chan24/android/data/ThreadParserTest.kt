@@ -1,7 +1,7 @@
 package app.chan24.android.data
 
 import app.chan24.android.domain.MediaKind
-import org.junit.Assert.*
+import org.junit.Assert.*\nimport kotlinx.serialization.json.*
 import org.junit.Test
 
 class ThreadParserTest {
@@ -68,6 +68,18 @@ class ThreadParserTest {
         assertEquals(listOf(10, 11, 12), posts.map { it.number })
         assertEquals("updated", posts.first().plainText)
         assertEquals("keep", posts[1].plainText)
+    }
+
+    @Test fun preservesTwoChanEnvelopeAndThreadMetadataWhenMerging() {
+        val existing = """{"board":"b","threads":[{"thread_meta":"keep","posts":[{"num":10}]},{"other_thread":true}],"extra":7}"""
+        val delta = """{"result":1,"posts":[{"num":11}]}"""
+        val merged = Json.parseToJsonElement(ThreadRemoteDataSource(HttpClient()).mergeTwoChan(existing, delta)).jsonObject
+        assertEquals("b", merged["board"]?.jsonPrimitive?.content)
+        assertEquals("7", merged["extra"]?.jsonPrimitive?.content)
+        val threads = merged["threads"]!!.jsonArray
+        assertEquals("keep", threads[0].jsonObject["thread_meta"]?.jsonPrimitive?.content)
+        assertEquals(true, threads[1].jsonObject["other_thread"]?.jsonPrimitive?.boolean)
+        assertEquals(listOf(10, 11), ThreadParser.parseTwoChan(merged.toString()).map { it.number })
     }
 
     @Test fun rejectsFailedTwoChanIncrementalResponse() {

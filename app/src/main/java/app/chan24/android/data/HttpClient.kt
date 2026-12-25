@@ -51,7 +51,7 @@ class HttpClient(
                     val modified = response.header("Last-Modified") ?: ifModifiedSince
                     if (response.code == 304) return HttpResult(304, null, modified)
                     if (response.isSuccessful) {
-                        val body = response.body ?: throw IOException("Пустой ответ сервера")
+                        val body = response.body ?: throw EmptyHttpResponseException()
                         if (body.contentLength() > MAX_RESPONSE_BYTES) throw ResponseTooLargeException()
                         val bytes = body.byteStream().use { input ->
                             val output = ByteArrayOutputStream()
@@ -66,7 +66,7 @@ class HttpClient(
                             }
                             output.toByteArray()
                         }
-                        if (bytes.isEmpty()) throw IOException("Пустой ответ сервера")
+                        if (bytes.isEmpty()) throw EmptyHttpResponseException()
                         return HttpResult(response.code, String(bytes, Charsets.UTF_8), modified)
                     }
                     if (response.code !in RETRYABLE || attempt == MAX_ATTEMPTS - 1) {
@@ -78,7 +78,7 @@ class HttpClient(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: ResponseTooLargeException) {
+            } catch (error: EmptyHttpResponseException) {\n                throw error\n            } catch (error: ResponseTooLargeException) {
                 throw error
             } catch (error: HttpStatusException) {
                 throw error
@@ -122,3 +122,4 @@ class HttpClient(
 }
 class HttpStatusException(val statusCode: Int) : IOException("Сервер вернул HTTP $statusCode")
 class ResponseTooLargeException : IOException("Ответ сервера превышает допустимый размер")
+\nclass EmptyHttpResponseException : IOException("Сервер вернул пустой ответ")\n

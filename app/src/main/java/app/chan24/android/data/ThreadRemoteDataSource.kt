@@ -19,7 +19,7 @@ class ThreadRemoteDataSource(private val http: HttpClient) {
             val response = http.getResponse("https://a.4cdn.org/$board/thread/$threadNumber.json", lastModified)
             if (response.statusCode == 304) RemoteThreadResult(null, null, response.lastModified, true)
             else {
-                val raw = response.body ?: throw IllegalStateException("Пустой ответ 4chan")
+                val raw = response.body ?: throw EmptyHttpResponseException()
                 RemoteThreadResult(ThreadParser.parseFourChan(raw, boardId), raw, response.lastModified, false)
             }
         } else {
@@ -35,17 +35,28 @@ class ThreadRemoteDataSource(private val http: HttpClient) {
         return http.get("https://2ch.su/api/mobile/v2/after/$boardId/$threadNumber/$lastPostNumber")
     }
 
+    /**
+     * Merge the incremental response into the cached 2ch document.
+     * Existing envelope/thread metadata is retained; only the posts array is replaced.
+     * A delta post with an existing number wins, matching the iOS boundary-post behavior.
+     */
     fun mergeTwoChan(existing: String, delta: String): String {
-        val root = Json.parseToJsonElement(existing).jsonObject
-        val oldThreads = root["threads"]?.jsonArray
+        val root = Json.parseToJsonElement(existing) as? JsonObject
             ?: throw IllegalArgumentException("Повреждён кэш треда 2ch")
-        val oldPosts = oldThreads.firstOrNull()?.jsonObject?.get("posts")?.jsonArray
+        val oldThreads = root["threads"] as? JsonArray
+            ?: throw IllegalArgumentException("Повреждён кэш треда 2ch")
+        val firstThread = oldThreads.firstOrNull() as? JsonObject
+            ?: throw IllegalArgumentException("В кэше 2ch отсутствуют данные треда")
+        val oldPosts = firstThread["posts"] as? JsonArray
             ?: throw IllegalArgumentException("В кэше 2ch отсутствуют посты")
-        val deltaRoot = Json.parseToJsonElement(delta).jsonObject
+
+        val deltaRoot = Json.parseToJsonElement(delta) as? JsonObject
+            ?: throw IllegalArgumentException("Некорректный ответ обновления 2ch")
         val result = deltaRoot["result"]?.jsonPrimitive?.content?.toIntOrNull()
         require(result == 1) { "Инкрементальный API 2ch вернул неуспешный результат" }
-        val deltaPosts = deltaRoot["posts"]?.jsonArray
+        val deltaPosts = deltaRoot["posts"] as? JsonArray
             ?: throw IllegalArgumentException("В ответе обновления 2ch отсутствуют посты")
+
         val merged = linkedMapOf<Int, JsonElement>()
         (oldPosts + deltaPosts).forEach { element ->
             val post = element as? JsonObject ?: return@forEach
@@ -53,11 +64,23 @@ class ThreadRemoteDataSource(private val http: HttpClient) {
             if (number != null && number > 0) merged[number] = post
         }
         require(merged.isNotEmpty()) { "После обновления тред 2ch оказался пустым" }
+
         return buildJsonObject {
+            root.forEach { (key, value) -> if (key != "threads") put(key, value) }
             put("threads", buildJsonArray {
-                add(buildJsonObject {
-                    put("posts", buildJsonArray { merged.toSortedMap().values.forEach { add(it) } })
-                })
+                oldThreads.forEachIndexed { index, thread ->
+                    if (index != 0) {
+                        add(thread)
+                    } else {
+                        val threadObject = thread.jsonObject
+                        add(buildJsonObject {
+                            threadObject.forEach { (key, value) -> if (key != "posts") put(key, value) }
+                            put("posts", buildJsonArray {
+                                merged.toSortedMap().values.forEach(::add)
+                            })
+                        })
+                    }
+                }
             })
         }.toString()
     }
