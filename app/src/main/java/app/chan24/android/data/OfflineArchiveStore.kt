@@ -1,0 +1,273 @@
+package app.chan24.android.data
+
+import android.content.Context
+import app.chan24.android.domain.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+
+data class OfflineArchiveEntry(
+    val id: String,
+    val boardId: String,
+    val threadNumber: Int,
+    val title: String,
+    val archivedAt: Long,
+    val postCount: Int,
+    val mediaCount: Int,
+    val totalBytes: Long,
+    val missingFiles: Int = 0
+)
+
+class OfflineArchiveStore(context: Context) {
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("offline-archives", Context.MODE_PRIVATE)
+    private val root = File(app.filesDir, "offline-archives").apply { mkdirs() }
+    private val mediaRoot = File(app.filesDir, "offline-archive-media").apply { mkdirs() }
+    private val mutex = Mutex()
+    private val mutableEntries = MutableStateFlow(readEntries())
+    val entries: StateFlow<List<OfflineArchiveEntry>> = mutableEntries
+
+    fun contains(boardId: String, threadNumber: Int): Boolean =
+        mutableEntries.value.any { it.boardId == boardId && it.threadNumber == threadNumber }
+
+    fun entry(boardId: String, threadNumber: Int): OfflineArchiveEntry? =
+        mutableEntries.value.firstOrNull { it.boardId == boardId && it.threadNumber == threadNumber }
+
+    suspend fun readThread(boardId: String, threadNumber: Int): ThreadSnapshot? = withContext(Dispatchers.IO) {
+        val file = threadFile(boardId, threadNumber)
+        if (!file.isFile || file.length() !in 1L..MAX_THREAD_BYTES) return@withContext null
+        runCatching { decodeSnapshot(JSONObject(file.readText(Charsets.UTF_8))) }.getOrNull()
+    }
+
+    suspend fun saveMedia(boardId: String, path: String, bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        val url = MediaUrlResolver.resolve(boardId, path) ?: throw IOException("Недопустимый адрес вложения")
+        if (bytes.isEmpty() || bytes.size > MAX_MEDIA_BYTES) throw IOException("Недопустимый размер вложения")
+        val destination = mediaFile(url.toString(), path)
+        if (destination.isFile && destination.length() in 1..MAX_MEDIA_BYTES.toLong()) return@withContext false
+        atomicWrite(destination, bytes)
+        true
+    }
+
+    suspend fun hasMedia(boardId: String, path: String): Boolean = withContext(Dispatchers.IO) {
+        val url = MediaUrlResolver.resolve(boardId, path) ?: return@withContext false
+        val file = mediaFile(url.toString(), path)
+        file.isFile && file.length() in 1..MAX_MEDIA_BYTES.toLong()
+    }
+
+    suspend fun readMedia(boardId: String, path: String): ByteArray? = withContext(Dispatchers.IO) {
+        val url = MediaUrlResolver.resolve(boardId, path) ?: return@withContext null
+        val file = mediaFile(url.toString(), path)
+        if (!file.isFile || file.length() !in 1..MAX_MEDIA_BYTES.toLong()) return@withContext null
+        runCatching { file.readBytes() }.getOrNull()
+    }
+
+    suspend fun saveThread(snapshot: ThreadSnapshot, title: String, missingFiles: Int = 0) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val id = key(snapshot.boardId, snapshot.threadNumber)
+            val file = threadFile(snapshot.boardId, snapshot.threadNumber)
+            val json = encodeSnapshot(snapshot).apply {
+                put("archiveTitle", title)
+                put("archiveMediaKeys", JSONArray().apply {
+                    snapshot.posts.flatMap { it.files }.mapNotNull { media ->
+                        MediaUrlResolver.resolve(snapshot.boardId, media.path)?.toString()
+                    }.distinct().forEach(::put)
+                })
+            }
+            val bytes = json.toString().toByteArray(Charsets.UTF_8)
+            if (bytes.size > MAX_THREAD_BYTES) throw IOException("Тред слишком велик для офлайн-архива")
+            atomicWrite(file, bytes)
+            val totalBytes = file.length() + mediaKeys(file).sumOf { mediaFile(it, "").takeIf(File::isFile)?.length() ?: 0L }
+            val previous = mutableEntries.value.firstOrNull { it.id == id }
+            val entry = OfflineArchiveEntry(
+                id = id, boardId = snapshot.boardId, threadNumber = snapshot.threadNumber,
+                title = title, archivedAt = System.currentTimeMillis(), postCount = snapshot.posts.size,
+                mediaCount = snapshot.posts.sumOf { it.files.size }, totalBytes = totalBytes,
+                missingFiles = missingFiles
+            )
+            mutableEntries.value = (listOf(entry) + mutableEntries.value.filterNot { it.id == id })
+                .sortedByDescending { it.archivedAt }
+            persist()
+        }
+    }
+
+    suspend fun updateMissingCount(boardId: String, threadNumber: Int, missingFiles: Int) = mutex.withLock {
+        val id = key(boardId, threadNumber)
+        mutableEntries.value = mutableEntries.value.map {
+            if (it.id == id) it.copy(missingFiles = missingFiles) else it
+        }
+        persist()
+    }
+
+    suspend fun remove(entry: OfflineArchiveEntry) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            threadFile(entry.boardId, entry.threadNumber).delete()
+            mutableEntries.value = mutableEntries.value.filterNot { it.id == entry.id }
+            persist()
+            cleanupUnreferencedMedia()
+        }
+    }
+
+    suspend fun removeAll() = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            mutableEntries.value.forEach { threadFile(it.boardId, it.threadNumber).delete() }
+            mutableEntries.value = emptyList()
+            persist()
+            cleanupUnreferencedMedia()
+        }
+    }
+
+    suspend fun reconcile() = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val valid = mutableEntries.value.filter { entry ->
+                val file = threadFile(entry.boardId, entry.threadNumber)
+                file.isFile && file.length() in 1L..MAX_THREAD_BYTES
+            }
+            if (valid != mutableEntries.value) {
+                mutableEntries.value = valid
+                persist()
+            }
+            cleanupUnreferencedMedia()
+        }
+    }
+
+    suspend fun missingMediaCount(entry: OfflineArchiveEntry): Int? {
+        val snapshot = readThread(entry.boardId, entry.threadNumber) ?: return null
+        return snapshot.posts.flatMap { it.files }.map { it.path }.distinct().count { path ->
+            path.isNotBlank() && !runBlockingMediaCheck(entry.boardId, path)
+        }
+    }
+
+    private suspend fun runBlockingMediaCheck(boardId: String, path: String): Boolean = hasMedia(boardId, path)
+
+    private fun cleanupUnreferencedMedia() {
+        val retained = mutableSetOf<String>()
+        root.listFiles()?.filter { it.isFile && it.name.endsWith(".thread.json") }?.forEach { file ->
+            runCatching { mediaKeys(file) }.getOrDefault(emptySet()).forEach(retained::add)
+        }
+        mediaRoot.listFiles()?.filter { it.isFile && it.extension == "bin" }?.forEach { file ->
+            val key = file.nameWithoutExtension
+            if (key !in retained) file.delete()
+        }
+    }
+
+    private fun mediaKeys(file: File): Set<String> = runCatching {
+        val array = JSONObject(file.readText(Charsets.UTF_8)).optJSONArray("archiveMediaKeys") ?: JSONArray()
+        (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }.toSet()
+    }.getOrDefault(emptySet())
+
+    private fun encodeSnapshot(snapshot: ThreadSnapshot): JSONObject = JSONObject().apply {
+        put("boardId", snapshot.boardId)
+        put("threadNumber", snapshot.threadNumber)
+        put("fetchedAtEpochMillis", snapshot.fetchedAtEpochMillis)
+        put("posts", JSONArray().apply { snapshot.posts.forEach { post ->
+            put(JSONObject().apply {
+                put("number", post.number); put("subject", post.subject); put("name", post.name)
+                put("date", post.date); put("timestamp", post.timestamp); put("plainText", post.plainText)
+                put("html", post.html); put("isOriginalPost", post.isOriginalPost)
+                put("references", JSONArray(post.references)); put("likes", post.likes ?: JSONObject.NULL)
+                put("dislikes", post.dislikes ?: JSONObject.NULL); put("trip", post.trip ?: JSONObject.NULL)
+                put("posterId", post.posterId ?: JSONObject.NULL); put("countryCode", post.countryCode ?: JSONObject.NULL)
+                put("countryName", post.countryName ?: JSONObject.NULL); put("boardFlagCode", post.boardFlagCode ?: JSONObject.NULL)
+                put("boardFlagName", post.boardFlagName ?: JSONObject.NULL); put("capcode", post.capcode ?: JSONObject.NULL)
+                put("iconPath", post.iconPath ?: JSONObject.NULL); put("flagPath", post.flagPath ?: JSONObject.NULL)
+                put("files", JSONArray().apply { post.files.forEach { file ->
+                    put(JSONObject().apply {
+                        put("path", file.path); put("thumbnail", file.thumbnail); put("name", file.name)
+                        put("sizeKb", file.sizeKb); put("width", file.width); put("height", file.height)
+                        put("duration", file.duration)
+                    })
+                } })
+            })
+        } })
+    }
+
+    private fun decodeSnapshot(json: JSONObject): ThreadSnapshot {
+        val postsJson = json.optJSONArray("posts") ?: JSONArray()
+        val posts = (0 until postsJson.length()).mapNotNull { index ->
+            val item = postsJson.optJSONObject(index) ?: return@mapNotNull null
+            val refs = item.optJSONArray("references") ?: JSONArray()
+            val filesJson = item.optJSONArray("files") ?: JSONArray()
+            val files = (0 until filesJson.length()).mapNotNull { fi ->
+                val f = filesJson.optJSONObject(fi) ?: return@mapNotNull null
+                MediaAttachment(f.optString("path"), f.optString("thumbnail"), f.optString("name"),
+                    f.optInt("sizeKb"), f.optInt("width"), f.optInt("height"), f.optString("duration"))
+            }
+            ThreadPost(
+                number = item.optInt("number"), subject = item.optString("subject"), name = item.optString("name"),
+                date = item.optString("date"), timestamp = item.optLong("timestamp"),
+                plainText = item.optString("plainText"), html = item.optString("html"),
+                isOriginalPost = item.optBoolean("isOriginalPost"),
+                references = (0 until refs.length()).mapNotNull { refs.optInt(it).takeIf { n -> n > 0 } },
+                files = files, likes = item.nullableInt("likes"), dislikes = item.nullableInt("dislikes"),
+                trip = item.nullableString("trip"), posterId = item.nullableString("posterId"),
+                countryCode = item.nullableString("countryCode"), countryName = item.nullableString("countryName"),
+                boardFlagCode = item.nullableString("boardFlagCode"), boardFlagName = item.nullableString("boardFlagName"),
+                capcode = item.nullableString("capcode"), iconPath = item.nullableString("iconPath"),
+                flagPath = item.nullableString("flagPath")
+            )
+        }
+        return ThreadSnapshot(json.optString("boardId"), json.optInt("threadNumber"), posts,
+            json.optLong("fetchedAtEpochMillis"))
+    }
+
+    private fun JSONObject.nullableString(key: String): String? =
+        if (isNull(key) || !has(key)) null else optString(key).takeIf(String::isNotBlank)
+    private fun JSONObject.nullableInt(key: String): Int? =
+        if (isNull(key) || !has(key)) null else optInt(key)
+
+    private fun readEntries(): List<OfflineArchiveEntry> {
+        val raw = prefs.getString("entries.v1", null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { i ->
+                val o = array.optJSONObject(i) ?: return@mapNotNull null
+                OfflineArchiveEntry(o.getString("id"), o.getString("boardId"), o.getInt("threadNumber"),
+                    o.optString("title"), o.optLong("archivedAt"), o.optInt("postCount"),
+                    o.optInt("mediaCount"), o.optLong("totalBytes"), o.optInt("missingFiles"))
+            }.sortedByDescending { it.archivedAt }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun persist() {
+        val array = JSONArray()
+        mutableEntries.value.forEach { e -> array.put(JSONObject().apply {
+            put("id", e.id); put("boardId", e.boardId); put("threadNumber", e.threadNumber)
+            put("title", e.title); put("archivedAt", e.archivedAt); put("postCount", e.postCount)
+            put("mediaCount", e.mediaCount); put("totalBytes", e.totalBytes); put("missingFiles", e.missingFiles)
+        }) }
+        prefs.edit().putString("entries.v1", array.toString()).apply()
+    }
+
+    private fun threadFile(boardId: String, number: Int) = File(root, digest(key(boardId, number)) + ".thread.json")
+    private fun mediaFile(url: String, path: String): File {
+        val ext = path.substringAfterLast('.', "bin").lowercase().filter(Char::isLetterOrDigit).take(8).ifBlank { "bin" }
+        return File(mediaRoot, digest(url) + ".$ext")
+    }
+    private fun key(boardId: String, number: Int) = "$boardId/$number"
+    private fun digest(value: String) = MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
+    private fun atomicWrite(destination: File, bytes: ByteArray) {
+        val temporary = File(destination.parentFile, destination.name + ".tmp")
+        try {
+            temporary.outputStream().buffered().use { it.write(bytes) }
+            if (!temporary.renameTo(destination)) {
+                destination.delete()
+                if (!temporary.renameTo(destination)) throw IOException("Не удалось атомарно сохранить офлайн-файл")
+            }
+        } finally { temporary.delete() }
+    }
+
+    private companion object {
+        const val MAX_THREAD_BYTES = 16L * 1024 * 1024
+        const val MAX_MEDIA_BYTES = 40 * 1024 * 1024
+    }
+}
