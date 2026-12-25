@@ -4,7 +4,7 @@ plugins {
 }
 android {
     namespace = "app.chan24.android"
-    compileSdk = 37
+    compileSdk = 36
     defaultConfig {
         applicationId = "app.chan24.android"
         minSdk = 26

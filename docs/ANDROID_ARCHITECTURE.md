@@ -7,8 +7,7 @@
 ## Platform and build
 - Native Kotlin application with Jetpack Compose.
 - Android Gradle Plugin 9.5.3, Gradle 9.6.0, JDK 17.
-- Compile SDK 37; target SDK 36; minimum SDK 26.
-- Compile SDK is intentionally newer than target SDK: current AndroidX Lifecycle and OkHttp artifacts require API 37 at compile time. Keeping target SDK at 36 avoids opting into API 37 runtime behavior before it is deliberately tested.
+- Compile/target SDK 36; minimum SDK 26.
 - Compose compiler plugin follows the Kotlin toolchain; Compose libraries are aligned with the Compose BOM.
 - One Gradle app module initially. Package boundaries are enforced in source; module splitting is deferred until justified.
 
