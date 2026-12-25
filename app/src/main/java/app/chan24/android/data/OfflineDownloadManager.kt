@@ -93,6 +93,8 @@ class OfflineDownloadManager(
         mutableConfirmation.value = null
     }
     fun dismissError() { mutableError.value = null }
+    fun isArchived(boardId: String, threadNumber: Int): Boolean = archiveStore.contains(boardId, threadNumber)
+    fun isPreparing(boardId: String, threadNumber: Int): Boolean = "$boardId/$threadNumber" in mutablePreparing.value
 
     fun confirm() {
         val confirmation = mutableConfirmation.value ?: return
@@ -202,7 +204,7 @@ class OfflineDownloadManager(
     }
     private fun persistJobs() {
         val array = JSONArray()
-        mutableJobs.value.filter { it.error == null || it.error.contains("прервана", true) }.forEach { job ->
+        mutableJobs.value.forEach { job ->
             array.put(JSONObject().apply {
                 put("boardId", job.boardId); put("threadNumber", job.threadNumber)
                 put("title", job.title); put("startedAt", job.startedAt)

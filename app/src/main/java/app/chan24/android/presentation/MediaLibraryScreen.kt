@@ -15,6 +15,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.data.MediaRepository
+import app.chan24.android.data.OfflineArchiveStore
+import app.chan24.android.data.OfflineDownloadManager
+import app.chan24.android.data.OfflineArchiveEntry
 import app.chan24.android.data.SavedMediaEntry
 import app.chan24.android.data.SavedMediaStore
 import app.chan24.android.data.ThreadLibraryStore
@@ -44,9 +47,13 @@ fun MediaLibraryScreen(
     threadLibraryStore: ThreadLibraryStore,
     threadRepository: ThreadRepository,
     mediaRepository: MediaRepository,
+    archiveStore: OfflineArchiveStore,
+    downloadManager: OfflineDownloadManager,
     onOpenThread: (String, Int, String) -> Unit
 ) {
     val saved by store.entries.collectAsStateWithLifecycle()
+    val archives by archiveStore.entries.collectAsStateWithLifecycle()
+    val jobs by downloadManager.jobs.collectAsStateWithLifecycle()
     val library by threadLibraryStore.state.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf("saved") }
     var query by rememberSaveable { mutableStateOf("") }
@@ -56,9 +63,13 @@ fun MediaLibraryScreen(
     var cacheScanning by remember { mutableStateOf(false) }
     var cacheRefresh by rememberSaveable { mutableIntStateOf(0) }
     var pendingRemoval by remember { mutableStateOf<SavedMediaEntry?>(null) }
+    var pendingArchiveRemoval by remember { mutableStateOf<OfflineArchiveEntry?>(null) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) { store.reconcile() }
+    LaunchedEffect(Unit) {
+        store.reconcile()
+        archiveStore.reconcile()
+    }
     LaunchedEffect(library.bookmarks, library.history, cacheRefresh) {
         cacheScanning = true
         try {
@@ -161,6 +172,11 @@ fun MediaLibraryScreen(
                             Text("Обновить")
                         }
                     }
+                    if (section == "archives" && (archives.isNotEmpty() || jobs.isNotEmpty())) {
+                        TextButton(onClick = { scope.launch { downloadManager.clearAll() } }) {
+                            Text("Удалить всё")
+                        }
+                    }
                 }
             )
         }
@@ -240,9 +256,66 @@ fun MediaLibraryScreen(
                         }
                     }
                 }
-                else -> EmptyMediaState("Офлайн-архивы тредов ещё не перенесены с iOS. Этот раздел подключим к отдельному постоянному хранилищу архивов; временный кэш сюда не подмешивается.")
+                else -> {
+                    if (archives.isEmpty() && jobs.isEmpty()) {
+                        EmptyMediaState("Офлайн-архивов пока нет. Откройте тред и нажмите «Офлайн», чтобы сохранить его вместе с оригиналами вложений.")
+                    } else {
+                        LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(jobs, key = { "job:" + it.id }) { job ->
+                                ElevatedCard(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(job.title.ifBlank { "Тред №${job.threadNumber}" }, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                            Text(if (job.isCancelling) "Отмена…" else if (job.isPaused) "Пауза" else if (job.error != null) "Ошибка" else "${(job.fraction * 100).toInt()}%")
+                                        }
+                                        if (job.error != null) Text(job.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                        else {
+                                            LinearProgressIndicator(progress = { job.fraction }, modifier = Modifier.fillMaxWidth())
+                                            Text("${job.completedFiles} из ${job.totalFiles} файлов · ${formatArchiveBytes(job.bytesDownloaded)} из ${formatArchiveBytes(job.expectedBytes)}" + (job.currentFileName?.let { " · $it" } ?: ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (job.error != null) TextButton(onClick = { downloadManager.retry(job.id) }) { Text("Повторить") }
+                                            else if (job.isPaused) TextButton(onClick = { downloadManager.resume(job.id) }) { Text("Продолжить") }
+                                            else TextButton(onClick = { downloadManager.pause(job.id) }, enabled = !job.isCancelling) { Text("Пауза") }
+                                            Spacer(Modifier.weight(1f))
+                                            TextButton(onClick = { downloadManager.cancel(job.id) }, enabled = !job.isCancelling) { Text("Отмена") }
+                                        }
+                                    }
+                                }
+                            }
+                            items(archives, key = { "archive:" + it.id }) { entry ->
+                                ElevatedCard(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(entry.title.ifBlank { "Тред №${entry.threadNumber}" }, fontWeight = FontWeight.SemiBold)
+                                        Text("${entry.boardId} · тред №${entry.threadNumber} · ${entry.postCount} постов · ${entry.mediaCount} вложений", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${formatArchiveBytes(entry.totalBytes)} · ${if (entry.missingFiles > 0) "неполные вложения: ${entry.missingFiles}" else "готов к офлайн-чтению"}", style = MaterialTheme.typography.labelSmall, color = if (entry.missingFiles > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TextButton(onClick = { onOpenThread(entry.boardId, entry.threadNumber, entry.title) }) { Text("Открыть") }
+                                            Spacer(Modifier.weight(1f))
+                                            TextButton(onClick = { pendingArchiveRemoval = entry }) { Text("Удалить") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+    pendingArchiveRemoval?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { pendingArchiveRemoval = null },
+            title = { Text("Удалить офлайн-архив?") },
+            text = { Text("Тред №${entry.threadNumber} и вложения, которые больше не используются другими архивами, будут удалены.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingArchiveRemoval = null
+                    scope.launch { downloadManager.removeArchive(entry) }
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { pendingArchiveRemoval = null }) { Text("Отмена") } }
+        )
     }
     pendingRemoval?.let { item ->
         AlertDialog(
@@ -286,4 +359,12 @@ private fun EmptyMediaState(message: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+
+private fun formatArchiveBytes(bytes: Long): String = when {
+    bytes < 1024L -> "$bytes Б"
+    bytes < 1024L * 1024L -> String.format("%.1f КБ", bytes / 1024.0)
+    bytes < 1024L * 1024L * 1024L -> String.format("%.1f МБ", bytes / (1024.0 * 1024.0))
+    else -> String.format("%.2f ГБ", bytes / (1024.0 * 1024.0 * 1024.0))
 }

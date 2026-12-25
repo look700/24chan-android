@@ -35,10 +35,14 @@ fun ThreadReaderScreen(
     mediaRepository: MediaRepository,
     libraryStore: ThreadLibraryStore,
     savedMediaStore: app.chan24.android.data.SavedMediaStore,
+    offlineDownloadManager: app.chan24.android.data.OfflineDownloadManager,
     onBack: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
+    val archiveJobs by offlineDownloadManager.jobs.collectAsStateWithLifecycle()
+    val archiveJob = archiveJobs.firstOrNull { it.boardId == state.boardId && it.threadNumber == state.threadNumber }
+    val archivePreparing = offlineDownloadManager.isPreparing(state.boardId, state.threadNumber)
     val progressKey = "${state.boardId}/${state.threadNumber}"
     val mediaItems = remember(state.posts) {
         state.posts.flatMap { post ->
@@ -124,6 +128,22 @@ fun ThreadReaderScreen(
                 if (mediaItems.isNotEmpty()) {
                     TextButton(onClick = { viewerIndex = 0 }) { Text("Медиа " + mediaItems.size) }
                 }
+                TextButton(
+                    onClick = {
+                        offlineDownloadManager.request(
+                            state.boardId, state.threadNumber,
+                            state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}"
+                        )
+                    },
+                    enabled = !state.isLoading && archiveJob == null && !archivePreparing
+                ) {
+                    Text(when {
+                        archivePreparing -> "Оценка…"
+                        archiveJob != null -> "Загрузка…"
+                        offlineDownloadManager.isArchived(state.boardId, state.threadNumber) -> "Обновить офлайн"
+                        else -> "Офлайн"
+                    })
+                }
                 TextButton(onClick = { viewModel.refresh(true) }, enabled = !state.isLoading) { Text("Обновить") }
             }
         )
@@ -187,6 +207,25 @@ fun ThreadReaderScreen(
                 }
             }
         }
+    }
+    val confirmation by offlineDownloadManager.confirmation.collectAsStateWithLifecycle()
+    confirmation?.takeIf { it.boardId == state.boardId && it.threadNumber == state.threadNumber }?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { offlineDownloadManager.dismissConfirmation() },
+            title = { Text(if (pending.isUpdate) "Обновить офлайн-архив?" else "Сохранить для офлайн-доступа?") },
+            text = { Text("${pending.estimate.postCount} постов · ${pending.estimate.mediaCount} вложений\nПримерный размер: ${formatArchiveBytes(pending.estimate.estimatedBytes)}. Уже сохранённые оригиналы повторно скачиваться не будут.") },
+            confirmButton = { TextButton(onClick = { offlineDownloadManager.confirm() }) { Text("Скачать") } },
+            dismissButton = { TextButton(onClick = { offlineDownloadManager.dismissConfirmation() }) { Text("Отмена") } }
+        )
+    }
+    val preparationError by offlineDownloadManager.preparationError.collectAsStateWithLifecycle()
+    preparationError?.let { error ->
+        AlertDialog(
+            onDismissRequest = { offlineDownloadManager.dismissError() },
+            title = { Text("Не удалось подготовить архив") },
+            text = { Text(error) },
+            confirmButton = { TextButton(onClick = { offlineDownloadManager.dismissError() }) { Text("Закрыть") } }
+        )
     }
     if (viewerIndex >= 0 && mediaItems.isNotEmpty()) {
         ThreadMediaViewer(
@@ -365,4 +404,12 @@ private fun decodeThumbnail(bytes: ByteArray, maxDimensionPx: Int): android.grap
         inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
     }
     return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
+
+
+private fun formatArchiveBytes(bytes: Long): String = when {
+    bytes < 1024L -> "$bytes Б"
+    bytes < 1024L * 1024L -> String.format("%.1f КБ", bytes / 1024.0)
+    bytes < 1024L * 1024L * 1024L -> String.format("%.1f МБ", bytes / (1024.0 * 1024.0))
+    else -> String.format("%.2f ГБ", bytes / (1024.0 * 1024.0 * 1024.0))
 }
