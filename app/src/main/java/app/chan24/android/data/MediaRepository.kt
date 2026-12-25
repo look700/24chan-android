@@ -52,12 +52,13 @@ class MediaRepository(context: Context) {
         val created = scope.async(start = CoroutineStart.LAZY) { fetchAndCache(key, url.toString()) }
         val existing = inFlight.putIfAbsent(key, created)
         val request = existing ?: created
-        if (existing != null) created.cancel() else created.start()
-        return try {
-            request.await().also { memory.put(key, it) }
-        } finally {
-            if (request.isCompleted) inFlight.remove(key, request)
+        if (existing != null) {
+            created.cancel()
+        } else {
+            created.invokeOnCompletion { inFlight.remove(key, created) }
+            created.start()
         }
+        return request.await().also { memory.put(key, it) }
     }
 
     private suspend fun fetchAndCache(key: String, url: String): ByteArray = withContext(Dispatchers.IO) {

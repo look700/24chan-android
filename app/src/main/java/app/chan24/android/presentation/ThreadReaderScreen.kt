@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -20,6 +21,7 @@ import app.chan24.android.domain.ThreadPost
 import app.chan24.android.domain.MediaKind
 import app.chan24.android.data.MediaRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -215,11 +217,13 @@ private fun MediaThumbnail(
     file: app.chan24.android.domain.MediaAttachment,
     repository: MediaRepository
 ) {
-    val bitmap by produceState<android.graphics.Bitmap?>(null, boardId, file.thumbnail, repository) {
+    val imagePath = file.thumbnail.ifBlank { file.path }
+    val maxDimensionPx = with(LocalDensity.current) { 220.dp.roundToPx() }
+    val bitmap by produceState<android.graphics.Bitmap?>(null, boardId, imagePath, maxDimensionPx, repository) {
         value = try {
-            val bytes = repository.loadThumbnail(boardId, file.thumbnail.ifBlank { file.path })
+            val bytes = repository.loadThumbnail(boardId, imagePath)
             withContext(kotlinx.coroutines.Dispatchers.Default) {
-                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                decodeThumbnail(bytes, maxDimensionPx)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -247,3 +251,24 @@ private fun MediaThumbnail(
     }
 }
 
+
+
+private fun decodeThumbnail(bytes: ByteArray, maxDimensionPx: Int): android.graphics.Bitmap? {
+    if (maxDimensionPx <= 0 || bytes.isEmpty()) return null
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > maxDimensionPx * 2 ||
+        bounds.outHeight / sampleSize > maxDimensionPx * 2
+    ) {
+        sampleSize *= 2
+    }
+    val options = android.graphics.BitmapFactory.Options().apply {
+        inJustDecodeBounds = false
+        inSampleSize = sampleSize
+        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+    }
+    return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}

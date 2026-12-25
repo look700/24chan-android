@@ -1,73 +1,237 @@
-# Feature parity and porting checklist
+# iOS → Android feature-parity checklist
 
-Items are complete only after Android implementation and verification.
+The iOS application is the behavioral reference. This checklist is based on actual iOS screens, stores, services, models, and tests—not only the short README feature list. A feature is complete only when its Android behavior, persistence, lifecycle handling, and relevant tests are implemented.
 
-## Repository and foundation
-- [x] Inspect primary iOS API, models, posting, appearance, state, storage, and privacy files.
-- [x] Inventory 63 iOS source files and 29 test files.
-- [x] Create native Kotlin/Compose Gradle project skeleton.
-- [x] Establish domain/data/presentation package boundaries.
-- [x] Add cancellable HTTP GET client with bounded retry policy and strict service-host allowlist.
-- [x] Add 2ch.su and 4chan board catalog parsing.
-- [x] Namespace 4chan board identifiers to prevent collisions with 2ch.
-- [x] Add searchable/filterable board catalog screen and loading/error/empty states.
-- [x] Add board parser regression tests.
-- [x] Add CI for unit tests, lint, and debug APK assembly.
-- [x] Run CI and fix build/test/lint failures.
-- [ ] Add Gradle wrapper scripts and wrapper JAR; verify wrapper reproducibility.
+Status: [x] implemented in Android; [~] partial; [ ] not implemented.
 
-## Read-only browsing
-- [x] Board catalog for 2ch.su.
-- [x] Board catalog for 4chan.
-- [x] Search and source filters in board catalog.
-- [x] Thread catalog with sorting, search, and thread opening.
-- [x] Thread reader with in-thread search, refresh, incremental updates, and cache-first loading.
-- [x] Post cards with HTML formatting, spoiler reveal, metadata, and quote navigation.
-- [x] Safe remote image thumbnail resolution and bounded thumbnail cache.
-- [ ] Thread catalog list/grid modes and rich previews.
-- [ ] Thread loading, refresh, incremental updates, and caching.
-- [ ] Post rendering, HTML parsing, quote links and backlinks.
-- [ ] In-thread search and read markers.
+## 1. Foundation, networking, and resilience
+- [x] Native Kotlin / Jetpack Compose application shell and package boundaries.
+- [x] 2ch and 4chan source identity namespacing (4:<board>).
+- [x] Board and thread catalog API clients and parsers.
+- [x] Thread API clients for 2ch and 4chan.
+- [x] 2ch incremental post updates and full-refresh interval.
+- [x] 4chan conditional requests, Last-Modified, and 304 handling.
+- [x] Cache-first thread display and preservation of old posts after network errors.
+- [x] Cancellable screen-scoped thread loading and stale-result guards.
+- [x] Strict API host allowlists, HTTPS-only URLs, bounded response sizes and retries.
+- [x] Parser regression tests for board, catalog, thread, metadata, references, and markup.
+- [x] CI workflow for unit tests, Android lint, and debug APK assembly.
+- [ ] Verify latest media-loader commit after correcting the missing withContext import.
+- [ ] Add Gradle wrapper scripts/JAR and verify wrapper reproducibility.
+- [ ] Persistent database schema, migrations, backup-safe serialization, and integrity tests.
+- [ ] Full process-death, lifecycle, cancellation, offline, timeout, and corrupted-cache test coverage.
 
-## Local organization and filtering
-- [ ] Bookmarks and folders.
-- [ ] New-reply/activity tracking.
-- [ ] History and hidden threads.
-- [ ] Word and author-based content filters.
-- [ ] Saved searches and quick filters.
-- [ ] Persistence schema, migrations, and integrity tests.
+## 2. Board catalog and navigation
+- [x] 2ch board list and fallback catalog.
+- [x] 4chan board list.
+- [x] Group boards by category.
+- [x] Search boards by ID, title, and category.
+- [x] Switch source / show all sources.
+- [x] Mark 18+ boards in the list.
+- [ ] First-launch age choice and persistent adult-content visibility preference.
+- [ ] Hide 18+ boards.
+- [ ] Favorite boards.
+- [ ] Favorite-board groups, create/rename/delete groups, assign and reorder.
+- [ ] Pinned boards, independent of favorites.
+- [ ] Recent boards and clear-recent action.
+- [ ] Hide favorite boards from the general list.
+- [ ] Configurable recent/pinned sections and ordering.
+- [ ] Full tab navigation parity: Boards, Favorites, Media, Bookmarks, History, Settings.
+- [ ] Reorder/hide tabs, tab-bar style, auto-hide, and reselect-tab-to-root behavior.
+- [ ] Restore navigation state and per-tab back stacks.
 
-## Media, downloads, and offline
-- [ ] Full image viewer, zoom, gallery navigation (thumbnail rendering is implemented).
-- [ ] GIF playback.
-- [ ] Video/audio playback and lifecycle-safe controls.
-- [ ] WebM capability detection and graceful fallback.
-- [ ] Media cache limits and eviction.
-- [ ] User-initiated downloads and export.
-- [ ] Offline thread snapshots and shared-media ownership.
-- [ ] Interrupted download recovery, cancellation, and storage accounting.
+## 3. Thread catalogs
+- [x] Load catalogs for both services.
+- [x] Sort by bump, newest, replies, files, and views.
+- [x] Search catalog by thread text/subject/number.
+- [x] Show OP subject/comment, attachment names, post/file/view counts.
+- [ ] List and grid layouts with configurable column count.
+- [ ] Media thumbnails in catalog cards and adjustable thumbnail size.
+- [ ] Quick filters: all, unread/unvisited, with media.
+- [ ] Sort direction toggle and persisted sort preferences.
+- [ ] Mark visited threads and visually distinguish them.
+- [ ] Collapse a thread without hiding it permanently.
+- [ ] Hide/unhide a thread and filter exceptions.
+- [ ] Hide words and apply structured content-filter rules in catalog.
+- [ ] Save, reuse, rename, and delete searches.
+- [ ] Auto-refresh catalog, slow-connection policy, and refresh lifecycle behavior.
+- [ ] Per-board catalog preferences and restore last position.
+- [ ] Create and manage custom combined catalogs from selected 2ch/4chan boards.
+- [ ] Combined feed: bounded parallel loading, partial failures, offline-cache indication, sorting, and search.
+- [ ] Catalog context actions: bookmark, download, hide, collapse, share/open in browser, and create thread where supported.
 
-## Posting
-- [ ] 2ch session and challenge lifecycle.
-- [ ] CAPTCHA image/keyboard/answer flow.
-- [ ] Drafts and attachment validation.
-- [ ] Thread creation and replies.
-- [ ] Safe submission result model: rejected vs accepted vs uncertain.
-- [ ] My-post and reply tracking.
-- [ ] 4chan read/post flow and board-specific constraints.
+## 4. Thread reading and post interactions
+- [x] Parse 2ch and 4chan posts and media metadata.
+- [x] Preserve source HTML and render common markup, quotes, links, line breaks, and spoilers.
+- [x] Display author, trip, timestamp, subject, poster ID, country, capcode, and attachment metadata.
+- [x] Search within a thread by number, author, text, and filename.
+- [x] Navigate to referenced posts (>>number) within the current result set.
+- [x] Refresh thread and retain visible content on request failure.
+- [ ] Read tracking: last-read post, unread count, visit state, and incremental read progress.
+- [ ] Restore last scroll position and jump to last-read / first unread / last post.
+- [ ] Search match navigation (previous/next) and match counter.
+- [ ] Reply backlinks, reply counts, and navigation to posts that quote the current post.
+- [ ] Branch/reply-tree view and nested quote context.
+- [ ] Show/hide posts excluded by content filters without losing their state.
+- [ ] Post likes/dislikes and board-specific reaction support.
+- [ ] Render country/board flags and user icons, including safe image loading.
+- [ ] Translation view with text chunking and host/web presentation.
+- [ ] Selectable/copyable post text, copy post link, share link, open in browser.
+- [ ] Post context menu and actions: quote/reply, bookmark, hide, filter by author, save media.
+- [ ] Thread-level actions: bookmark, add to collection, download/offline, gallery, share, hide.
+- [ ] Auto-refresh posts with configurable interval and slow-connection suspension.
+- [ ] Scroll-aware top bar behavior and configurable post density.
+- [ ] Hide media in reading while keeping gallery access.
+- [ ] Persist reading preferences and per-thread scroll state.
 
-## Appearance, settings, and privacy
-- [ ] Dvach Classic, 4chan Classic, Modern, AMOLED, Terminal, Paper.
-- [ ] Font family, density, typography, media and navigation preferences.
-- [ ] Searchable settings.
-- [ ] Biometric/app lock.
-- [ ] Background privacy cover and capture behavior where supported.
-- [ ] Backup/restore with validation and versioning.
+## 5. Bookmarks, folders, collections, and activity
+- [ ] Bookmark/unbookmark threads, separate from history.
+- [ ] Create, rename, delete, and validate bookmark folders.
+- [ ] Assign/move multiple bookmarks to folders and support unfiled items.
+- [ ] Bulk selection, delete, clear, and folder operations.
+- [ ] Track last activity, last post number, last checked time, and unread reply count.
+- [ ] Refresh bookmark activity with throttling and slow-connection support.
+- [ ] Sort bookmarks by manual order, unread replies, and latest activity.
+- [ ] Custom thread collections independent of folders.
+- [ ] Add/remove multiple threads to/from collections.
+- [ ] Search bookmarks by board, title, and thread number.
+- [ ] Migrate legacy favorites into bookmarks without duplicates.
+- [ ] Validate and repair folder assignments and collection references.
 
-## Release quality
-- [ ] Full automated test suite.
-- [ ] Release build and CI artifact.
-- [ ] Performance, accessibility, large-font, and lifecycle review.
-- [ ] Network failure, offline, timeout, cancellation, and process-death scenarios.
-- [ ] Privacy/security and dependency/license review.
-- [ ] Documentation and known limitations.
+## 6. History, own posts, and replies
+- [ ] Thread history with timestamps and search.
+- [ ] Disable history and clear accumulated history when requested.
+- [ ] Track user's successfully submitted posts.
+- [ ] Detect replies quoting user's posts.
+- [ ] Own-posts and replies screens with board/thread/post search.
+- [ ] Deep-link to the exact own post or reply.
+- [ ] Copy/share own-post links and remove individual tracking entries.
+- [ ] Clear own-post and reply tracking independently.
+
+## 7. Filters and saved searches
+- [ ] Simple hidden-word list.
+- [ ] Structured rules for thread text, post text, author, media name, and media type.
+- [ ] Plain substring and regular-expression matching with bounded safe regex validation.
+- [ ] Per-board rule scope and enable/disable state.
+- [ ] Per-post exceptions to filters.
+- [ ] Filter authors by name, trip, poster ID, country, flag, and capcode.
+- [ ] Filter media by filename/path and type.
+- [ ] Hide threads and posts separately from collapse state.
+- [ ] Restore hidden threads and expand collapsed threads in bulk.
+- [ ] Saved searches with optional board scope.
+- [ ] Catalog quick filters and saved-search management.
+
+## 8. Media viewing and playback
+- [x] Validate 2ch/4chan media URLs against service hosts and board path.
+- [x] Download image thumbnails with bounded response size.
+- [x] Bounded in-memory and disk thumbnail cache.
+- [x] Coalesce concurrent thumbnail requests.
+- [x] Downsample thumbnails before bitmap decoding.
+- [ ] Full-resolution image loading and disk/memory cache coordination.
+- [ ] Image viewer with zoom, pan, paging, drag-to-dismiss, retry, and page lifecycle.
+- [ ] Thread gallery with grid, adjustable thumbnail size, and media-only navigation.
+- [ ] GIF animation.
+- [ ] Inline MP4/MOV playback option.
+- [ ] Native video controls: play/pause, seek, mute, speed, buffering, retry, playback position.
+- [ ] WebM and other VLC-class formats with capability detection and graceful fallback.
+- [ ] Audio playback and media-session/lifecycle handling.
+- [ ] Remember player mute/speed and per-media playback position.
+- [ ] Expand images inline in thread, reply branches, and gallery independently.
+- [ ] Toggle media visibility without disabling gallery.
+- [ ] Show/hide filename extension and file size.
+- [ ] Reverse image search and external media actions.
+- [ ] Media library sections: saved media, downloaded-thread media, and cache.
+- [ ] Media library sorting, source information, filenames, section preferences, and grid sizing.
+- [ ] Saved media records, origins, batch saves, missing-file reconciliation.
+- [ ] Save images/videos to device gallery and share/export files.
+
+## 9. Downloads and offline archives
+- [ ] User-initiated thread download with explicit confirmation and preparation errors.
+- [ ] Download thread JSON plus all referenced media into persistent archive.
+- [ ] Separate temporary HTTP/media caches from user-owned offline archives.
+- [ ] Offline thread reading independent of remote availability.
+- [ ] Download queue with progress, pause, resume, cancel, retry, and per-thread state.
+- [ ] Persist recovery records and resume/repair interrupted downloads after process death.
+- [ ] Validate filenames, paths, MIME types, sizes, redirects, and content ownership.
+- [ ] Archive integrity checks: missing thread payloads and missing media.
+- [ ] Shared-media ownership tracking; delete media only when no retained archive references it.
+- [ ] Safe orphan cleanup; preserve data if archive metadata cannot be verified.
+- [ ] Filter offline archives by board and search.
+- [ ] Multi-select archive deletion and storage accounting.
+- [ ] Export archive/media to Files, Photos, and Android share targets.
+- [ ] Storage management by cache/archive/saved-media category and clear operations.
+- [ ] Paranoia-mode policy for local persistence and cleanup.
+
+## 10. Posting, sessions, and drafts
+- [ ] 2ch posting API and session/challenge lifecycle.
+- [ ] CAPTCHA image loading, refresh, answer entry, and multi-step challenge handling.
+- [ ] Create new thread and reply to existing thread.
+- [ ] Post name and board-specific posting options.
+- [ ] Persist, rename, load, and delete multiple 2ch drafts per board/thread.
+- [ ] Persist 4chan drafts and board-name metadata.
+- [ ] 4chan session/pass login state, validation, and explicit session clearing.
+- [ ] 4chan posting flow and board-specific constraints.
+- [ ] Attachment picker for images, GIF, video, and audio.
+- [ ] Attachment limits: maximum 4 files and 40 MiB total (subject to live server constraints).
+- [ ] Resize/compress large still images while preserving transparency and animation/video bytes.
+- [ ] Strip image metadata when enabled.
+- [ ] Generate privacy-safe attachment names and validate MIME/extension.
+- [ ] Never automatically replay a submission after ambiguous transport failure.
+- [ ] Distinguish rejected, accepted, and uncertain submission results.
+- [ ] Track own posts only after confirmed successful submission.
+- [ ] My-post and reply tracking integration.
+
+## 11. Appearance, themes, and reading preferences
+- [ ] Dvach Classic palette and typography.
+- [ ] 4chan Classic / Yotsuba palette and typography.
+- [ ] Modern theme.
+- [ ] AMOLED / Midnight theme.
+- [ ] Terminal / Retro theme.
+- [ ] Paper / Editorial theme.
+- [ ] Per-theme system/light/dark color scheme.
+- [ ] Per-theme font family and layout density.
+- [ ] Global font size, post text size, metadata size, and light-font option.
+- [ ] Relative/absolute time and date format preferences.
+- [ ] Thumbnail size and spoiler/thumbnail blur.
+- [ ] Reactions visibility.
+- [ ] Post spacing, card padding, thread spacing, and density presets.
+- [ ] Respect system dynamic color only where it does not break explicit theme fidelity.
+
+## 12. Settings, tabs, help, and diagnostics
+- [ ] Searchable settings across all categories.
+- [ ] Catalog settings: grid, columns, sort, quick filters, auto-refresh.
+- [ ] Reading settings: density, hide media, auto-refresh, top-bar behavior.
+- [ ] Media settings: inline playback, default mute/speed, expansion, metadata display.
+- [ ] Slow-connection mode and request/refresh policy.
+- [ ] Animation and tab-navigation preferences.
+- [ ] Reorder/hide tabs, tab bar appearance, auto-hide, reselect-to-root.
+- [ ] Storage controls and granular cache/archive deletion.
+- [ ] FAQ/help screens.
+- [ ] Local error log and diagnostics export.
+- [ ] About/version/build information.
+
+## 13. Privacy, security, and backup
+- [ ] Biometric/device-credential app lock.
+- [ ] Privacy blur/cover when app is backgrounded or switching apps.
+- [ ] Capture/recording privacy shield where Android APIs permit it.
+- [ ] Paranoia mode: restrict local history, read marks, playback state, and disk cache.
+- [ ] Disable history and clear it consistently.
+- [ ] Strip EXIF and other supported image metadata before upload.
+- [ ] Secure handling and explicit clearing of 4chan session credentials.
+- [ ] Validate backup import size, schema, version, paths, and all persisted identifiers.
+- [ ] Versioned backup/restore for settings, favorites, bookmarks, folders, collections, history, filters, read marks, and own posts.
+- [ ] Exclude secrets/session tokens and disposable caches from backup.
+- [ ] Restore with migrations and no destructive partial import.
+
+## 14. Quality and release
+- [ ] Unit tests for every pure parser, sorter, filter, migration, and recovery policy.
+- [ ] Repository tests with fake HTTP responses and cancellation.
+- [ ] Persistence migration and backup round-trip tests.
+- [ ] UI tests for navigation, search, selection, and key workflows.
+- [ ] Accessibility semantics, TalkBack, keyboard, large fonts, and contrast.
+- [ ] Performance tests for long threads, large catalogs, image decoding, and cache eviction.
+- [ ] Memory/leak review for media/player lifecycle and concurrent downloads.
+- [ ] Network failure, offline, timeout, cancellation, process death, and corrupted-file scenarios.
+- [ ] Dependency/license and security review.
+- [ ] Release build, signing configuration, versioning, and CI artifact.
+- [ ] User-facing documentation and known limitations.
