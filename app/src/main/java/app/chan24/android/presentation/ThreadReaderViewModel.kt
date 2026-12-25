@@ -79,8 +79,10 @@ class ThreadReaderViewModel(
                 mutableState.value = current.copy(
                     isLoading = false,
                     errorMessage = if (current.posts.isEmpty()) error.message ?: "Не удалось загрузить тред" else null,
-                    notice = if (current.posts.isNotEmpty())
-                        "Не удалось обновить тред. Показаны ранее загруженные сообщения." else null
+                    notice = if (current.posts.isNotEmpty()) {
+                        if (current.isShowingCache) "Нет соединения. Показана сохранённая локальная копия треда."
+                        else "Не удалось обновить тред. Показаны ранее загруженные сообщения."
+                    } else null
                 )
             }
         }

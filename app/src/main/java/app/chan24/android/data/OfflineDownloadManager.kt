@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,7 +44,8 @@ class OfflineDownloadManager(
     private val mediaRepository: MediaRepository,
     private val archiveStore: OfflineArchiveStore
 ) {
-    private val prefs = context.applicationContext.getSharedPreferences("offline-download-recovery", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("offline-download-recovery", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableJobs = MutableStateFlow(restoreJobs())
     val jobs: StateFlow<List<ArchiveDownloadJob>> = mutableJobs
@@ -65,7 +67,13 @@ class OfflineDownloadManager(
         scope.launch {
             try {
                 val snapshot = withContext(Dispatchers.IO) {
-                    threadRepository.loadThread(boardId, threadNumber, forceFullRefresh = archiveStore.contains(boardId, threadNumber))
+                    try {
+                        threadRepository.loadThread(boardId, threadNumber, forceFullRefresh = archiveStore.contains(boardId, threadNumber))
+                    } catch (error: Exception) {
+                        threadRepository.cachedThread(boardId, threadNumber)
+                            ?: archiveStore.readThread(boardId, threadNumber)
+                            ?: throw error
+                    }
                 }
                 val uniqueFiles = snapshot.posts.flatMap { it.files }.filter { it.path.isNotBlank() }
                     .distinctBy { MediaUrlResolver.resolve(boardId, it.path)?.toString() ?: it.path }
@@ -112,8 +120,17 @@ class OfflineDownloadManager(
         val pause = MutableStateFlow(false)
         pauseSignals[id] = pause
         val task = scope.launch(Dispatchers.IO) {
+            var archiveSessionStarted = false
             try {
-                val snapshot = prepared ?: threadRepository.loadThread(boardId, threadNumber)
+                archiveStore.beginDownload()
+                archiveSessionStarted = true
+                val snapshot = prepared ?: try {
+                    threadRepository.loadThread(boardId, threadNumber)
+                } catch (error: Exception) {
+                    threadRepository.cachedThread(boardId, threadNumber)
+                        ?: archiveStore.readThread(boardId, threadNumber)
+                        ?: throw error
+                }
                 val files = snapshot.posts.flatMap { post -> post.files.map { post.number to it } }
                     .filter { it.second.path.isNotBlank() }
                     .distinctBy { MediaUrlResolver.resolve(boardId, it.second.path)?.toString() ?: it.second.path }
@@ -127,22 +144,41 @@ class OfflineDownloadManager(
                     currentCoroutineContext().ensureActive()
                     if (archiveStore.hasMedia(boardId, file.path)) {
                         completed++
-                        updateJob(id) { it.copy(completedFiles = completed, currentFileName = null) }
+                        bytes += file.sizeKb.coerceAtLeast(0).toLong() * 1024L
+                        updateJob(id) { it.copy(completedFiles = completed, bytesDownloaded = bytes, currentFileName = null) }
                         continue
                     }
-                    try {
-                        updateJob(id) { it.copy(currentFileName = file.name) }
-                        val data = mediaRepository.loadOriginal(boardId, file.path)
-                        archiveStore.saveMedia(boardId, file.path, data)
-                        completed++
-                        bytes += data.size.toLong()
-                        updateJob(id) { it.copy(completedFiles = completed, bytesDownloaded = bytes, currentFileName = null) }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
+                    if (file.sizeKb > 0) {
+                        val required = (file.sizeKb.toLong() * 1024L * 1.15).toLong() + 16L * 1024L * 1024L
+                        if (appContext.filesDir.usableSpace < required) {
+                            missing++
+                            completed++
+                            updateJob(id) { it.copy(completedFiles = completed, currentFileName = null) }
+                            continue
+                        }
+                    }
+                    var downloaded: ByteArray? = null
+                    for (attempt in 0..2) {
+                        try {
+                            updateJob(id) { it.copy(currentFileName = file.name) }
+                            val data = mediaRepository.loadOriginal(boardId, file.path)
+                            archiveStore.saveMedia(boardId, file.path, data)
+                            downloaded = data
+                            break
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            if (attempt < 2) delay(500L * (attempt + 1))
+                        }
+                    }
+                    if (downloaded == null) {
                         missing++
                         completed++
                         updateJob(id) { it.copy(completedFiles = completed, currentFileName = null) }
+                    } else {
+                        completed++
+                        bytes += downloaded.size.toLong()
+                        updateJob(id) { it.copy(completedFiles = completed, bytesDownloaded = bytes, currentFileName = null) }
                     }
                 }
                 pause.first { !it }
@@ -156,6 +192,7 @@ class OfflineDownloadManager(
             } catch (error: Exception) {
                 updateJob(id) { it.copy(error = error.message ?: "Ошибка офлайн-загрузки", isPaused = false, currentFileName = null) }
             } finally {
+                if (archiveSessionStarted) archiveStore.finishDownload()
                 pauseSignals.remove(id)
                 running.remove(id)
                 persistJobs()

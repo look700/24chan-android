@@ -32,6 +32,7 @@ class OfflineArchiveStore(context: Context) {
     private val root = File(app.filesDir, "offline-archives").apply { mkdirs() }
     private val mediaRoot = File(app.filesDir, "offline-archive-media").apply { mkdirs() }
     private val mutex = Mutex()
+    private var activeDownloads = 0
     private val mutableEntries = MutableStateFlow(readEntries())
     val entries: StateFlow<List<OfflineArchiveEntry>> = mutableEntries
 
@@ -47,13 +48,22 @@ class OfflineArchiveStore(context: Context) {
         runCatching { decodeSnapshot(JSONObject(file.readText(Charsets.UTF_8))) }.getOrNull()
     }
 
-    suspend fun saveMedia(boardId: String, path: String, bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
-        val url = MediaUrlResolver.resolve(boardId, path) ?: throw IOException("Недопустимый адрес вложения")
-        if (bytes.isEmpty() || bytes.size > MAX_MEDIA_BYTES) throw IOException("Недопустимый размер вложения")
-        val destination = mediaFile(url.toString(), path)
-        if (destination.isFile && destination.length() in 1..MAX_MEDIA_BYTES.toLong()) return@withContext false
-        atomicWrite(destination, bytes)
-        true
+    suspend fun beginDownload() = mutex.withLock { activeDownloads++ }
+
+    suspend fun finishDownload() = mutex.withLock {
+        if (activeDownloads > 0) activeDownloads--
+        if (activeDownloads == 0) withContext(Dispatchers.IO) { cleanupUnreferencedMedia() }
+    }
+
+    suspend fun saveMedia(boardId: String, path: String, bytes: ByteArray): Boolean = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val url = MediaUrlResolver.resolve(boardId, path) ?: throw IOException("Недопустимый адрес вложения")
+            if (bytes.isEmpty() || bytes.size > MAX_MEDIA_BYTES) throw IOException("Недопустимый размер вложения")
+            val destination = mediaFile(url.toString(), path)
+            if (destination.isFile && destination.length() in 1..MAX_MEDIA_BYTES.toLong()) return@withContext false
+            atomicWrite(destination, bytes)
+            true
+        }
     }
 
     suspend fun hasMedia(boardId: String, path: String): Boolean = withContext(Dispatchers.IO) {
@@ -111,21 +121,23 @@ class OfflineArchiveStore(context: Context) {
             threadFile(entry.boardId, entry.threadNumber).delete()
             mutableEntries.value = mutableEntries.value.filterNot { it.id == entry.id }
             persist()
-            cleanupUnreferencedMedia()
+            if (activeDownloads == 0) cleanupUnreferencedMedia()
         }
     }
 
     suspend fun removeAll() = mutex.withLock {
         withContext(Dispatchers.IO) {
-            mutableEntries.value.forEach { threadFile(it.boardId, it.threadNumber).delete() }
+            root.listFiles()?.filter { it.isFile && it.name.endsWith(".thread.json") }?.forEach { it.delete() }
             mutableEntries.value = emptyList()
             persist()
-            cleanupUnreferencedMedia()
+            if (activeDownloads == 0) cleanupUnreferencedMedia()
         }
     }
 
     suspend fun reconcile() = mutex.withLock {
         withContext(Dispatchers.IO) {
+            val knownFiles = mutableEntries.value.map { threadFile(it.boardId, it.threadNumber).name }.toSet()
+            root.listFiles()?.filter { it.isFile && it.name.endsWith(".thread.json") && it.name !in knownFiles }?.forEach { it.delete() }
             val valid = mutableEntries.value.filter { entry ->
                 val file = threadFile(entry.boardId, entry.threadNumber)
                 file.isFile && file.length() in 1L..MAX_THREAD_BYTES
