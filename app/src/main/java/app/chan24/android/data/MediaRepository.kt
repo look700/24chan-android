@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
 class MediaRepository(context: Context) {
     private val cacheDirectory = File(context.cacheDir, "media-thumbnails").apply { mkdirs() }
     private val archiveStore = OfflineArchiveStore.getInstance(context)
+    private val savedMediaStore = SavedMediaStore.getInstance(context)
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -50,6 +51,7 @@ class MediaRepository(context: Context) {
 
     fun localOriginalFile(boardId: String, path: String): File? {
         val url = MediaUrlResolver.resolve(boardId, path) ?: return null
+        savedMediaStore.localFile(boardId, path)?.let { return it }
         archiveStore.localMediaFile(boardId, path)?.let { return it }
         val file = cacheFile("original|" + url.toString())
         return file.takeIf { it.isFile && it.length() in 1..MAX_ORIGINAL_BYTES.toLong() }

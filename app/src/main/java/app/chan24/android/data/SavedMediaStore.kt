@@ -106,6 +106,15 @@ class SavedMediaStore(context: Context) {
         }
     }
 
+    fun localFile(boardId: String, path: String): File? {
+        val url = MediaUrlResolver.resolve(boardId, path)?.toString() ?: return null
+        val entry = mutableEntries.value.firstOrNull { it.id == url } ?: return null
+        val file = runCatching { File(entry.localPath).canonicalFile }.getOrNull() ?: return null
+        val root = runCatching { directory.canonicalFile }.getOrNull() ?: return null
+        if (file.parentFile != root || !file.isFile || file.length() !in 1..MAX_SAVED_MEDIA_BYTES.toLong()) return null
+        return file
+    }
+
     private fun persist() {
         val array = JSONArray()
         mutableEntries.value.forEach { entry ->

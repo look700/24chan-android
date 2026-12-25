@@ -23,6 +23,7 @@ import app.chan24.android.data.SavedMediaEntry
 import app.chan24.android.data.SavedMediaStore
 import app.chan24.android.data.ThreadLibraryStore
 import app.chan24.android.domain.MediaKind
+import app.chan24.android.domain.MediaAttachment
 import app.chan24.android.domain.ThreadRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -31,6 +32,7 @@ import kotlinx.coroutines.launch
 
 private data class CachedMediaRow(
     val id: String,
+    val path: String,
     val boardId: String,
     val threadNumber: Int,
     val threadTitle: String,
@@ -41,6 +43,7 @@ private data class CachedMediaRow(
     val timestamp: Long
 )
 
+@androidx.media3.common.util.UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaLibraryScreen(
@@ -69,6 +72,7 @@ fun MediaLibraryScreen(
     val context = LocalContext.current
     val favoritePreferences = remember { context.getSharedPreferences("media-library", android.content.Context.MODE_PRIVATE) }
     var favoriteIds by remember { mutableStateOf(favoritePreferences.getStringSet("favorites", mutableSetOf())?.toSet() ?: emptySet()) }
+    var selectedMedia by remember { mutableStateOf<Pair<String, ThreadMediaItem>?>(null) }
     var pendingRemoval by remember { mutableStateOf<SavedMediaEntry?>(null) }
     var pendingArchiveRemoval by remember { mutableStateOf<OfflineArchiveEntry?>(null) }
     val scope = rememberCoroutineScope()
@@ -92,7 +96,7 @@ fun MediaLibraryScreen(
                                     if (!archiveStore.hasMedia(entry.boardId, file.path)) return@mapNotNull null
                                     CachedMediaRow(
                                         id = "${entry.boardId}/${entry.threadNumber}/${post.number}/${file.path}",
-                                        boardId = entry.boardId, threadNumber = entry.threadNumber,
+                                        path = file.path, boardId = entry.boardId, threadNumber = entry.threadNumber,
                                         threadTitle = entry.title, postNumber = post.number,
                                         name = file.name, sizeKb = file.sizeKb, kind = file.kind,
                                         timestamp = post.timestamp
@@ -326,8 +330,17 @@ fun MediaLibraryScreen(
                                 name = item.name,
                                 source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · офлайн-оригинал",
-                                onOpen = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) },
-                                trailing = { TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") } }
+                                onOpen = {
+                                    selectedMedia = item.boardId to ThreadMediaItem(
+                                        item.postNumber, MediaAttachment(path = item.path, name = item.name, sizeKb = item.sizeKb)
+                                    )
+                                },
+                                trailing = {
+                                    Row {
+                                        TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") }
+                                        TextButton(onClick = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) }) { Text("Тред") }
+                                    }
+                                }
                             )
                         }
                     }
@@ -349,8 +362,17 @@ fun MediaLibraryScreen(
                                 name = item.name,
                                 source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · локальный оригинал",
-                                onOpen = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) },
-                                trailing = { TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") } }
+                                onOpen = {
+                                    selectedMedia = item.boardId to ThreadMediaItem(
+                                        item.postNumber, MediaAttachment(path = item.path, name = item.name, sizeKb = item.sizeKb)
+                                    )
+                                },
+                                trailing = {
+                                    Row {
+                                        TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") }
+                                        TextButton(onClick = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) }) { Text("Тред") }
+                                    }
+                                }
                             )
                         }
                     }
@@ -431,6 +453,15 @@ fun MediaLibraryScreen(
             dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Отмена") } }
         )
     }
+        selectedMedia?.let { (boardId, mediaItem) ->
+            ThreadMediaViewer(
+                items = listOf(mediaItem),
+                initialIndex = 0,
+                boardId = boardId,
+                repository = mediaRepository,
+                onDismiss = { selectedMedia = null }
+            )
+        }
 }
 
 @Composable

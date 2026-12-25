@@ -35,7 +35,7 @@ data class ArchiveDownloadJob(
     val currentFileName: String? = null, val isPaused: Boolean = false,
     val isCancelling: Boolean = false, val error: String? = null
 ) {
-    val id: String get() = "$${boardId}/$${threadNumber}"
+    val id: String get() = "${boardId}/${threadNumber}"
     val fraction: Float get() = if (totalFiles <= 0) 0f else
         (completedFiles.toFloat() / totalFiles).coerceIn(0f, 1f)
 }
@@ -62,7 +62,7 @@ class OfflineDownloadManager(
     private val preparedSnapshots = ConcurrentHashMap<String, ThreadSnapshot>()
 
     fun request(boardId: String, threadNumber: Int, title: String) {
-        val id = "$${boardId}/$${threadNumber}"
+        val id = "${boardId}/${threadNumber}"
         if (id in mutablePreparing.value || running[id]?.isActive == true) return
         mutablePreparing.value = mutablePreparing.value + id
         mutableError.value = null
@@ -86,7 +86,7 @@ class OfflineDownloadManager(
                 preparedSnapshots[id] = snapshot
                 mutableConfirmation.value = ArchiveConfirmation(
                     boardId, threadNumber,
-                    title.ifBlank { snapshot.posts.firstOrNull()?.subject ?: "Тред №$${threadNumber}" },
+                    title.ifBlank { snapshot.posts.firstOrNull()?.subject ?: "Тред №${threadNumber}" },
                     ArchiveEstimate(snapshot.posts.size, uniqueFiles.size, estimate),
                     archiveStore.contains(boardId, threadNumber)
                 )
@@ -116,7 +116,7 @@ class OfflineDownloadManager(
     }
 
     fun start(boardId: String, threadNumber: Int, title: String, prepared: ThreadSnapshot? = null) {
-        val id = "$${boardId}/$${threadNumber}"
+        val id = "${boardId}/${threadNumber}"
         if (running[id]?.isActive == true) return
         mutableJobs.update { current ->
             current.filterNot { it.id == id } + ArchiveDownloadJob(boardId, threadNumber, title, System.currentTimeMillis())
