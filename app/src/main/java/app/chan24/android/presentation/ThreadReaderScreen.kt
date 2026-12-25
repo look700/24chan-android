@@ -3,15 +3,19 @@ package app.chan24.android.presentation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import app.chan24.android.domain.ThreadPost
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -21,25 +25,62 @@ fun ThreadReaderScreen(
     onBack: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var searchVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
+    var query by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val visiblePosts = remember(state.posts, query) {
+        val normalized = query.trim()
+        if (normalized.isEmpty()) state.posts else state.posts.filter { post ->
+            post.number.toString().contains(normalized, ignoreCase = true) ||
+                post.subject.contains(normalized, ignoreCase = true) ||
+                post.name.contains(normalized, ignoreCase = true) ||
+                post.plainText.contains(normalized, ignoreCase = true) ||
+                post.files.any { it.name.contains(normalized, ignoreCase = true) }
+        }
+    }
+
     DisposableEffect(viewModel) {
         viewModel.activate()
         onDispose { viewModel.deactivate() }
     }
+
     Scaffold(topBar = {
         TopAppBar(
             title = {
                 Column {
                     Text(boardTitle, fontWeight = FontWeight.SemiBold)
-                    Text("Тред №${state.threadNumber} · ${state.posts.size} постов",
+                    Text(
+                        if (query.isBlank()) "Тред №${state.threadNumber} · ${state.posts.size} постов"
+                        else "Найдено: ${visiblePosts.size} из ${state.posts.size}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             },
             navigationIcon = { TextButton(onClick = onBack) { Text("Назад") } },
-            actions = { TextButton(onClick = { viewModel.refresh(true) }, enabled = !state.isLoading) { Text("Обновить") } }
+            actions = {
+                TextButton(onClick = {
+                    searchVisible = !searchVisible
+                    if (!searchVisible) query = ""
+                }) { Text(if (searchVisible) "Закрыть" else "Поиск") }
+                TextButton(onClick = { viewModel.refresh(true) }, enabled = !state.isLoading) { Text("Обновить") }
+            }
         )
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
+            if (searchVisible) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    singleLine = true,
+                    label = { Text("Поиск по тексту, автору, файлам и номеру") },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("Очистить") }
+                    }
+                )
+            }
             if (state.isLoading && state.posts.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(40.dp)) { CircularProgressIndicator() }
             }
@@ -49,48 +90,112 @@ fun ThreadReaderScreen(
                     Button(onClick = { viewModel.refresh() }) { Text("Повторить") }
                 }
             }
-            state.notice?.let { Text(it, Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.error) }
-            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.posts, key = { it.number }) { post -> PostCard(post) }
+            state.notice?.let {
+                Text(it, Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.error)
+            }
+            if (state.posts.isNotEmpty() && visiblePosts.isEmpty()) {
+                Text("По запросу ничего не найдено", Modifier.fillMaxWidth().padding(24.dp))
+            }
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(visiblePosts, key = { it.number }) { post ->
+                    PostCard(post) { target ->
+                        val index = visiblePosts.indexOfFirst { it.number == target }
+                        if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PostCard(post: ThreadPost) {
+private fun PostCard(post: ThreadPost, onNavigateToPost: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var spoilersRevealed by remember(post.number) { mutableStateOf(false) }
+    val hasSpoilers = remember(post.html) {
+        post.html.contains("spoiler", ignoreCase = true) ||
+            post.html.contains("<s>", ignoreCase = true)
+    }
+    val richText = remember(post.html, post.plainText, spoilersRevealed, colors) {
+        ThreadMarkupParser.parse(
+            post.html.ifBlank { post.plainText },
+            quoteColor = colors.tertiary,
+            linkColor = colors.primary,
+            normalColor = colors.onSurface,
+            spoilerBackground = colors.onSurface.copy(alpha = 0.12f),
+            revealSpoilers = spoilersRevealed
+        )
+    }
+
     ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     buildString {
-                        append(if (post.isOriginalPost) "OP" else "№")
-                        if (!post.isOriginalPost) append(post.number)
-                        if (post.displayName != null) append(" · ${post.displayName}")
+                        append(if (post.isOriginalPost) "OP" else "№${post.number}")
+                        post.displayName?.let { append(" · $it") }
                         post.trip?.let { append(" · $it") }
                     },
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (post.isOriginalPost) colors.primary else colors.onSurface
                 )
-                Text(post.date, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(post.date, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
-            if (post.subject.isNotBlank()) Text(post.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (post.plainText.isNotBlank()) Text(post.plainText, style = MaterialTheme.typography.bodyMedium)
+            if (post.subject.isNotBlank()) {
+                Text(post.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            if (richText.isNotEmpty()) {
+                Text(richText, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (hasSpoilers) {
+                TextButton(onClick = { spoilersRevealed = !spoilersRevealed }) {
+                    Text(if (spoilersRevealed) "Скрыть спойлеры" else "Показать спойлеры")
+                }
+            }
             if (post.files.isNotEmpty()) {
                 HorizontalDivider()
                 post.files.forEach { file ->
-                    Text(
-                        "${file.name} · ${file.width}×${file.height}" + if (file.sizeKb > 0) " · ${file.sizeKb} КБ" else "",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(file.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            buildString {
+                                if (file.width > 0 && file.height > 0) append("${file.width}×${file.height}")
+                                if (file.sizeKb > 0) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append("${file.sizeKb} КБ")
+                                }
+                                if (isEmpty()) append(file.kind.name)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
                 }
             }
-            if (post.references.isNotEmpty()) Text(
-                "Ответы: " + post.references.joinToString { ">>$it" },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
+            if (post.references.isNotEmpty()) {
+                HorizontalDivider()
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    post.references.forEach { number ->
+                        TextButton(
+                            onClick = { onNavigateToPost(number) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) { Text(">>$number") }
+                    }
+                }
+            }
+            if (post.posterId != null || post.countryName != null || post.capcode != null) {
+                Text(
+                    listOfNotNull(post.posterId?.let { "ID: $it" }, post.countryName, post.capcode)
+                        .joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
         }
     }
 }
