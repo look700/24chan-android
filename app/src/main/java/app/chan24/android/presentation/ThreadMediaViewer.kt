@@ -248,7 +248,7 @@ private fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository: 
     }
 }
 
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Composable
 private fun Media3PlayerPage(boardId: String, item: ThreadMediaItem, repository: MediaRepository) {
     val context = LocalContext.current
