@@ -22,6 +22,7 @@ The iOS application at [look700/24chan-ios](https://github.com/look700/24chan-io
 - Thread reader with 2ch/4chan parsing, incremental updates, cache-first loading, search, rich post markup, spoiler reveal, quote navigation, and read-position restoration.
 - Validated media URL resolution plus bounded memory/disk thumbnail and original-image caching, in-flight request coalescing, downsampled decoding, and a fullscreen image viewer with zoom, pan, retry, and paging.
 - Persistent offline thread archives with original-media storage, size estimate, per-file progress, pause/resume between files, cancellation, retries, interrupted-job recovery, safe shared-media cleanup, and offline reader fallback.
+- Animated GIF rendering through Coil and video/audio playback through Media3 using the same validated, redirect-disabled OkHttp client as the media repository.
 - Media library with saved originals, downloaded-thread media, actual original cache, archive management, type filters, search, sorting, and persistent media favorites.
 - Detailed iOS-to-Android parity checklist covering browsing, organization, reading, media, downloads, posting, appearance, privacy, settings, and recovery.
 

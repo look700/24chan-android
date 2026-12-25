@@ -16,6 +16,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -117,8 +118,9 @@ class OfflineDownloadManager(
     fun start(boardId: String, threadNumber: Int, title: String, prepared: ThreadSnapshot? = null) {
         val id = "$${boardId}/$${threadNumber}"
         if (running[id]?.isActive == true) return
-        mutableJobs.value = mutableJobs.value.filterNot { it.id == id } +
-            ArchiveDownloadJob(boardId, threadNumber, title, System.currentTimeMillis())
+        mutableJobs.update { current ->
+            current.filterNot { it.id == id } + ArchiveDownloadJob(boardId, threadNumber, title, System.currentTimeMillis())
+        }
         persistJobs()
         val pause = MutableStateFlow(false)
         pauseSignals[id] = pause
@@ -231,19 +233,20 @@ class OfflineDownloadManager(
     suspend fun clearAll() {
         running.values.toList().forEach { it.cancel() }
         running.values.toList().forEach { it.join() }
-        mutableJobs.value = emptyList()
+        mutableJobs.update { emptyList() }
         persistJobs()
         archiveStore.removeAll()
     }
 
     private fun updateJob(id: String, transform: (ArchiveDownloadJob) -> ArchiveDownloadJob) {
-        mutableJobs.value = mutableJobs.value.map { if (it.id == id) transform(it) else it }
+        mutableJobs.update { current -> current.map { if (it.id == id) transform(it) else it } }
         persistJobs()
     }
     private fun removeJob(id: String) {
-        mutableJobs.value = mutableJobs.value.filterNot { it.id == id }
+        mutableJobs.update { current -> current.filterNot { it.id == id } }
         persistJobs()
     }
+    @Synchronized
     private fun persistJobs() {
         val array = JSONArray()
         mutableJobs.value.forEach { job ->

@@ -45,7 +45,8 @@ class OfflineArchiveStore(context: Context) {
     suspend fun readThread(boardId: String, threadNumber: Int): ThreadSnapshot? = withContext(Dispatchers.IO) {
         val file = threadFile(boardId, threadNumber)
         if (!file.isFile || file.length() !in 1L..MAX_THREAD_BYTES) return@withContext null
-        runCatching { decodeSnapshot(JSONObject(file.readText(Charsets.UTF_8))) }.getOrNull()
+        runCatching { decodeSnapshot(JSONObject(file.readText(Charsets.UTF_8))) }
+            .getOrNull()?.takeIf { it.boardId == boardId && it.threadNumber == threadNumber && it.posts.isNotEmpty() }
     }
 
     suspend fun beginDownload() = mutex.withLock { activeDownloads++ }
@@ -66,6 +67,11 @@ class OfflineArchiveStore(context: Context) {
         }
     }
 
+    fun localMediaFile(boardId: String, path: String): File? {
+        val url = MediaUrlResolver.resolve(boardId, path) ?: return null
+        return mediaFile(url.toString(), path).takeIf { it.isFile && it.length() in 1..MAX_MEDIA_BYTES.toLong() }
+    }
+
     suspend fun hasMedia(boardId: String, path: String): Boolean = withContext(Dispatchers.IO) {
         val url = MediaUrlResolver.resolve(boardId, path) ?: return@withContext false
         val file = mediaFile(url.toString(), path)
@@ -81,6 +87,7 @@ class OfflineArchiveStore(context: Context) {
 
     suspend fun saveThread(snapshot: ThreadSnapshot, title: String, missingFiles: Int = 0) = mutex.withLock {
         withContext(Dispatchers.IO) {
+            if (snapshot.posts.isEmpty()) throw IOException("Нельзя сохранить пустой тред")
             val id = key(snapshot.boardId, snapshot.threadNumber)
             val file = threadFile(snapshot.boardId, snapshot.threadNumber)
             val json = encodeSnapshot(snapshot).apply {
@@ -142,6 +149,7 @@ class OfflineArchiveStore(context: Context) {
                 val file = threadFile(entry.boardId, entry.threadNumber)
                 if (!file.isFile || file.length() !in 1L..MAX_THREAD_BYTES) return@mapNotNull null
                 val snapshot = runCatching { decodeSnapshot(JSONObject(file.readText(Charsets.UTF_8))) }.getOrNull()
+                    ?.takeIf { it.boardId == entry.boardId && it.threadNumber == entry.threadNumber && it.posts.isNotEmpty() }
                     ?: return@mapNotNull entry
                 val keys = readMediaKeys(file)
                 val mediaFiles = snapshot.posts.flatMap { it.files }.filter { it.path.isNotBlank() }
@@ -165,7 +173,7 @@ class OfflineArchiveStore(context: Context) {
             for (file in threadFiles) {
                 val json = runCatching { JSONObject(file.readText(Charsets.UTF_8)) }.getOrNull() ?: continue
                 val snapshot = runCatching { decodeSnapshot(json) }.getOrNull() ?: continue
-                if (snapshot.boardId.isBlank() || snapshot.threadNumber <= 0) continue
+                if (snapshot.boardId.isBlank() || snapshot.threadNumber <= 0 || snapshot.posts.isEmpty()) continue
                 val id = key(snapshot.boardId, snapshot.threadNumber)
                 if (!knownIDs.add(id)) continue
                 val keys = readMediaKeys(file)

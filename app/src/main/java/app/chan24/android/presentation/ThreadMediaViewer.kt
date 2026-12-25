@@ -2,6 +2,7 @@ package app.chan24.android.presentation
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -20,12 +21,24 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
+import coil3.compose.AsyncImage
 import app.chan24.android.data.MediaRepository
 import app.chan24.android.domain.MediaAttachment
+import app.chan24.android.domain.MediaKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,6 +60,8 @@ fun ThreadMediaViewer(
     val safeInitial = initialIndex.coerceIn(items.indices)
     val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { items.size })
     val current = items.getOrNull(pagerState.currentPage)
+    var isZoomed by remember { mutableStateOf(false) }
+    LaunchedEffect(pagerState.currentPage) { isZoomed = false }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -78,12 +93,20 @@ fun ThreadMediaViewer(
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxWidth().weight(1f),
+                    userScrollEnabled = !isZoomed,
                     key = { index -> items[index].postNumber.toString() + ":" + items[index].file.path }
                 ) { page ->
-                    MediaViewerPage(boardId, items[page], repository)
+                    MediaViewerPage(
+                        boardId, items[page], repository,
+                        onZoomChanged = { zoomed -> if (pagerState.currentPage == page) isZoomed = zoomed }
+                    )
                 }
                 Text(
-                    "Сведите или разведите пальцы для масштабирования · Свайп для перелистывания",
+                    when (current?.file?.kind) {
+                        MediaKind.VIDEO, MediaKind.VLC -> "Нажмите ▶ для воспроизведения · Свайп для перелистывания"
+                        MediaKind.AUDIO -> "Аудиоплеер · Свайп для перелистывания"
+                        else -> "Сведите или разведите пальцы для масштабирования · Свайп для перелистывания"
+                    },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
                     color = Color.LightGray,
                     style = MaterialTheme.typography.labelSmall
@@ -97,17 +120,43 @@ fun ThreadMediaViewer(
 private fun MediaViewerPage(
     boardId: String,
     item: ThreadMediaItem,
-    repository: MediaRepository
+    repository: MediaRepository,
+    onZoomChanged: (Boolean) -> Unit
+) {
+    when (item.file.kind) {
+        MediaKind.IMAGE -> StaticImagePage(boardId, item, repository, onZoomChanged)
+        MediaKind.GIF -> AnimatedGifPage(boardId, item, repository)
+        MediaKind.VIDEO, MediaKind.VLC, MediaKind.AUDIO -> Media3PlayerPage(boardId, item, repository)
+        MediaKind.OTHER -> MediaUnavailablePage("Предпросмотр этого формата не поддерживается.")
+    }
+}
+
+@Composable
+private fun StaticImagePage(
+    boardId: String,
+    item: ThreadMediaItem,
+    repository: MediaRepository,
+    onZoomChanged: (Boolean) -> Unit
 ) {
     var retry by remember(item.file.path) { mutableIntStateOf(0) }
-    val bitmap by produceState<Bitmap?>(null, boardId, item.file.path, retry, repository) {
-        value = try {
+    var bitmap by remember(item.file.path) { mutableStateOf<Bitmap?>(null) }
+    var loading by remember(item.file.path) { mutableStateOf(true) }
+    var failed by remember(item.file.path) { mutableStateOf(false) }
+
+    LaunchedEffect(boardId, item.file.path, retry) {
+        loading = true
+        failed = false
+        bitmap = null
+        try {
             val bytes = repository.loadOriginal(boardId, item.file.path)
-            withContext(Dispatchers.Default) { decodeViewerImage(bytes, 4096) }
+            bitmap = withContext(Dispatchers.Default) { decodeViewerImage(bytes, 3072) }
+            failed = bitmap == null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            null
+            failed = true
+        } finally {
+            loading = false
         }
     }
 
@@ -123,11 +172,12 @@ private fun MediaViewerPage(
             offsetX = 0f
             offsetY = 0f
         }
+        onZoomChanged(scale > 1f)
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (bitmap != null) {
-            Image(
+        when {
+            bitmap != null -> Image(
                 bitmap = bitmap!!.asImageBitmap(),
                 contentDescription = item.file.name,
                 modifier = Modifier.fillMaxSize()
@@ -147,26 +197,140 @@ private fun MediaViewerPage(
                             } else {
                                 scale = 2.5f
                             }
+                            onZoomChanged(scale > 1f)
                         })
                     },
                 contentScale = ContentScale.Fit
             )
-            if (item.file.extension == "gif") {
-                Text(
-                    "GIF · статичный предпросмотр",
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                        .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            loading -> CircularProgressIndicator(color = Color.White)
+            failed -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Не удалось загрузить изображение", color = Color.White)
                 OutlinedButton(onClick = { retry++ }) { Text("Повторить", color = Color.White) }
             }
         }
+    }
+}
+
+@Composable
+private fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository: MediaRepository) {
+    var retry by remember(item.file.path) { mutableIntStateOf(0) }
+    var bytes by remember(item.file.path) { mutableStateOf<ByteArray?>(null) }
+    var loading by remember(item.file.path) { mutableStateOf(true) }
+    var failed by remember(item.file.path) { mutableStateOf(false) }
+    LaunchedEffect(boardId, item.file.path, retry) {
+        loading = true
+        failed = false
+        bytes = null
+        try {
+            bytes = repository.loadOriginal(boardId, item.file.path)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        when {
+            bytes != null -> AsyncImage(
+                model = bytes,
+                contentDescription = item.file.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit
+            )
+            loading -> CircularProgressIndicator(color = Color.White)
+            failed -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Не удалось загрузить GIF", color = Color.White)
+                OutlinedButton(onClick = { retry++ }) { Text("Повторить", color = Color.White) }
+            }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun Media3PlayerPage(boardId: String, item: ThreadMediaItem, repository: MediaRepository) {
+    val context = LocalContext.current
+    val uri = remember(boardId, item.file.path, repository) {
+        repository.localOriginalFile(boardId, item.file.path)?.let { Uri.fromFile(it) }
+            ?: repository.resolveMediaUrl(boardId, item.file.path)?.let(Uri::parse)
+    }
+    var retry by remember(item.file.path) { mutableIntStateOf(0) }
+    var playbackError by remember(item.file.path) { mutableStateOf(false) }
+    val player = remember(uri, retry) {
+        if (uri == null) null else {
+            val httpFactory = OkHttpDataSource.Factory(repository.playbackCallFactory())
+                .setUserAgent("24chan-android/0.1.0")
+            val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
+            val mediaSourceFactory = DefaultMediaSourceFactory(context).setDataSourceFactory(dataSourceFactory)
+            ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build().apply {
+                setMediaItem(MediaItem.fromUri(uri))
+                playWhenReady = false
+                prepare()
+            }
+        }
+    }
+
+    DisposableEffect(player) {
+        if (player == null) onDispose { }
+        else {
+            val listener = object : Player.Listener {
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    playbackError = true
+                }
+            }
+            player.addListener(listener)
+            onDispose {
+                player.removeListener(listener)
+                player.release()
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            if (item.file.kind == MediaKind.AUDIO) "Аудиоплеер" else "Видеоплеер",
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium
+        )
+        Spacer(Modifier.height(12.dp))
+        if (uri == null) {
+            Text("Не удалось разрешить безопасный адрес файла.", color = Color.White)
+        } else if (playbackError) {
+            Text("Не удалось воспроизвести файл. Формат или кодек может не поддерживаться устройством.", color = Color.White)
+            OutlinedButton(onClick = { playbackError = false; retry++ }) { Text("Повторить", color = Color.White) }
+        } else if (player != null) {
+            AndroidView(
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        useController = true
+                        player = this@Media3PlayerPage.run { player }
+                    }
+                },
+                update = { it.player = player },
+                modifier = Modifier.fillMaxWidth().height(if (item.file.kind == MediaKind.AUDIO) 150.dp else 320.dp)
+            )
+        }
+        if (item.file.kind == MediaKind.VLC) {
+            Text(
+                "Поддержка контейнера и кодека зависит от версии Android и декодеров устройства.",
+                color = Color.LightGray,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaUnavailablePage(message: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(message, color = Color.White)
     }
 }
 
@@ -177,8 +341,8 @@ private fun decodeViewerImage(bytes: ByteArray, maxDimension: Int): Bitmap? {
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
     var sample = 1
-    while (bounds.outWidth / sample > maxDimension * 2 ||
-        bounds.outHeight / sample > maxDimension * 2
+    while (bounds.outWidth / sample > maxDimension ||
+        bounds.outHeight / sample > maxDimension
     ) sample *= 2
 
     return BitmapFactory.decodeByteArray(

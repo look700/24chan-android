@@ -45,6 +45,18 @@ class MediaRepository(context: Context) {
         loadAsset(boardId, path, MAX_ORIGINAL_BYTES, "original")
 
     /** Returns true only when the validated original (not its thumbnail) is present locally. */
+    fun resolveMediaUrl(boardId: String, path: String): String? =
+        MediaUrlResolver.resolve(boardId, path)?.toString()
+
+    fun localOriginalFile(boardId: String, path: String): File? {
+        val url = MediaUrlResolver.resolve(boardId, path) ?: return null
+        archiveStore.localMediaFile(boardId, path)?.let { return it }
+        val file = cacheFile("original|" + url.toString())
+        return file.takeIf { it.isFile && it.length() in 1..MAX_ORIGINAL_BYTES.toLong() }
+    }
+
+    fun playbackCallFactory(): okhttp3.Call.Factory = client
+
     fun isOriginalCached(boardId: String, path: String): Boolean {
         val url = MediaUrlResolver.resolve(boardId, path) ?: return false
         val key = "original|" + url.toString()

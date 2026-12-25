@@ -46,7 +46,7 @@ fun ThreadReaderScreen(
     val progressKey = "${state.boardId}/${state.threadNumber}"
     val mediaItems = remember(state.posts) {
         state.posts.flatMap { post ->
-            post.files.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF }
+            post.files.filter { it.kind in setOf(MediaKind.IMAGE, MediaKind.GIF, MediaKind.VIDEO, MediaKind.VLC, MediaKind.AUDIO) }
                 .map { ThreadMediaItem(post.number, it) }
         }
     }
@@ -305,7 +305,11 @@ private fun PostCard(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        val mediaIndex = mediaItems.indexOfFirst { it.postNumber == post.number && it.file.path == file.path }
                         Text(file.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        if (mediaIndex >= 0 && file.kind in setOf(MediaKind.VIDEO, MediaKind.VLC, MediaKind.AUDIO)) {
+                            TextButton(onClick = { onOpenMedia(mediaIndex) }) { Text(if (file.kind == MediaKind.AUDIO) "Слушать" else "Смотреть") }
+                        }
                         TextButton(onClick = { onSaveMedia(file, post.number) }) { Text("Сохранить") }
                         Text(
                             buildString {
