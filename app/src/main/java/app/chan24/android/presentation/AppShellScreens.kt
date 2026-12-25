@@ -227,6 +227,7 @@ fun MediaLibraryScreen(
     var filter by rememberSaveable { mutableStateOf("all") }
     var sort by rememberSaveable { mutableStateOf("newest") }
     var pendingRemoval by remember { mutableStateOf<app.chan24.android.data.SavedMediaEntry?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { store.reconcile() }
     val visible = remember(entries, query, filter, sort) {
         entries.filter { entry ->
@@ -325,7 +326,7 @@ fun MediaLibraryScreen(
                 TextButton(onClick = {
                     val selected = item
                     pendingRemoval = null
-                    LaunchedEffect(selected.id) { store.remove(selected) }
+                    scope.launch { store.remove(selected) }
                 }) { Text("Удалить") }
             },
             dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Отмена") } }
