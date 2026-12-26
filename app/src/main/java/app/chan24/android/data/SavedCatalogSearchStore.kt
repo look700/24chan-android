@@ -46,6 +46,9 @@ class SavedCatalogSearchStore private constructor(context: Context) {
     val state = mutableState.asStateFlow()
 
     @Synchronized
+    fun reload() { mutableState.value = read() }
+
+    @Synchronized
     fun save(query: String, boardId: String) {
         mutableState.value = SavedCatalogSearchReducer.save(mutableState.value, query, boardId)
         persist()

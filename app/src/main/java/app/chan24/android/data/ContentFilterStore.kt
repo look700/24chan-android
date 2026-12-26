@@ -47,6 +47,9 @@ class ContentFilterStore private constructor(context: Context) {
     val state = mutableState.asStateFlow()
 
     @Synchronized
+    fun reload() { mutableState.value = readState() }
+
+    @Synchronized
     private fun readState(): ContentFilterState {
         val words = prefs.getString("hiddenWords", null)?.let { JSONArray(it) }.toStringList()
         val hidden = prefs.getString("hiddenThreads", null)?.let { JSONArray(it) }.toStringSet()

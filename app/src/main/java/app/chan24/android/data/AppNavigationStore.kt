@@ -46,6 +46,8 @@ class AppNavigationStore(context: Context) {
     private val mutableState = MutableStateFlow(readState())
     val state = mutableState.asStateFlow()
 
+    fun reload() { synchronized(lock) { mutableState.value = readState() } }
+
     fun setTabVisible(tab: AppTab, visible: Boolean) =
         update { AppNavigationReducer.setVisible(it, tab, visible) }
 

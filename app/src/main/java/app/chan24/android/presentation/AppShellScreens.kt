@@ -2,6 +2,8 @@ package app.chan24.android.presentation
 
 import androidx.compose.foundation.clickable
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,15 +17,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import app.chan24.android.data.AppNavigationStore
 import app.chan24.android.data.BoardLibraryStore
 import app.chan24.android.data.ThreadLibraryStore
 import app.chan24.android.data.PostingApi
+import app.chan24.android.data.BackupManager
+import app.chan24.android.data.BackupCodec
+import app.chan24.android.data.ContentFilterStore
+import app.chan24.android.data.CombinedCatalogStore
+import app.chan24.android.data.MyPostsStore
+import app.chan24.android.data.SavedCatalogSearchStore
 import app.chan24.android.data.ComposeDraftStore
 import app.chan24.android.data.HttpClient
 import app.chan24.android.data.OfflineArchiveStore
 import app.chan24.android.data.OfflineDownloadManager
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import app.chan24.android.domain.AppTab
@@ -133,6 +145,55 @@ fun SettingsCategoryScreen(
     var readingDensity by rememberSaveable { mutableIntStateOf(prefs.getInt("readingDensity", 1).coerceIn(0, 2)) }
     var catalogColumns by rememberSaveable { mutableIntStateOf(prefs.getInt("catalogColumns", 2).coerceIn(2, 4)) }
     var speedMenu by remember { mutableStateOf(false) }
+    var backupStatus by rememberSaveable(category) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val bytes = BackupManager.export(context)
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri, "w")?.use { it.write(bytes) }
+                        ?: throw IOException("Не удалось открыть файл для записи.")
+                }
+                backupStatus = "Резервная копия сохранена. Размер: " + bytes.size + " байт."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                backupStatus = error.localizedMessage ?: "Не удалось создать резервную копию."
+            }
+        }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val bytes = readBackupFile(context, uri)
+                val result = BackupManager.restore(context, bytes)
+                navigationStore.reload()
+                boardLibraryStore.reload()
+                threadLibraryStore.reload()
+                ContentFilterStore.getInstance(context).reload()
+                CombinedCatalogStore.getInstance(context).reload()
+                MyPostsStore.getInstance(context).reload()
+                SavedCatalogSearchStore.getInstance(context).reload()
+                revision++
+                backupStatus = "Восстановлено значений: " + result.restoredValues +
+                    " · разделов: " + result.restoredStores.size
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                backupStatus = error.localizedMessage ?: "Не удалось восстановить резервную копию."
+            }
+        }
+    }
+    LaunchedEffect(revision) {
+        playbackSpeed = prefs.getFloat("playbackSpeed", 1f)
+        readingDensity = prefs.getInt("readingDensity", 1).coerceIn(0, 2)
+        catalogColumns = prefs.getInt("catalogColumns", 2).coerceIn(2, 4)
+    }
     BackHandler(enabled = showOfflineArchives || showMediaLibrarySettings) {
         if (showMediaLibrarySettings) showMediaLibrarySettings = false else showOfflineArchives = false
     }
@@ -250,7 +311,22 @@ fun SettingsCategoryScreen(
                         }
                     }
                 }
-                "backup" -> PreferenceInfo("Экспорт и восстановление появятся после фиксации версионируемой схемы данных и миграций.")
+                "backup" -> {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Резервная копия 24chan", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Экспортируются настройки, избранное, история, прогресс чтения, фильтры, собственные посты и сохранённые поиски.")
+                        Button(
+                            onClick = { exportBackupLauncher.launch("24chan-backup-${System.currentTimeMillis()}.json") },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Создать резервную копию") }
+                        OutlinedButton(
+                            onClick = { importBackupLauncher.launch(arrayOf("application/json", "application/octet-stream")) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Восстановить из файла") }
+                        PreferenceInfo("Файл версии 1 ограничен 10 МБ. Пароли, cookies, сессии, черновики, локальные файлы медиатеки и офлайн-архивы не экспортируются. Восстановление объединяет сохранённые данные с текущими.")
+                        backupStatus?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
                 "posting" -> PostingSettingsContent()
                 else -> {
                     PreferenceInfo("24chan для Android. Нативный клиент 2ch и 4chan. Функции будут переноситься по единому плану совместимости с iOS.")
@@ -260,6 +336,26 @@ fun SettingsCategoryScreen(
     }
     @Suppress("UNUSED_EXPRESSION") revision
 }
+
+
+private suspend fun readBackupFile(context: android.content.Context, uri: android.net.Uri): ByteArray =
+    withContext(Dispatchers.IO) {
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("Не удалось открыть файл резервной копии.")
+        input.use { stream ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > BackupCodec.MAX_BYTES) throw IOException("Файл резервной копии превышает 10 МБ.")
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
+    }
 
 @Composable
 private fun NavigationSettingsContent(store: AppNavigationStore) {

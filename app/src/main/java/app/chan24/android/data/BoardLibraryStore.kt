@@ -104,6 +104,8 @@ class BoardLibraryStore(context: Context) {
     private val mutableState = MutableStateFlow(readState())
     val state = mutableState.asStateFlow()
 
+    fun reload() { synchronized(lock) { mutableState.value = readState() } }
+
     fun toggleFavorite(boardId: String) = update { BoardLibraryReducer.toggleFavorite(it, boardId) }
     fun togglePinned(boardId: String) = update { BoardLibraryReducer.togglePinned(it, boardId) }
     fun visit(boardId: String, allowHistory: Boolean = true) =

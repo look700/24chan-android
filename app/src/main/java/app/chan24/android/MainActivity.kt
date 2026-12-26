@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
     private val threadRepository by lazy { DefaultThreadRepository(applicationContext, ThreadRemoteDataSource(httpClient)) }
     private val mediaRepository by lazy { MediaRepository(applicationContext) }
     private val boardLibraryStore by lazy { BoardLibraryStore(applicationContext) }
-    private val combinedCatalogStore by lazy { CombinedCatalogStore(applicationContext) }
+    private val combinedCatalogStore by lazy { CombinedCatalogStore.getInstance(applicationContext) }
     private val threadLibraryStore by lazy { ThreadLibraryStore(applicationContext) }
     private val savedMediaStore by lazy { SavedMediaStore.getInstance(applicationContext) }
     private val offlineArchiveStore by lazy { OfflineArchiveStore.getInstance(applicationContext) }

@@ -46,6 +46,8 @@ class CombinedCatalogStore(context: Context) {
     private val mutableState = MutableStateFlow(read())
     val state = mutableState.asStateFlow()
 
+    fun reload() { synchronized(lock) { mutableState.value = read() } }
+
     fun create(name: String, boardIds: List<String>): Boolean {
         var changed = false
         update { CombinedCatalogReducer.create(it, name, boardIds)?.also { changed = true } ?: it }
@@ -99,5 +101,12 @@ class CombinedCatalogStore(context: Context) {
         }.getOrDefault(CombinedCatalogState())
     }
 
-    private companion object { const val KEY = "catalogs_v1" }
+    companion object {
+        private const val KEY = "catalogs_v1"
+        @Volatile private var instance: CombinedCatalogStore? = null
+        fun getInstance(context: Context): CombinedCatalogStore =
+            instance ?: synchronized(this) {
+                instance ?: CombinedCatalogStore(context.applicationContext).also { instance = it }
+            }
+    }
 }

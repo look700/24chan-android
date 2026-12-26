@@ -181,6 +181,8 @@ class ThreadLibraryStore(context: Context) {
     private val mutableState = MutableStateFlow(readState())
     val state = mutableState.asStateFlow()
 
+    fun reload() { synchronized(lock) { mutableState.value = readState() } }
+
     fun toggleBookmark(boardId: String, number: Int, title: String) =
         update { ThreadLibraryReducer.toggleBookmark(it, boardId, number, title) }
 

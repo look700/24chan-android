@@ -235,15 +235,15 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [ ] Disable history and clear it consistently.
 - [ ] Strip EXIF and other supported image metadata before upload.
 - [ ] Secure handling and explicit clearing of 4chan session credentials.
-- [ ] Validate backup import size, schema, version, paths, and all persisted identifiers.
-- [ ] Versioned backup/restore for settings, favorites, bookmarks, folders, collections, history, filters, read marks, and own posts.
-- [ ] Exclude secrets/session tokens and disposable caches from backup.
+- [~] Backup import enforces a 10 MiB size cap, app/schema version, store/key allowlist, value count and type validation; domain-specific IDs are revalidated by each store on reload.
+- [~] Versioned Android JSON backup/restore covers settings, favorite boards, bookmarks/folders, history/read marks, filters, combined catalogs, saved searches and own posts; iOS thread collections are not yet ported.
+- [x] Exclude credentials, passcodes, cookies/session data, drafts, saved-media files, offline archives and transient caches from backup.
 - [ ] Restore with migrations and no destructive partial import.
 
 ## 14. Quality and release
 - [~] Parser/reducer/filter/media URL/offline manager/posting policy tests exist; parity with the 28 iOS test files remains incomplete. 
 - [ ] Repository tests with fake HTTP responses and cancellation.
-- [ ] Persistence migration and backup round-trip tests.
+- [~] Backup codec round-trip, type, allowlist and invalid-input tests exist; persistence migration and rollback-failure tests remain.
 - [ ] UI tests for navigation, search, selection, and key workflows.
 - [ ] Accessibility semantics, TalkBack, keyboard, large fonts, and contrast.
 - [ ] Performance tests for long threads, large catalogs, image decoding, and cache eviction.

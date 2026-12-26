@@ -21,7 +21,7 @@ iOS — спецификация поведения и продукта. Android
 | AppStore.swift | BoardLibraryStore, ThreadLibraryStore, ContentFilterStore, CombinedCatalogStore, MyPostsStore | Частично: состояние разделено по Android-слоям; нужно сверить миграции, группы, коллекции, saved searches и правила очистки. |
 | Appearance.swift | ReaderTheme.kt | Частично: шесть стилей и метрики заведены; требуется визуальная регрессия всех экранов, точная палитра, типографика и классические поверхности. |
 | AppearanceSettingsView.swift | AppearanceSettingsContent.kt | Частично: основные параметры есть; проверить каждый ключ, preview и реальное применение на всех экранах. |
-| Backup.swift | — | Нет: версионируемый экспорт/импорт с безопасным исключением сессий и кэшей не реализован. |
+| Backup.swift | BackupCodec.kt, BackupManager.kt, SettingsCategoryScreen.kt | Частично: versioned JSON export/import с лимитом 10 MiB, allowlist, type validation, merge restore и rollback есть; формат отличается от iOS plist, нужны migration/restore integration tests и перенос коллекций. |
 | BoardsView.swift | BoardCatalogScreen.kt, BoardCatalogViewModel.kt, BoardLibraryStore.kt | Частично: каталоги и основные действия есть; остаются возрастной выбор, drag-reorder, полный порядок/секции и edge cases. |
 | Branch.swift | ThreadPostLookup.kt, ThreadReaderScreen.kt | Частично: обратные ссылки, подсчёт ответов, ветка поста/ответов и защита навигации от циклов реализованы; остаётся проверить UI/жесты и недоступные ссылки. |
 | BuildStamp.swift | BuildConfig | Частично: версия Android-сборки есть, эквивалент iOS build stamp/времени сборки и диагностики не закончен. |
@@ -68,7 +68,7 @@ iOS — спецификация поведения и продукта. Android
 | SavedMediaStore.swift | SavedMediaStore.kt | Частично: отдельные копии медиа и источники сохраняются; сверить дедупликацию, batch operations и missing-file reconciliation. |
 | SavedThreadLibrary.swift | ThreadLibraryStore.kt, OfflineArchiveStore.kt | Частично: закладки/история/архивы есть; iOS metadata и связи коллекций нужно полностью сверить. |
 | SelectableText.swift | Compose Text selection | Частично: нативное выделение Android доступно не во всех post surfaces; нужен полный UX с copy/link actions. |
-| SettingsView.swift | SettingsHomeScreen, SettingsCategoryScreen и отдельные settings composables | Частично: все основные категории заведены; backup, security, help/about и часть controls остаются незавершёнными. |
+| SettingsView.swift | SettingsHomeScreen, SettingsCategoryScreen и отдельные settings composables | Частично: backup теперь работает; app lock/security, help/about и часть controls остаются незавершёнными. |
 | StorageManagementView.swift | OfflineArchiveManagementScreen.kt и storage settings | Частично: архивы доступны отдельно от медиатеки; общий dashboard объёмов и безопасная очистка категорий ещё отсутствуют. |
 | TabBarHider.swift | AppNavigationStore.kt, MainActivity.kt | Частично: порядок/видимость вкладок и автоскрытие частично реализованы; сравнить поведение при прокрутке, системную/пользовательскую панель и back stack. |
 | ThreadCollections.swift | — | Нет: коллекции сохранённых тредов iOS не эквивалентны Android объединённым каталогам досок; нужен отдельный перенос. |
