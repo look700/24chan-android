@@ -125,6 +125,22 @@ internal object BoardLibraryReducer {
     fun normalizeGroupName(rawName: String): String? =
         rawName.trim().take(40).takeIf { it.isNotEmpty() }
 
+    fun validatedFavoriteGroupAssignments(
+        assignments: Map<String, String>,
+        favoriteBoardIds: Collection<String>,
+        groupNames: List<String>
+    ): Map<String, String> {
+        val canonicalNames = groupNames.associateBy { it.lowercase() }
+        return buildMap {
+            assignments.forEach { (boardId, rawGroupName) ->
+                if (!isValidBoardId(boardId) || boardId !in favoriteBoardIds) return@forEach
+                val normalized = normalizeGroupName(rawGroupName) ?: return@forEach
+                val canonical = canonicalNames[normalized.lowercase()] ?: return@forEach
+                put(boardId, canonical)
+            }
+        }
+    }
+
     fun isValidBoardId(value: String): Boolean =
         value.matches(Regex("(?:4:)?[a-z0-9_]{1,32}"))
 }
@@ -194,8 +210,11 @@ class BoardLibraryStore(context: Context) {
     private fun readState(): BoardLibraryState {
         val favorites = decode(preferences.getString(KEY_FAVORITES, null))
         val groupNames = decodeGroupNames(preferences.getString(KEY_FAVORITE_GROUPS, null))
-        val assignments = decodeGroupAssignments(preferences.getString(KEY_FAVORITE_GROUP_ASSIGNMENTS, null))
-            .filter { (boardId, groupName) -> boardId in favorites && groupName in groupNames }
+        val assignments = BoardLibraryReducer.validatedFavoriteGroupAssignments(
+            decodeGroupAssignments(preferences.getString(KEY_FAVORITE_GROUP_ASSIGNMENTS, null)),
+            favorites,
+            groupNames
+        )
         val showBoards = preferences.getBoolean(KEY_SHOW_FAVORITES_BOARDS, true)
         val showCatalog = preferences.getBoolean(KEY_SHOW_FAVORITES_CATALOG, true)
         val showGroups = preferences.getBoolean(KEY_SHOW_FAVORITE_GROUPS, true)

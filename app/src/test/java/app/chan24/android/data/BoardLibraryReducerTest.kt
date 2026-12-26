@@ -93,6 +93,21 @@ class BoardLibraryReducerTest {
         assertEquals(true, state.showFavoritesCatalog)
     }
 
+    @Test fun legacyGroupAssignmentsResolveToCanonicalNamesIgnoringCaseAndTruncation() {
+        val prefix = "я".repeat(40)
+        val result = BoardLibraryReducer.validatedFavoriteGroupAssignments(
+            assignments = mapOf(
+                "b" to "игры",
+                "vg" to (prefix + " вторая"),
+                "a" to "Несуществующая",
+                "missing" to "Игры"
+            ),
+            favoriteBoardIds = listOf("b", "vg", "a"),
+            groupNames = listOf(prefix, "Игры")
+        )
+        assertEquals(mapOf("b" to "Игры", "vg" to prefix), result)
+    }
+
     @Test fun removingFavoriteAlsoRemovesItsGroupAssignment() {
         var state = BoardLibraryReducer.toggleFavorite(BoardLibraryState(), "b")
         state = BoardLibraryReducer.createFavoriteGroup(state, "Group")!!
