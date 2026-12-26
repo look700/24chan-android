@@ -8,6 +8,15 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -49,6 +58,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     var sortAscending by rememberSaveable(boardId) { mutableStateOf(settings.getBoolean("catalogSortAscending", false)) }
     var quickFilter by rememberSaveable(boardId) { mutableIntStateOf(settings.getInt("catalogQuickFilter", 0).coerceIn(0, 2)) }
     var optionsExpanded by remember { mutableStateOf(false) }
+    var searchVisible by rememberSaveable(boardId) { mutableStateOf(false) }
     val catalogColumns = settings.getInt("catalogColumns", 2).coerceIn(2, 4)
     var composeVisible by rememberSaveable(boardId) { mutableStateOf(false) }
     val threads = remember(state.threads, state.sort, search, contentFilters, boardId, quickFilter, sortAscending, library.readProgress) {
@@ -74,15 +84,16 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            navigationIcon = { TextButton(onClick = onBack) { Text("Назад") } },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
             actions = {
-                TextButton(onClick = { composeVisible = true }) { Text("Новый тред") }
+                IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) search = "" }) { Icon(Icons.Filled.Search, contentDescription = "Поиск") }
+                IconButton(onClick = { composeVisible = true }) { Icon(Icons.Filled.Add, contentDescription = "Новый тред") }
                 TextButton(onClick = {
                     catalogGrid = !catalogGrid
                     settings.edit().putBoolean("catalogGrid", catalogGrid).apply()
                 }) { Text(if (catalogGrid) "Список" else "Сетка") }
                 Box {
-                    TextButton(onClick = { optionsExpanded = true }) { Text("⋮") }
+                    IconButton(onClick = { optionsExpanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Параметры каталога") }
                     DropdownMenu(expanded = optionsExpanded, onDismissRequest = { optionsExpanded = false }) {
                         listOf("Все треды", "Не открытые", "С медиа").forEachIndexed { index, title ->
                             DropdownMenuItem(
@@ -128,17 +139,20 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                         }
                     }
                 }
-                TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Text("Обновить") }
+                IconButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Icon(Icons.Filled.Refresh, contentDescription = "Обновить") }
             }
         )
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            OutlinedTextField(
-                value = search, onValueChange = { search = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                singleLine = true, label = { Text("Поиск по каталогу") },
-                placeholder = { Text("Тема, текст или номер") }
-            )
+            if (searchVisible) {
+                OutlinedTextField(
+                    value = search, onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    singleLine = true, placeholder = { Text("Тема, текст или номер") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = { if (search.isNotBlank()) IconButton(onClick = { search = "" }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") } }
+                )
+            }
             ScrollableTabRow(selectedTabIndex = state.sort.ordinal, edgePadding = 12.dp) {
                 CatalogSort.entries.forEach { sort ->
                     Tab(state.sort == sort, onClick = { viewModel.setSort(sort) }, text = { Text(sort.title) })
@@ -193,44 +207,33 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                             val isCollapsed = (boardId + "/" + thread.id) in contentFilters.collapsedThreads
                             val visited = "$boardId/${thread.id}" in library.readProgress
                             var menuExpanded by remember(thread.id) { mutableStateOf(false) }
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).clickable { onOpenThread(thread) }.padding(vertical = 5.dp)) {
-                                    Text(thread.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    if (!isCollapsed && thread.comment.isNotBlank()) Text(
-                                        thread.comment, style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 5,
-                                        modifier = Modifier.padding(top = 5.dp))
-                                    if (!isCollapsed && thread.attachments.isNotEmpty()) Text(
-                                        thread.attachments.joinToString { it.name }, style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 5.dp))
-                                    Text(buildString {
-                                        append("№ ${thread.id}  ·  ${thread.postsCount} ответов  ·  ${thread.filesCount} файлов")
-                                        if (thread.views > 0) append("  ·  ${thread.views} просмотров")
-                                        if (visited) append("  ·  просмотрен")
-                                        if (isCollapsed) append("  ·  свёрнут")
-                                    }, style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 7.dp))
+                            ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)) {
+                                Column(Modifier.fillMaxWidth().clickable { onOpenThread(thread) }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Text("№ ${thread.id}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("${thread.postsCount} ответов · ${thread.filesCount} файлов", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Spacer(Modifier.weight(1f))
+                                        if (visited) Text("Просмотрен", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                                    }
+                                    Text(thread.title.ifBlank { "Тред №${thread.id}" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 3)
+                                    if (!isCollapsed && thread.comment.isNotBlank()) Text(thread.comment, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4)
+                                    if (!isCollapsed && thread.attachments.isNotEmpty()) Text("Вложения: " + thread.attachments.take(3).joinToString { it.name } + if (thread.attachments.size > 3) " и ещё ${thread.attachments.size - 3}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1)
+                                    if (thread.views > 0 || isCollapsed) Text(buildString { if (thread.views > 0) append("${thread.views} просмотров"); if (isCollapsed) { if (isNotEmpty()) append(" · "); append("свёрнут") } }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                val bookmarked = library.bookmarks.any { it.boardId == boardId && it.number == thread.id }
-                                TextButton(onClick = { libraryStore.toggleBookmark(boardId, thread.id, thread.title) }) {
-                                    Text(if (bookmarked) "★" else "☆")
-                                }
-                                Box {
-                                    TextButton(onClick = { menuExpanded = true }) { Text("⋮") }
-                                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                        DropdownMenuItem(text = { Text("Скрыть тред") }, onClick = {
-                                            contentFilterStore.hideThread(boardId, thread.id)
-                                            menuExpanded = false
-                                        })
-                                        DropdownMenuItem(text = { Text(if (isCollapsed) "Развернуть" else "Свернуть") }, onClick = {
-                                            contentFilterStore.toggleCollapsedThread(boardId, thread.id)
-                                            menuExpanded = false
-                                        })
+                                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, bottom = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    val bookmarked = library.bookmarks.any { it.boardId == boardId && it.number == thread.id }
+                                    TextButton(onClick = { libraryStore.toggleBookmark(boardId, thread.id, thread.title) }) { Text(if (bookmarked) "В закладках" else "В закладки") }
+                                    Spacer(Modifier.weight(1f))
+                                    Box {
+                                        IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Действия с тредом") }
+                                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                            DropdownMenuItem(text = { Text("Скрыть тред") }, onClick = { contentFilterStore.hideThread(boardId, thread.id); menuExpanded = false })
+                                            DropdownMenuItem(text = { Text(if (isCollapsed) "Развернуть" else "Свернуть") }, onClick = { contentFilterStore.toggleCollapsedThread(boardId, thread.id); menuExpanded = false })
+                                        }
                                     }
                                 }
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                         }
                     }
                 }
