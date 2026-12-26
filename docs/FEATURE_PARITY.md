@@ -8,6 +8,8 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - iOS source of truth was rechecked directly: `MediaLibrarySection` has exactly three sections (`Скачанные`, `Скачанные треды`, `Кэш`). Offline archive management is a separate screen, not a fourth media tab.
 - Android now exposes archive management from Settings → Storage as a separate screen; Settings remains a control/navigation surface, not a content list.
 - Android posting is newly connected to the thread/catalog entry points. 2ch uses the native API/CAPTCHA/passcode path; 4chan uses the site form in an allowlisted WebView. Both still need live-device/server verification and several iOS parity details remain open.
+- The full iOS Sources inventory has been mapped to Android implementations in docs/IOS_SOURCE_INVENTORY.md; entries marked partial/missing remain active work.
+- Android catalog now includes persistent saved searches, all/unread/with-media quick filters, reverse sorting and visited markers; CI/build verification is tracked separately.
 - Keep comparing each Android screen against the corresponding iOS view, model, store, service, and settings before declaring parity.
 
 ## 1. Foundation, networking, and resilience
@@ -57,20 +59,20 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [x] Sort by bump, newest, replies, files, and views.
 - [x] Search catalog by thread text/subject/number.
 - [x] Show OP subject/comment, attachment names, post/file/view counts.
-- [ ] List and grid layouts with configurable column count.
-- [ ] Media thumbnails in catalog cards and adjustable thumbnail size.
-- [ ] Quick filters: all, unread/unvisited, with media.
-- [ ] Sort direction toggle and persisted sort preferences.
-- [ ] Mark visited threads and visually distinguish them.
+- [~] List and grid layouts with configurable 2–4 column count; exact card metrics and per-board restoration remain.
+- [~] Media thumbnails in grid cards are wired through the validated media repository; catalog-specific thumbnail sizing and full card parity remain.
+- [x] Quick filters: all, unread/unvisited, with media; selected filter is persisted.
+- [x] Sort direction toggle and persisted reverse-order preference; all sort modes are present.
+- [x] Mark visited threads and visually distinguish them in list/grid; based on persistent read tracking.
 - [ ] Collapse a thread without hiding it permanently.
 - [ ] Hide/unhide a thread and filter exceptions.
 - [ ] Hide words and apply structured content-filter rules in catalog.
-- [ ] Save, reuse, rename, and delete searches.
-- [ ] Auto-refresh catalog, slow-connection policy, and refresh lifecycle behavior.
+- [~] Save, reuse and delete searches with a persistent 50-entry store and tests; rename/edit search metadata remains.
+- [~] 30-second auto-refresh and slow-connection suspension exist; verify active-tab/lifecycle behavior and persisted per-board state.
 - [ ] Per-board catalog preferences and restore last position.
 - [x] Create and manage custom combined catalogs from selected 2ch/4chan boards.
 - [x] Combined feed: bounded parallel loading, partial failures, offline-cache indication, sorting, and search.
-- [ ] Catalog context actions: bookmark, download, hide, collapse, share/open in browser, and create thread where supported.
+- [~] Bookmark, hide, collapse and create-thread actions work; catalog-level offline download and share/open-in-browser actions remain.
 
 ## 4. Thread reading and post interactions
 - [x] Parse 2ch and 4chan posts and media metadata.
@@ -122,17 +124,17 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [ ] Clear own-post and reply tracking independently.
 
 ## 7. Filters and saved searches
-- [ ] Simple hidden-word list.
-- [ ] Structured rules for thread text, post text, author, media name, and media type.
-- [ ] Plain substring and regular-expression matching with bounded safe regex validation.
-- [ ] Per-board rule scope and enable/disable state.
-- [ ] Per-post exceptions to filters.
+- [x] Simple hidden-word list with add/remove and catalog/thread integration.
+- [x] Structured rules for thread text, post text, author, media name, and media type.
+- [x] Plain substring and bounded safe regular-expression matching.
+- [x] Per-board rule scope and enable/disable state.
+- [x] Per-post exceptions to filters.
 - [ ] Filter authors by name, trip, poster ID, country, flag, and capcode.
 - [ ] Filter media by filename/path and type.
-- [ ] Hide threads and posts separately from collapse state.
-- [ ] Restore hidden threads and expand collapsed threads in bulk.
-- [ ] Saved searches with optional board scope.
-- [ ] Catalog quick filters and saved-search management.
+- [~] Thread hide/collapse are separate; post hiding is rule-driven and manual per-post hide parity remains.
+- [x] Restore hidden threads and expand collapsed threads in bulk from filter settings.
+- [x] Saved catalog searches with board scope, persistent storage, deduplication and 50-item limit.
+- [x] Catalog quick filters and saved-search management.
 
 ## 8. Media viewing and playback
 - [x] Validate 2ch/4chan media URLs against service hosts and board path.
@@ -180,7 +182,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [~] CAPTCHA image/keyboard loading, emoji selection, and multi-step challenge handling; explicit manual refresh remains.
 - [~] New-thread and reply entry points are connected for 2ch and 4chan; live submission, error, and confirmation behavior still needs device/server verification.
 - [~] Default names, subject, sage, and OP mark options are implemented; full board-specific option parity remains.
-- [~] One automatically persisted 2ch draft per board/thread with delete-all controls; named multiple drafts remain.
+- [x] Multiple named 2ch drafts per board/thread with autosave, attachment byte persistence, restore, rename/delete, atomic storage, 50-draft / 200 MiB limits and delete-all controls.
 - [x] 4chan WebView draft persistence and board-specific default names.
 - [~] 4chan WebView cookies persist and can be cleared; local cookie presence is checked, but this does not prove a valid 4chan Pass session.
 - [~] Official 4chan form runs in an allowlisted WebView with CAPTCHA and site-native validation; native Compose form remains.
@@ -195,18 +197,18 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [~] Persist own posts and discover replies while opening their threads; continuous background refresh remains.
 
 ## 11. Appearance, themes, and reading preferences
-- [ ] Dvach Classic palette and typography.
-- [ ] 4chan Classic / Yotsuba palette and typography.
-- [ ] Modern theme.
-- [ ] AMOLED / Midnight theme.
-- [ ] Terminal / Retro theme.
-- [ ] Paper / Editorial theme.
-- [ ] Per-theme system/light/dark color scheme.
-- [ ] Per-theme font family and layout density.
-- [ ] Global font size, post text size, metadata size, and light-font option.
-- [ ] Relative/absolute time and date format preferences.
-- [ ] Thumbnail size and spoiler/thumbnail blur.
-- [ ] Reactions visibility.
+- [~] Dvach Classic palette and typography are implemented in the shared theme engine; exact screen-by-screen visual parity remains.
+- [~] 4chan Classic / Yotsuba palette and typography are implemented; exact screen-by-screen visual parity remains.
+- [~] Modern theme is implemented; exact screen-by-screen visual parity remains.
+- [~] AMOLED / Midnight theme is implemented; exact screen-by-screen visual parity remains.
+- [~] Terminal / Retro theme is implemented; exact screen-by-screen visual parity remains.
+- [~] Paper / Editorial theme is implemented; exact screen-by-screen visual parity remains.
+- [~] Per-theme system/light/dark color scheme is wired; verify each palette and contrast on device.
+- [~] Per-theme font family and layout density are wired; remaining metrics need visual regression.
+- [~] Global font size, post text size, metadata size, and light-font option are wired; verify all surfaces.
+- [x] Relative/absolute time and date format preferences are wired in reader.
+- [~] Thumbnail size and spoiler/thumbnail blur are wired; catalog/gallery parity remains.
+- [x] Reactions visibility preference is wired where source metadata is available.
 - [ ] Post spacing, card padding, thread spacing, and density presets.
 - [ ] Respect system dynamic color only where it does not break explicit theme fidelity.
 

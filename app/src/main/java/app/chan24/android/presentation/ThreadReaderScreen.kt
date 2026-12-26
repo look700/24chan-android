@@ -105,17 +105,22 @@ fun ThreadReaderScreen(
     }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val visiblePosts = remember(state.posts, query, hiddenPostIds, showFilteredPosts, mediaOnly) {
-        val normalized = query.trim()
+    val postLookup = remember(state.posts) { ThreadPostLookupBuilder.build(state.posts) }
+    var branchRoot by remember { mutableStateOf<BranchNode?>(null) }
+    var branchPath by remember { mutableStateOf<List<BranchNode>>(emptyList()) }
+    fun openBranch(node: BranchNode) {
+        branchRoot = node
+        branchPath = emptyList()
+    }
+    fun navigateBranch(node: BranchNode) {
+        val initial = branchRoot ?: return
+        branchPath = BranchNavigationPath.updated(branchPath, initial, node)
+    }
+    val visiblePosts = remember(state.posts, query, hiddenPostIds, showFilteredPosts, mediaOnly, postLookup) {
         state.posts.filter { post ->
             (showFilteredPosts || post.number !in hiddenPostIds) &&
                 (!mediaOnly || post.files.isNotEmpty()) &&
-                (normalized.isEmpty() ||
-                    post.number.toString().contains(normalized, ignoreCase = true) ||
-                    post.subject.contains(normalized, ignoreCase = true) ||
-                    post.name.contains(normalized, ignoreCase = true) ||
-                    post.plainText.contains(normalized, ignoreCase = true) ||
-                    post.files.any { it.name.contains(normalized, ignoreCase = true) })
+                ThreadPostSearch.matches(post, query)
         }
     }
 
@@ -280,10 +285,9 @@ fun ThreadReaderScreen(
                         showMediaSize = showMediaSize,
                         videoInline = videoInline,
                         readingDensity = readingDensity,
-                        onNavigateToPost = { target ->
-                            val index = visiblePosts.indexOfFirst { it.number == target }
-                            if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
-                        },
+                        replyCount = if (mediaOnly) 0 else postLookup.replies[post.number]?.size ?: 0,
+                        onReplies = { openBranch(BranchNode(post.number, BranchMode.REPLIES)) },
+                        onNavigateToPost = { target -> openBranch(BranchNode(target, BranchMode.POST)) },
                         onOpenMedia = { viewerIndex = it },
                         onSaveMedia = { file, postNumber ->
                             scope.launch {
@@ -319,6 +323,105 @@ fun ThreadReaderScreen(
             text = { Text(error) },
             confirmButton = { TextButton(onClick = { offlineDownloadManager.dismissError() }) { Text("Закрыть") } }
         )
+    }
+    branchRoot?.let { initial ->
+        val activeNode = branchPath.lastOrNull() ?: initial
+        val branchNumbers = if (activeNode.mode == BranchMode.REPLIES) {
+            listOf(activeNode.number) + postLookup.replies[activeNode.number].orEmpty()
+        } else {
+            listOf(activeNode.number)
+        }
+        val rootPost = postLookup.byNumber[activeNode.number]
+        ModalBottomSheet(
+            onDismissRequest = { branchRoot = null; branchPath = emptyList() },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    if (branchPath.isNotEmpty()) {
+                        TextButton(onClick = { branchPath = branchPath.dropLast(1) }) { Text("Назад") }
+                    }
+                    Text(
+                        if (activeNode.mode == BranchMode.REPLIES) "Ответы на № ${activeNode.number}" else "Пост № ${activeNode.number}",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    TextButton(onClick = { branchRoot = null; branchPath = emptyList() }) { Text("Закрыть") }
+                }
+                if (activeNode.mode == BranchMode.REPLIES && rootPost != null) {
+                    Text("Исходный пост", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (rootPost == null) {
+                    Text("Пост № ${activeNode.number} не найден в этом треде.", Modifier.padding(16.dp))
+                } else {
+                    val quoteTargets = rootPost.references.distinct()
+                        .filter { it != rootPost.number && it in postLookup.byNumber }
+                        .takeLast(8).asReversed()
+                    if (quoteTargets.isNotEmpty()) {
+                        Text("Цитирует посты", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                            quoteTargets.forEach { number ->
+                                TextButton(onClick = { navigateBranch(BranchNode(number, BranchMode.POST)) }) {
+                                    Text("Перейти к № $number")
+                                }
+                            }
+                        }
+                    }
+                    if (activeNode.mode == BranchMode.REPLIES) {
+                        Text("Ответы: ${postLookup.replies[activeNode.number].orEmpty().size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max = 640.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(threadSpacing.dp)
+                    ) {
+                        items(branchNumbers.distinct(), key = { it }) { number ->
+                            val post = postLookup.byNumber[number]
+                            if (post != null) {
+                                PostCard(
+                                    post = post,
+                                    boardId = state.boardId,
+                                    mediaRepository = mediaRepository,
+                                    mediaItems = mediaItems,
+                                    isOwnPost = post.number in ownPostNumbers,
+                                    isReplyToOwnPost = post.references.any { it in ownPostNumbers },
+                                    filtered = post.number in hiddenPostIds,
+                                    onAllowPost = { contentFilterStore.addException(state.boardId, post.number) },
+                                    hideMediaInFeed = disableMedia || hideMediaInFeed,
+                                    expandMedia = expandThreads,
+                                    showMediaExt = showMediaExt,
+                                    showMediaSize = showMediaSize,
+                                    videoInline = videoInline,
+                                    readingDensity = readingDensity,
+                                    replyCount = if (activeNode.mode == BranchMode.REPLIES && post.number == activeNode.number) 0
+                                        else postLookup.replies[post.number]?.size ?: 0,
+                                    onReplies = { navigateBranch(BranchNode(post.number, BranchMode.REPLIES)) },
+                                    onNavigateToPost = { target -> navigateBranch(BranchNode(target, BranchMode.POST)) },
+                                    onOpenMedia = { viewerIndex = it },
+                                    onSaveMedia = { file, postNumber ->
+                                        scope.launch {
+                                            runCatching {
+                                                savedMediaStore.save(
+                                                    state.boardId, state.threadNumber,
+                                                    state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}",
+                                                    postNumber, file, mediaRepository
+                                                )
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     if (viewerIndex >= 0 && mediaItems.isNotEmpty()) {
         ThreadMediaViewer(
@@ -356,6 +459,8 @@ private fun PostCard(
     showMediaSize: Boolean,
     videoInline: Boolean,
     readingDensity: Int,
+    replyCount: Int,
+    onReplies: () -> Unit,
     onNavigateToPost: (Int) -> Unit,
     onOpenMedia: (Int) -> Unit,
     onSaveMedia: (app.chan24.android.domain.MediaAttachment, Int) -> Unit
@@ -494,6 +599,12 @@ private fun PostCard(
                         ) { Text(">>$number") }
                     }
                 }
+            }
+            if (replyCount > 0) {
+                TextButton(
+                    onClick = onReplies,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) { Text("Ответы: $replyCount") }
             }
             if (post.posterId != null || post.countryName != null || post.capcode != null) {
                 Text(
