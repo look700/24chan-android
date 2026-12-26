@@ -127,6 +127,7 @@ fun SettingsCategoryScreen(
     var showOfflineArchives by rememberSaveable(category) { mutableStateOf(false) }
     var showMediaLibrarySettings by rememberSaveable(category) { mutableStateOf(false) }
     var playbackSpeed by rememberSaveable { mutableFloatStateOf(prefs.getFloat("playbackSpeed", 1f)) }
+    var readingDensity by rememberSaveable { mutableIntStateOf(prefs.getInt("readingDensity", 1).coerceIn(0, 2)) }
     var speedMenu by remember { mutableStateOf(false) }
     BackHandler(enabled = showOfflineArchives || showMediaLibrarySettings) {
         if (showMediaLibrarySettings) showMediaLibrarySettings = false else showOfflineArchives = false
@@ -181,24 +182,33 @@ fun SettingsCategoryScreen(
                     }
                 }
                 "reading" -> {
-                    PreferenceToggle("Автообновление каталога", bool("autoRefreshCatalog", false), { setBool("autoRefreshCatalog", it) })
-                    PreferenceToggle("Автообновление постов", bool("autoRefresh", true), { setBool("autoRefresh", it) })
+                    Text("Плотность постов", Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.titleSmall)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "Компактно", 1 to "Обычно", 2 to "Свободно").forEach { (value, title) ->
+                            FilterChip(selected = readingDensity == value, onClick = {
+                                readingDensity = value
+                                prefs.edit().putInt("readingDensity", value).apply()
+                                revision++
+                            }, label = { Text(title) })
+                        }
+                    }
+                    PreferenceToggle("Автообновление каталога (раз в 30 секунд)", bool("autoRefreshCatalog", false), { setBool("autoRefreshCatalog", it) })
+                    PreferenceToggle("Автообновление постов (раз в 30 секунд)", bool("autoRefresh", true), { setBool("autoRefresh", it) })
                     PreferenceToggle("Скрывать верхнюю панель при прокрутке", bool("hideTopBar", true), { setBool("hideTopBar", it) })
                     PreferenceToggle("Скрывать медиа при чтении", bool("readingHideMedia", false), { setBool("readingHideMedia", it) })
-                    PreferenceInfo("Плотность постов и поведение панелей будут применяться единым слоем оформления, чтобы одинаково работать во всех экранах.")
+                    PreferenceInfo("Скрытие медиа убирает вложения из ленты, но оставляет доступ к галерее. Автообновление приостанавливается в режиме медленного соединения.")
                 }
                 "navigation" -> NavigationSettingsContent(navigationStore)
-                "filters" -> {
-                    PreferenceToggle("Скрывать доски 18+", boardState.hideNsfw, boardLibraryStore::setHideNsfw)
-                    PreferenceInfo("Редактор скрытых слов, правил и исключений будет перенесён вместе с механизмом фильтрации.")
-                }
+                "filters" -> ContentFilterSettingsContent(boardLibraryStore)
                 "privacy" -> {
+                    PreferenceToggle("Медленное соединение", bool("slowConnection", false), { setBool("slowConnection", it) })
                     PreferenceToggle("Отключить историю", !navigationState.historyEnabled, { disabled ->
                         navigationStore.setHistoryEnabled(!disabled)
                         if (disabled) threadLibraryStore.clearHistory()
                     })
                     PreferenceToggle("Режим паранойи", bool("paranoia", false), { setBool("paranoia", it) })
-                    PreferenceInfo("При включении отключения истории очистка уже сохранённых записей и запрет новых записей будут связаны с хранилищем в следующем этапе.")
+                    PreferenceInfo("Медленное соединение отключает автообновление каталога и постов, уменьшая фоновые запросы. Режим паранойи ограничивает локальное сохранение черновиков. При отключении истории вкладка скрывается и накопленная история очищается.")
                 }
                 "appearance" -> AppearanceSettingsContent()
                 "security" -> PreferenceInfo("Биометрическая блокировка и защита содержимого при сворачивании приложения пока не подключены. Переключатель не показываем, чтобы не создавать ложное ощущение защиты.")

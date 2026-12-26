@@ -9,11 +9,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.data.BoardThreadCatalog
 import app.chan24.android.data.CombinedCatalogStore
+import app.chan24.android.data.ContentFilterStore
+import app.chan24.android.data.ContentFilterEvaluator
 import app.chan24.android.domain.Board
 import app.chan24.android.domain.CatalogRepository
 import app.chan24.android.domain.CatalogThread
@@ -38,6 +41,9 @@ fun CombinedCatalogScreen(
     onOpenThread: (Board, CatalogThread) -> Unit
 ) {
     val library by store.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val contentFilterStore = remember { ContentFilterStore.getInstance(context) }
+    val contentFilters by contentFilterStore.state.collectAsStateWithLifecycle()
     var selectedCatalogId by rememberSaveable { mutableStateOf<String?>(null) }
     var showingCreate by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<BoardThreadCatalog?>(null) }
@@ -217,12 +223,14 @@ private fun CombinedCatalogFeed(
         }
     }
 
-    val visible = remember(items, search, sort) {
+    val visible = remember(items, search, sort, contentFilters) {
         val query = search.trim()
         val filtered = items.filter { item ->
-            query.isBlank() || item.thread.title.contains(query, true) ||
-                item.thread.comment.contains(query, true) || item.board.id.contains(query, true) ||
-                item.board.name.contains(query, true) || item.thread.id.toString().contains(query)
+            val evaluator = ContentFilterEvaluator(item.board.id, contentFilters)
+            !evaluator.isHidden(item.thread) &&
+                (query.isBlank() || item.thread.title.contains(query, true) ||
+                    item.thread.comment.contains(query, true) || item.board.id.contains(query, true) ||
+                    item.board.name.contains(query, true) || item.thread.id.toString().contains(query))
         }
         when (sort) {
             CombinedSort.NEWEST -> filtered.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.timestamp }.thenByDescending { it.thread.id })

@@ -8,20 +8,41 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.domain.CatalogSort
 import app.chan24.android.data.ThreadLibraryStore
+import app.chan24.android.data.ContentFilterStore
+import app.chan24.android.data.ContentFilterEvaluator
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, libraryStore: ThreadLibraryStore, onBack: () -> Unit, onOpenThread: (app.chan24.android.domain.CatalogThread) -> Unit, onPostCreated: (Int) -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val settings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    val contentFilterStore = remember { ContentFilterStore.getInstance(context) }
+    val contentFilters by contentFilterStore.state.collectAsStateWithLifecycle()
+    val autoRefreshCatalog = settings.getBoolean("autoRefreshCatalog", false)
+    val slowConnection = settings.getBoolean("slowConnection", false)
+    LaunchedEffect(autoRefreshCatalog, slowConnection, boardId) {
+        if (autoRefreshCatalog && !slowConnection) {
+            while (true) {
+                delay(30_000)
+                if (!viewModel.state.value.isLoading) viewModel.refresh()
+            }
+        }
+    }
     var search by rememberSaveable(boardId) { mutableStateOf("") }
     var composeVisible by rememberSaveable(boardId) { mutableStateOf(false) }
-    val threads = remember(state.threads, state.sort, search) { viewModel.visibleThreads(search) }
+    val threads = remember(state.threads, state.sort, search, contentFilters, boardId) {
+        val evaluator = ContentFilterEvaluator(boardId, contentFilters)
+        viewModel.visibleThreads(search).filterNot(evaluator::isHidden)
+    }
 
     Scaffold(topBar = {
         TopAppBar(
@@ -71,26 +92,42 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     }
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(threads, key = { it.id }) { thread ->
+                            val isCollapsed = (boardId + "/" + thread.id) in contentFilters.collapsedThreads
+                            var menuExpanded by remember(thread.id) { mutableStateOf(false) }
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).clickable { onOpenThread(thread) }.padding(vertical = 5.dp)) {
                                     Text(thread.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    if (thread.comment.isNotBlank()) Text(
+                                    if (!isCollapsed && thread.comment.isNotBlank()) Text(
                                         thread.comment, style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 5,
                                         modifier = Modifier.padding(top = 5.dp))
-                                    if (thread.attachments.isNotEmpty()) Text(
+                                    if (!isCollapsed && thread.attachments.isNotEmpty()) Text(
                                         thread.attachments.joinToString { it.name }, style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 5.dp))
                                     Text(buildString {
                                         append("№ ${thread.id}  ·  ${thread.postsCount} ответов  ·  ${thread.filesCount} файлов")
                                         if (thread.views > 0) append("  ·  ${thread.views} просмотров")
+                                        if (isCollapsed) append("  ·  свёрнут")
                                     }, style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 7.dp))
                                 }
                                 val bookmarked = library.bookmarks.any { it.boardId == boardId && it.number == thread.id }
                                 TextButton(onClick = { libraryStore.toggleBookmark(boardId, thread.id, thread.title) }) {
                                     Text(if (bookmarked) "★" else "☆")
+                                }
+                                Box {
+                                    TextButton(onClick = { menuExpanded = true }) { Text("⋮") }
+                                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                        DropdownMenuItem(text = { Text("Скрыть тред") }, onClick = {
+                                            contentFilterStore.hideThread(boardId, thread.id)
+                                            menuExpanded = false
+                                        })
+                                        DropdownMenuItem(text = { Text(if (isCollapsed) "Развернуть" else "Свернуть") }, onClick = {
+                                            contentFilterStore.toggleCollapsedThread(boardId, thread.id)
+                                            menuExpanded = false
+                                        })
+                                    }
                                 }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))

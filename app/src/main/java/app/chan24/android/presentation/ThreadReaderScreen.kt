@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,11 +25,14 @@ import androidx.compose.runtime.getValue
 import app.chan24.android.domain.ThreadPost
 import app.chan24.android.domain.MediaKind
 import app.chan24.android.data.MediaRepository
+import app.chan24.android.data.ContentFilterStore
+import app.chan24.android.data.ContentFilterEvaluator
 import app.chan24.android.data.ThreadLibraryStore
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.util.Date
 import java.util.Locale
 import java.text.SimpleDateFormat
@@ -53,6 +57,8 @@ fun ThreadReaderScreen(
     val myPosts by viewModel.myPostsState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val appPrefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    val contentFilterStore = remember { ContentFilterStore.getInstance(context) }
+    val contentFilters by contentFilterStore.state.collectAsStateWithLifecycle()
     var preferenceRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(appPrefs) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> preferenceRevision++ }
@@ -65,8 +71,14 @@ fun ThreadReaderScreen(
     val showMediaExt = remember(preferenceRevision) { appPrefs.getBoolean("showMediaExt", false) }
     val showMediaSize = remember(preferenceRevision) { appPrefs.getBoolean("showMediaSize", false) }
     val videoInline = remember(preferenceRevision) { appPrefs.getBoolean("videoInline", false) }
+    val autoRefresh = remember(preferenceRevision) { appPrefs.getBoolean("autoRefresh", true) }
+    val slowConnection = remember(preferenceRevision) { appPrefs.getBoolean("slowConnection", false) }
+    val hideTopBar = remember(preferenceRevision) { appPrefs.getBoolean("hideTopBar", true) }
+    val readingDensity = remember(preferenceRevision) { appPrefs.getInt("readingDensity", 1).coerceIn(0, 2) }
     val metrics = LocalReaderMetrics.current
+    val threadSpacing = maxOf(4, metrics.threadPostSpacing + when (readingDensity) { 0 -> -3; 2 -> 4; else -> 0 })
     val archiveJob = archiveJobs.firstOrNull { it.boardId == state.boardId && it.threadNumber == state.threadNumber }
+    val topBarScrollBehavior = if (hideTopBar) TopAppBarDefaults.enterAlwaysScrollBehavior() else null
     val archivePreparing = offlineDownloadManager.isPreparing(state.boardId, state.threadNumber)
     val progressKey = "${state.boardId}/${state.threadNumber}"
     val mediaItems = remember(state.posts, disableMedia) {
@@ -85,21 +97,39 @@ fun ThreadReaderScreen(
     var restoredScroll by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var searchVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var query by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf("") }
+    var showFilteredPosts by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
+    var mediaOnly by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
+    val filterEvaluator = remember(state.boardId, contentFilters) { ContentFilterEvaluator(state.boardId, contentFilters) }
+    val hiddenPostIds = remember(state.posts, contentFilters, state.boardId) {
+        state.posts.asSequence().filter(filterEvaluator::isHidden).map { it.number }.toSet()
+    }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val visiblePosts = remember(state.posts, query) {
+    val visiblePosts = remember(state.posts, query, hiddenPostIds, showFilteredPosts, mediaOnly) {
         val normalized = query.trim()
-        if (normalized.isEmpty()) state.posts else state.posts.filter { post ->
-            post.number.toString().contains(normalized, ignoreCase = true) ||
-                post.subject.contains(normalized, ignoreCase = true) ||
-                post.name.contains(normalized, ignoreCase = true) ||
-                post.plainText.contains(normalized, ignoreCase = true) ||
-                post.files.any { it.name.contains(normalized, ignoreCase = true) }
+        state.posts.filter { post ->
+            (showFilteredPosts || post.number !in hiddenPostIds) &&
+                (!mediaOnly || post.files.isNotEmpty()) &&
+                (normalized.isEmpty() ||
+                    post.number.toString().contains(normalized, ignoreCase = true) ||
+                    post.subject.contains(normalized, ignoreCase = true) ||
+                    post.name.contains(normalized, ignoreCase = true) ||
+                    post.plainText.contains(normalized, ignoreCase = true) ||
+                    post.files.any { it.name.contains(normalized, ignoreCase = true) })
         }
     }
 
     LaunchedEffect(state.posts) {
         if (state.posts.isNotEmpty()) libraryStore.updateBookmarkActivity(state.boardId, state.threadNumber, state.posts)
+    }
+
+    LaunchedEffect(autoRefresh, slowConnection, state.boardId, state.threadNumber) {
+        if (autoRefresh && !slowConnection) {
+            while (true) {
+                delay(30_000)
+                if (!viewModel.state.value.isLoading && !viewModel.state.value.isShowingCache) viewModel.refresh()
+            }
+        }
     }
 
     LaunchedEffect(state.posts.isNotEmpty(), restoredScroll, initialTargetPost) {
@@ -166,6 +196,14 @@ fun ThreadReaderScreen(
                 TextButton(onClick = { libraryStore.toggleBookmark(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: state.posts.firstOrNull()?.plainText?.lineSequence()?.firstOrNull()?.take(60) ?: "Тред №${state.threadNumber}") }) {
                     Text(if (bookmarked) "★" else "☆")
                 }
+                if (hiddenPostIds.isNotEmpty()) {
+                    TextButton(onClick = { showFilteredPosts = !showFilteredPosts }) {
+                        Text(if (showFilteredPosts) "Скрыть фильтр" else "Скрытые " + hiddenPostIds.size)
+                    }
+                }
+                TextButton(onClick = { mediaOnly = !mediaOnly }) {
+                    Text(if (mediaOnly) "Весь тред" else "Только медиа")
+                }
                 if (mediaItems.isNotEmpty()) {
                     TextButton(onClick = { viewerIndex = 0 }) { Text("Медиа " + mediaItems.size) }
                 }
@@ -188,10 +226,12 @@ fun ThreadReaderScreen(
                     })
                 }
                 TextButton(onClick = { viewModel.refresh(true) }, enabled = !state.isLoading) { Text("Обновить") }
-            }
+            },
+            scrollBehavior = topBarScrollBehavior
         )
     }) { insets ->
-        Column(Modifier.fillMaxSize().padding(insets)) {
+        val scrollModifier = if (topBarScrollBehavior != null) Modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection) else Modifier
+        Column(Modifier.fillMaxSize().then(scrollModifier).padding(insets)) {
             if (searchVisible) {
                 OutlinedTextField(
                     value = query,
@@ -222,7 +262,7 @@ fun ThreadReaderScreen(
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(metrics.threadPostSpacing.dp)
+                verticalArrangement = Arrangement.spacedBy(threadSpacing.dp)
             ) {
                 items(visiblePosts, key = { it.number }) { post ->
                     PostCard(
@@ -232,11 +272,14 @@ fun ThreadReaderScreen(
                         mediaItems = mediaItems,
                         isOwnPost = post.number in ownPostNumbers,
                         isReplyToOwnPost = post.references.any { it in ownPostNumbers },
+                        filtered = post.number in hiddenPostIds,
+                        onAllowPost = { contentFilterStore.addException(state.boardId, post.number) },
                         hideMediaInFeed = disableMedia || hideMediaInFeed,
                         expandMedia = expandThreads,
                         showMediaExt = showMediaExt,
                         showMediaSize = showMediaSize,
                         videoInline = videoInline,
+                        readingDensity = readingDensity,
                         onNavigateToPost = { target ->
                             val index = visiblePosts.indexOfFirst { it.number == target }
                             if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
@@ -305,11 +348,14 @@ private fun PostCard(
     mediaItems: List<ThreadMediaItem>,
     isOwnPost: Boolean,
     isReplyToOwnPost: Boolean,
+    filtered: Boolean,
+    onAllowPost: () -> Unit,
     hideMediaInFeed: Boolean,
     expandMedia: Boolean,
     showMediaExt: Boolean,
     showMediaSize: Boolean,
     videoInline: Boolean,
+    readingDensity: Int,
     onNavigateToPost: (Int) -> Unit,
     onOpenMedia: (Int) -> Unit,
     onSaveMedia: (app.chan24.android.domain.MediaAttachment, Int) -> Unit
@@ -333,7 +379,11 @@ private fun PostCard(
     }
 
     ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(metrics.cardPadding.dp), verticalArrangement = Arrangement.spacedBy(metrics.postElementSpacing.dp)) {
+        val densityDelta = when (readingDensity) { 0 -> -2; 2 -> 3; else -> 0 }
+        Column(
+            Modifier.padding(maxOf(5, metrics.cardPadding + densityDelta).dp),
+            verticalArrangement = Arrangement.spacedBy(maxOf(3, metrics.postElementSpacing + densityDelta).dp)
+        ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -427,6 +477,12 @@ private fun PostCard(
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = metrics.metadataFontSize.sp),
                     color = colors.onSurfaceVariant
                 )
+            }
+            if (filtered) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("Скрыт фильтром", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    TextButton(onClick = onAllowPost) { Text("Не скрывать") }
+                }
             }
             if (post.references.isNotEmpty()) {
                 HorizontalDivider()
