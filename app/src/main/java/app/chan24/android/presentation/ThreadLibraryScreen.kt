@@ -5,15 +5,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Delete
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withPermit
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -35,8 +32,7 @@ fun ThreadLibraryScreen(
     onBack: (() -> Unit)? = null,
     onOpenThread: (String, Int, String) -> Unit,
     initialSection: String = "BOOKMARKS",
-    showSectionTabs: Boolean = true,
-    threadRepository: app.chan24.android.domain.ThreadRepository? = null
+    showSectionTabs: Boolean = true
 ) {
     val state by store.state.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf(if (initialSection == "HISTORY") ThreadLibrarySection.HISTORY else ThreadLibrarySection.BOOKMARKS) }
@@ -45,42 +41,6 @@ fun ThreadLibraryScreen(
     var showCreateFolder by remember { mutableStateOf(false) }
     var newFolderName by rememberSaveable { mutableStateOf("") }
     var folderError by remember { mutableStateOf<String?>(null) }
-
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val appSettings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
-    var refreshing by remember { mutableStateOf(false) }
-    val refreshScope = rememberCoroutineScope()
-    // Checks thread activity for bookmarks (iOS: on opening the list and on pull-down).
-    suspend fun checkBookmarks(force: Boolean) {
-        val repository = threadRepository ?: return
-        val now = System.currentTimeMillis()
-        val targets = store.state.value.bookmarks.filter {
-            force || it.lastCheckedEpochMillis == null || now - it.lastCheckedEpochMillis > 60_000L
-        }
-        if (targets.isEmpty()) return
-        val gate = kotlinx.coroutines.sync.Semaphore(3)
-        kotlinx.coroutines.coroutineScope {
-            targets.forEach { bookmark ->
-                launch {
-                    gate.withPermit {
-                        try {
-                            val snapshot = repository.loadThread(bookmark.boardId, bookmark.number)
-                            store.updateBookmarkActivity(bookmark.boardId, bookmark.number, snapshot.posts)
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            app.chan24.android.data.AppLog.add("Закладки", "${bookmark.boardId}/${bookmark.number} · ошибка проверки (${error.javaClass.simpleName})")
-                        }
-                    }
-                }
-            }
-        }
-    }
-    LaunchedEffect(section) {
-        if (section == ThreadLibrarySection.BOOKMARKS && !appSettings.getBoolean("slowConnection", false)) {
-            checkBookmarks(force = false)
-        }
-    }
 
     val query = search.trim()
     val visibleBookmarks = remember(state.bookmarks, state.folderAssignments, selectedFolder, query) {
@@ -173,15 +133,7 @@ fun ThreadLibraryScreen(
                 if (visibleBookmarks.isEmpty()) {
                     EmptyLibraryState(if (state.bookmarks.isEmpty()) "Закладок пока нет" else "Ничего не найдено")
                 } else {
-                    PullToRefreshBox(
-                        isRefreshing = refreshing,
-                        onRefresh = {
-                            refreshing = true
-                            refreshScope.launch { try { checkBookmarks(force = true) } finally { refreshing = false } }
-                        },
-                        modifier = Modifier.weight(1f).fillMaxWidth()
-                    ) {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(visibleBookmarks, key = ThreadBookmark::id) { bookmark ->
                             BookmarkRow(bookmark, state.folderAssignments[bookmark.id], state.folders,
@@ -189,7 +141,6 @@ fun ThreadLibraryScreen(
                                 onRemove = { store.removeBookmarks(setOf(bookmark.id)) },
                                 onAssign = { store.assignBookmarks(setOf(bookmark.id), it) })
                         }
-                    }
                     }
                 }
             } else {

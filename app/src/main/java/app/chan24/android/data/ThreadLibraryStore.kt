@@ -178,6 +178,7 @@ internal object ThreadLibraryReducer {
 class ThreadLibraryStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("thread-library", Context.MODE_PRIVATE)
     private val settings = context.applicationContext.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
+    private val navigationSettings = context.applicationContext.getSharedPreferences("app-navigation", Context.MODE_PRIVATE)
     /** Paranoia mode: no history, visit marks, read marks or scroll positions are recorded. */
     private fun paranoia() = settings.getBoolean("paranoia", false)
     private val lock = Any()
@@ -212,16 +213,18 @@ class ThreadLibraryStore(context: Context) {
     }
 
     fun setScrollPosition(boardId: String, number: Int, postNumber: Int) {
-        if (paranoia()) return
+        if (paranoia() || !navigationSettings.getBoolean("history_enabled", true)) return
         update { ThreadLibraryReducer.setScrollPosition(it, boardId, number, postNumber) }
     }
 
-    fun updateBookmarkActivity(boardId: String, number: Int, posts: List<ThreadPost>) =
+    fun updateBookmarkActivity(boardId: String, number: Int, posts: List<ThreadPost>) {
+        if (paranoia()) return
         update {
             ThreadLibraryReducer.updateBookmarkActivity(
                 it, boardId, number, posts.map { post -> post.number to post.timestamp }, System.currentTimeMillis()
             )
         }
+    }
 
     fun createFolder(rawName: String): String? {
         val id = UUID.randomUUID().toString()

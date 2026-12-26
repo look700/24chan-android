@@ -70,6 +70,7 @@ class MediaRepository(context: Context) {
         val url = MediaUrlResolver.resolve(boardId, path) ?: return null
         savedMediaStore.localFile(boardId, path)?.let { return it }
         archiveStore.localMediaFile(boardId, path)?.let { return it }
+        if (appSettings.getBoolean("paranoia", false)) return null
         val file = cacheFile("original|" + url.toString())
         return file.takeIf { it.isFile && it.length() in 1..MAX_ORIGINAL_BYTES.toLong() }
     }
@@ -80,6 +81,7 @@ class MediaRepository(context: Context) {
         val url = MediaUrlResolver.resolve(boardId, path) ?: return false
         val key = "original|" + url.toString()
         memory.get(key)?.let { if (it.isNotEmpty()) return true }
+        if (appSettings.getBoolean("paranoia", false)) return false
         val file = cacheFile(key)
         return file.isFile && file.length() in 1..MAX_ORIGINAL_BYTES.toLong()
     }
