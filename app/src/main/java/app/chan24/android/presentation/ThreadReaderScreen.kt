@@ -587,7 +587,18 @@ fun ThreadReaderScreen(
             initialIndex = viewerIndex,
             boardId = state.boardId,
             repository = mediaRepository,
-            onDismiss = { viewerIndex = -1 }
+            savedMediaStore = savedMediaStore,
+            threadNumber = state.threadNumber,
+            threadTitle = state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}",
+            allowSave = !paranoia,
+            onDismiss = { viewerIndex = -1 },
+            onOpenPost = { postNumber ->
+                scope.launch {
+                    delay(280)
+                    val index = visiblePosts.indexOfFirst { it.number >= postNumber }
+                    if (index >= 0) listState.animateScrollToItem(index)
+                }
+            }
         )
     }
     if (composeVisible) {

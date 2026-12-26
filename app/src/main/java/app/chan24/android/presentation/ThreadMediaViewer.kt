@@ -6,13 +6,18 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Reply
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +27,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.awaitPointerEvent
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -42,11 +50,13 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import app.chan24.android.data.MediaRepository
+import app.chan24.android.data.SavedMediaStore
 import app.chan24.android.domain.MediaAttachment
 import app.chan24.android.domain.MediaKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 data class ThreadMediaItem(
@@ -61,18 +71,28 @@ fun ThreadMediaViewer(
     initialIndex: Int,
     boardId: String,
     repository: MediaRepository,
-    onDismiss: () -> Unit
+    savedMediaStore: SavedMediaStore,
+    threadNumber: Int,
+    threadTitle: String,
+    allowSave: Boolean = true,
+    onDismiss: () -> Unit,
+    onOpenPost: (Int) -> Unit
 ) {
     if (items.isEmpty()) return
     val safeInitial = initialIndex.coerceIn(items.indices)
     val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { items.size })
     val current = items.getOrNull(pagerState.currentPage)
+    val scope = rememberCoroutineScope()
+    var savingPath by remember { mutableStateOf<String?>(null) }
+    var saveStatus by remember { mutableStateOf<Pair<String, String>?>(null) }
     var isZoomed by remember { mutableStateOf(false) }
     var dismissOffset by remember { mutableFloatStateOf(0f) }
     val dismissThreshold = with(LocalDensity.current) { 128.dp.toPx() }
+    val dismissVelocityThreshold = with(LocalDensity.current) { 650.dp.toPx() }
     LaunchedEffect(pagerState.currentPage) {
         isZoomed = false
         dismissOffset = 0f
+        saveStatus = null
     }
 
     Dialog(
@@ -89,23 +109,50 @@ fun ThreadMediaViewer(
                         translationY = dismissOffset
                         alpha = (1f - (abs(dismissOffset) / 760f).coerceIn(0f, 0.58f))
                     }
-                    .pointerInput(isZoomed, dismissThreshold, onDismiss) {
-                        detectVerticalDragGestures(
-                            onVerticalDrag = { change, dragAmount ->
-                                if (!isZoomed && (dragAmount > 0f || dismissOffset > 0f)) {
-                                    dismissOffset = (dismissOffset + dragAmount).coerceAtLeast(0f)
+                    .pointerInput(isZoomed, dismissThreshold, dismissVelocityThreshold, onDismiss) {
+                        if (isZoomed) return@pointerInput
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val velocityTracker = VelocityTracker()
+                            velocityTracker.addPosition(down.uptimeMillis, down.position)
+                            var totalY = 0f
+                            var accepted = false
+                            val dragStart = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
+                                val singlePointer = currentEvent.changes.count { it.pressed } == 1
+                                if (singlePointer && overSlop.y > 0f && overSlop.y > abs(overSlop.x) * 1.15f) {
+                                    accepted = true
+                                    totalY = overSlop.y
+                                    dismissOffset = totalY
                                     change.consume()
                                 }
-                            },
-                            onDragEnd = {
-                                if (!isZoomed && dismissOffset >= dismissThreshold) {
-                                    onDismiss()
-                                } else {
-                                    dismissOffset = 0f
+                            }
+                            if (dragStart == null || !accepted) {
+                                dismissOffset = 0f
+                            } else {
+                                var tracking = true
+                                while (tracking) {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.count { it.pressed } > 1) {
+                                        dismissOffset = 0f
+                                        break
+                                    }
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                    if (change.pressed) {
+                                        totalY = (totalY + change.positionChange().y).coerceAtLeast(0f)
+                                        dismissOffset = totalY
+                                        change.consume()
+                                    } else {
+                                        val velocityY = velocityTracker.calculateVelocity().y
+                                        if (totalY >= dismissThreshold || velocityY > dismissVelocityThreshold) onDismiss()
+                                        else dismissOffset = 0f
+                                        change.consume()
+                                        tracking = false
+                                    }
                                 }
-                            },
-                            onDragCancel = { dismissOffset = 0f }
-                        )
+                                if (tracking) dismissOffset = 0f
+                            }
+                        }
                     }
             ) {
                 Row(
@@ -132,6 +179,39 @@ fun ThreadMediaViewer(
                     val viewerContext = LocalContext.current
                     val searchable = current?.file?.kind == MediaKind.IMAGE || current?.file?.kind == MediaKind.GIF
                     var searchMenu by remember { mutableStateOf(false) }
+                    if (current != null) {
+                        val activeItem = current
+                        IconButton(
+                            enabled = allowSave && savingPath != activeItem.file.path,
+                            onClick = {
+                                scope.launch {
+                                    savingPath = activeItem.file.path
+                                    try {
+                                        val didSave = savedMediaStore.save(
+                                            boardId, threadNumber, threadTitle,
+                                            activeItem.postNumber, activeItem.file, repository
+                                        )
+                                        saveStatus = activeItem.file.path to if (didSave) "Добавлено в медиатеку" else "Уже сохранено в медиатеку"
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        saveStatus = activeItem.file.path to "Не удалось сохранить медиа"
+                                    } finally {
+                                        if (savingPath == activeItem.file.path) savingPath = null
+                                    }
+                                }
+                            }
+                        ) {
+                            if (savingPath == activeItem.file.path) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
+                            else Icon(Icons.Filled.Download, contentDescription = "Сохранить в медиатеку", tint = Color.White)
+                        }
+                        IconButton(onClick = {
+                            onDismiss()
+                            onOpenPost(activeItem.postNumber)
+                        }) {
+                            Icon(Icons.Filled.Reply, contentDescription = "Перейти к посту", tint = Color.White)
+                        }
+                    }
                     if (searchable) {
                         Box {
                             TextButton(
@@ -159,19 +239,21 @@ fun ThreadMediaViewer(
                     state = pagerState,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     userScrollEnabled = !isZoomed,
+                    beyondViewportPageCount = 1,
                     key = { index -> items[index].postNumber.toString() + ":" + items[index].file.path }
                 ) { page ->
                     MediaViewerPage(
                         boardId,
                         items[page],
                         repository,
+                        active = pagerState.currentPage == page,
                         onZoomChanged = { zoomed ->
                             if (pagerState.currentPage == page) isZoomed = zoomed
                         }
                     )
                 }
                 Text(
-                    when (current?.file?.kind) {
+                    saveStatus?.takeIf { it.first == current?.file?.path }?.second ?: when (current?.file?.kind) {
                         MediaKind.VIDEO, MediaKind.VLC -> "Нажмите ▶ для воспроизведения"
                         MediaKind.AUDIO -> "Аудиоплеер"
                         else -> "Свайп влево или вправо — следующее фото · вниз — закрыть"
@@ -192,12 +274,13 @@ private fun MediaViewerPage(
     boardId: String,
     item: ThreadMediaItem,
     repository: MediaRepository,
+    active: Boolean,
     onZoomChanged: (Boolean) -> Unit
 ) {
     when (item.file.kind) {
         MediaKind.IMAGE -> StaticImagePage(boardId, item, repository, onZoomChanged)
-        MediaKind.GIF -> AnimatedGifPage(boardId, item, repository)
-        MediaKind.VIDEO, MediaKind.VLC, MediaKind.AUDIO -> Media3PlayerPage(boardId, item, repository)
+        MediaKind.GIF -> AnimatedGifPage(boardId, item, repository, active)
+        MediaKind.VIDEO, MediaKind.VLC, MediaKind.AUDIO -> Media3PlayerPage(boardId, item, repository, active = active)
         MediaKind.OTHER -> MediaUnavailablePage("Предпросмотр этого формата не поддерживается.")
     }
 }
@@ -220,7 +303,7 @@ private fun StaticImagePage(
         bitmap = null
         try {
             val bytes = repository.loadOriginal(boardId, item.file.path)
-            bitmap = withContext(Dispatchers.Default) { decodeViewerImage(bytes, 2560) }
+            bitmap = withContext(Dispatchers.Default) { decodeViewerImage(bytes, 2048) }
             failed = bitmap == null
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -238,11 +321,16 @@ private fun StaticImagePage(
     val transformState = rememberTransformableState { zoom, pan, _ ->
         val nextScale = (scale * zoom).coerceIn(1f, 5f)
         scale = nextScale
-        if (nextScale > 1f && viewportSize != IntSize.Zero) {
-            // Keep the scaled viewport inside its own bounds instead of allowing
-            // the image to be dragged completely off-screen.
-            val maxX = viewportSize.width * (nextScale - 1f) / 2f
-            val maxY = viewportSize.height * (nextScale - 1f) / 2f
+        val image = bitmap
+        if (nextScale > 1f && viewportSize != IntSize.Zero && image != null) {
+            // Clamp against the fitted bitmap, not the whole viewport: portrait
+            // images otherwise get a much larger horizontal pan range than they need.
+            val fitScale = minOf(
+                viewportSize.width / image.width.toFloat(),
+                viewportSize.height / image.height.toFloat()
+            )
+            val maxX = ((image.width * fitScale * nextScale - viewportSize.width) / 2f).coerceAtLeast(0f)
+            val maxY = ((image.height * fitScale * nextScale - viewportSize.height) / 2f).coerceAtLeast(0f)
             offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
             offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
         } else {
@@ -250,6 +338,20 @@ private fun StaticImagePage(
             offsetY = 0f
         }
         onZoomChanged(nextScale > 1.02f)
+    }
+
+    LaunchedEffect(viewportSize, scale, bitmap?.width, bitmap?.height) {
+        val image = bitmap
+        if (image != null && viewportSize != IntSize.Zero) {
+            val fitScale = minOf(
+                viewportSize.width / image.width.toFloat(),
+                viewportSize.height / image.height.toFloat()
+            )
+            val maxX = ((image.width * fitScale * scale - viewportSize.width) / 2f).coerceAtLeast(0f)
+            val maxY = ((image.height * fitScale * scale - viewportSize.height) / 2f).coerceAtLeast(0f)
+            offsetX = offsetX.coerceIn(-maxX, maxX)
+            offsetY = offsetY.coerceIn(-maxY, maxY)
+        }
     }
 
     Box(
@@ -300,12 +402,17 @@ private fun StaticImagePage(
 }
 
 @Composable
-private fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository: MediaRepository) {
+private fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository: MediaRepository, active: Boolean) {
     var retry by remember(item.file.path) { mutableIntStateOf(0) }
     var bytes by remember(item.file.path) { mutableStateOf<ByteArray?>(null) }
     var loading by remember(item.file.path) { mutableStateOf(true) }
     var failed by remember(item.file.path) { mutableStateOf(false) }
-    LaunchedEffect(boardId, item.file.path, retry) {
+    LaunchedEffect(boardId, item.file.path, retry, active) {
+        if (!active) {
+            bytes = null
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         failed = false
         bytes = null
@@ -353,7 +460,8 @@ private fun Media3PlayerPage(
     boardId: String,
     item: ThreadMediaItem,
     repository: MediaRepository,
-    inline: Boolean = false
+    inline: Boolean = false,
+    active: Boolean = true
 ) {
     val context = LocalContext.current
     val settings = remember {
@@ -367,8 +475,8 @@ private fun Media3PlayerPage(
     }
     var retry by remember(item.file.path) { mutableIntStateOf(0) }
     var playbackError by remember(item.file.path) { mutableStateOf(false) }
-    val exoPlayer = remember(uri, retry) {
-        if (uri == null) null else {
+    val exoPlayer = remember(uri, retry, active) {
+        if (uri == null || !active) null else {
             val httpFactory = OkHttpDataSource.Factory(repository.playbackCallFactory())
                 .setUserAgent("24chan-android/0.1.0")
             val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
