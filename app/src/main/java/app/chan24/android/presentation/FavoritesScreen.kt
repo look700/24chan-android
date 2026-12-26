@@ -80,8 +80,8 @@ fun FavoritesScreen(
     }
 
     val boardsById = remember(boardState.boards) { boardState.boards.associateBy(Board::id) }
-    val favoriteBoards = remember(library.favorites, boardsById, library.hideNsfw) {
-        library.favorites.mapNotNull { id ->
+    val allFavoriteBoards = remember(library.favorites, boardsById) {
+        library.favorites.map { id ->
             boardsById[id] ?: Board(
                 id = id,
                 name = id.removePrefix("4:"),
@@ -90,10 +90,14 @@ fun FavoritesScreen(
                 service = if (id.startsWith("4:")) BoardService.FOUR_CHAN else BoardService.TWO_CHAN,
                 isNsfw = false
             )
-        }.filter { !library.hideNsfw || !it.isNsfw }
+        }
     }
-    val visibleBoards = remember(favoriteBoards, search, selectedGroup, library.favoriteBoardGroups) {
-        favoriteBoards.filter { board ->
+    val favoriteBoards = remember(allFavoriteBoards, library.hideNsfw) {
+        allFavoriteBoards.filter { !library.hideNsfw || !it.isNsfw }
+    }
+    val visibleBoards = remember(favoriteBoards, allFavoriteBoards, search, selectedGroup, library.favoriteBoardGroups) {
+        val source = if (selectedGroup == null) favoriteBoards else allFavoriteBoards
+        source.filter { board ->
             (selectedGroup == null || library.favoriteBoardGroups[board.id] == selectedGroup) &&
                 (search.isBlank() || board.id.contains(search, true) ||
                     board.name.contains(search, true) || board.category.contains(search, true))
@@ -212,13 +216,12 @@ fun FavoritesScreen(
     }
 
     if (showBoardPicker) {
-        val candidates = remember(boardState.boards, pickerSearch, library.hideNsfw, selectedGroup, library.favorites) {
+        val pickerBoards = if (selectedGroup == null) boardState.boards else allFavoriteBoards
+        val candidates = remember(pickerBoards, pickerSearch, selectedGroup) {
             val query = pickerSearch.trim()
-            boardState.boards.filter { board ->
-                (selectedGroup == null || board.id in library.favorites) &&
-                    (!library.hideNsfw || !board.isNsfw) &&
-                    (query.isBlank() || board.id.contains(query, true) ||
-                        board.name.contains(query, true) || board.category.contains(query, true))
+            pickerBoards.filter { board ->
+                query.isBlank() || board.id.contains(query, true) ||
+                    board.name.contains(query, true) || board.category.contains(query, true)
             }
         }
         val groupedCandidates = remember(candidates) {
