@@ -17,7 +17,8 @@ data class ThreadCatalogUiState(
     val threads: List<CatalogThread> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
-    val sort: CatalogSort = CatalogSort.BUMP
+    val sort: CatalogSort = CatalogSort.BUMP,
+    val isOffline: Boolean = false
 )
 
 class ThreadCatalogViewModel(private val boardId: String, private val repository: CatalogRepository) : ViewModel() {
@@ -40,15 +41,29 @@ class ThreadCatalogViewModel(private val boardId: String, private val repository
         val byNumber = mutableState.value.sort == CatalogSort.NEWEST
         loadJob = viewModelScope.launch {
             mutableState.value = mutableState.value.copy(isLoading = true, errorMessage = null)
+            val cached = try {
+                repository.cachedCatalog(boardId, byNumber)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (request != requestId) return@launch
+            if (!cached.isNullOrEmpty()) {
+                mutableState.value = mutableState.value.copy(threads = cached, isOffline = true)
+            }
             try {
                 val result = repository.loadCatalog(boardId, byNumber)
                 if (request == requestId) mutableState.value =
-                    mutableState.value.copy(threads = result, isLoading = false, errorMessage = null)
+                    mutableState.value.copy(threads = result, isLoading = false, errorMessage = null, isOffline = false)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 if (request == requestId) mutableState.value = mutableState.value.copy(
-                    isLoading = false, errorMessage = error.message ?: "Не удалось загрузить каталог")
+                    isLoading = false,
+                    errorMessage = if (mutableState.value.threads.isEmpty()) error.message ?: "Не удалось загрузить каталог" else null,
+                    isOffline = mutableState.value.threads.isNotEmpty()
+                )
             }
         }
     }

@@ -43,4 +43,5 @@ enum class CatalogSort(val title: String) {
 
 interface CatalogRepository {
     suspend fun loadCatalog(boardId: String, byNumber: Boolean): List<CatalogThread>
+    suspend fun cachedCatalog(boardId: String, byNumber: Boolean): List<CatalogThread>? = null
 }

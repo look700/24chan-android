@@ -43,7 +43,7 @@ class MainActivity : FragmentActivity() {
 
     private val httpClient by lazy { HttpClient() }
     private val boardRepository by lazy { DefaultBoardRepository(BoardsRemoteDataSource(httpClient), BoardCache(applicationContext)) }
-    private val catalogRepository by lazy { DefaultCatalogRepository(CatalogRemoteDataSource(httpClient)) }
+    private val catalogRepository by lazy { DefaultCatalogRepository(CatalogRemoteDataSource(httpClient), CatalogCache(applicationContext)) }
     private val threadRepository by lazy { DefaultThreadRepository(applicationContext, ThreadRemoteDataSource(httpClient)) }
     private val mediaRepository by lazy { MediaRepository(applicationContext) }
     private val boardLibraryStore by lazy { BoardLibraryStore(applicationContext) }

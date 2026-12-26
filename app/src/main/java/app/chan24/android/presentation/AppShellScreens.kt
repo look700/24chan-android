@@ -412,7 +412,7 @@ private fun NavigationSettingsContent(store: AppNavigationStore, boardLibrarySto
         Text("Разделы «Избранное»", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         PreferenceToggle("Доски", boardState.showFavoritesBoards, { boardLibraryStore.setFavoriteSectionVisible("boards", it) },
-            enabled = boardState.showFavoritesBoards || boardState.showFavoritesCatalog || boardState.showFavoriteGroups && (boardState.showFavoritesCatalog || boardState.showFavoriteGroups))
+            enabled = !boardState.showFavoritesBoards || boardState.showFavoritesCatalog || boardState.showFavoriteGroups)
         PreferenceToggle("Каталог тредов", boardState.showFavoritesCatalog, { boardLibraryStore.setFavoriteSectionVisible("catalog", it) },
             enabled = boardState.showFavoritesCatalog || boardState.showFavoritesBoards || boardState.showFavoriteGroups)
         PreferenceToggle("Группы досок", boardState.showFavoriteGroups, { boardLibraryStore.setFavoriteSectionVisible("groups", it) },
