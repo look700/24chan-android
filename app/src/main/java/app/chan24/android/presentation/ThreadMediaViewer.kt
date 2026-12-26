@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -18,6 +20,9 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Reply
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -373,7 +378,7 @@ private fun StaticImagePage(
                         translationX = offsetX
                         translationY = offsetY
                     }
-                    .transformable(transformState)
+                    .transformable(transformState, canPan = { scale > 1.02f })
                     .pointerInput(boardId, item.file.path) {
                         detectTapGestures(onDoubleTap = {
                             if (scale > 1.02f) {
@@ -453,8 +458,16 @@ private fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository: 
 
 @UnstableApi
 @Composable
-fun ThreadInlineMediaPlayer(boardId: String, file: MediaAttachment, repository: MediaRepository) {
-    Media3PlayerPage(boardId, ThreadMediaItem(0, file), repository, inline = true)
+fun ThreadInlineMediaPlayer(
+    boardId: String,
+    file: MediaAttachment,
+    repository: MediaRepository,
+    onOpenFullScreen: () -> Unit = {}
+) {
+    Media3PlayerPage(
+        boardId, ThreadMediaItem(0, file), repository,
+        inline = true, onOpenFullScreen = onOpenFullScreen
+    )
 }
 
 @UnstableApi
@@ -464,7 +477,8 @@ private fun Media3PlayerPage(
     item: ThreadMediaItem,
     repository: MediaRepository,
     inline: Boolean = false,
-    active: Boolean = true
+    active: Boolean = true,
+    onOpenFullScreen: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val settings = remember {
@@ -543,22 +557,57 @@ private fun Media3PlayerPage(
                 Text("Повторить", color = Color.White)
             }
         } else if (exoPlayer != null) {
-            AndroidView(
-                factory = { viewContext ->
-                    PlayerView(viewContext).apply {
-                        useController = true
-                        player = exoPlayer
+            if (inline) {
+                Box(Modifier.fillMaxWidth().height(220.dp)) {
+                    AndroidView(
+                        factory = { viewContext ->
+                            PlayerView(viewContext).apply {
+                                useController = true
+                                player = exoPlayer
+                            }
+                        },
+                        update = { it.player = exoPlayer },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Row(
+                        Modifier.align(Alignment.TopEnd).padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                muteOverride = true
+                                muted = !effectiveMuted
+                            },
+                            modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                        ) {
+                            Icon(
+                                if (effectiveMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                                contentDescription = if (effectiveMuted) "Включить звук" else "Выключить звук",
+                                tint = Color.White
+                            )
+                        }
+                        IconButton(
+                            onClick = onOpenFullScreen,
+                            modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                        ) {
+                            Icon(Icons.Filled.Fullscreen, contentDescription = "Открыть на весь экран", tint = Color.White)
+                        }
                     }
-                },
-                update = { it.player = exoPlayer },
-                modifier = Modifier.fillMaxWidth().height(
-                    when {
-                        inline -> 220.dp
-                        item.file.kind == MediaKind.AUDIO -> 150.dp
-                        else -> 280.dp
-                    }
+                }
+            } else {
+                AndroidView(
+                    factory = { viewContext ->
+                        PlayerView(viewContext).apply {
+                            useController = true
+                            player = exoPlayer
+                        }
+                    },
+                    update = { it.player = exoPlayer },
+                    modifier = Modifier.fillMaxWidth().height(
+                        if (item.file.kind == MediaKind.AUDIO) 150.dp else 280.dp
+                    )
                 )
-            )
+            }
             if (!inline) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 4.dp),
