@@ -336,9 +336,7 @@ fun SettingsCategoryScreen(
                     }
                 }
                 "posting" -> PostingSettingsContent()
-                else -> {
-                    PreferenceInfo("24chan для Android. Нативный клиент 2ch и 4chan. Функции будут переноситься по единому плану совместимости с iOS.")
-                }
+                else -> AboutContent()
             }
         }
     }

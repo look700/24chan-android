@@ -87,6 +87,7 @@ class HttpClient(
                         return HttpResult(response.code, String(bytes, Charsets.UTF_8), modified)
                     }
                     if (response.code !in RETRYABLE || attempt == MAX_ATTEMPTS - 1) {
+                        AppLog.add("Сеть", "HTTP ${response.code} · ${host}${uri?.path.orEmpty()}")
                         throw HttpStatusException(response.code)
                     }
                     val wait = response.header("Retry-After")?.let(::parseRetryAfter)
@@ -102,7 +103,10 @@ class HttpClient(
             } catch (error: HttpStatusException) {
                 throw error
             } catch (error: IOException) {
-                if (attempt == MAX_ATTEMPTS - 1) throw error
+                if (attempt == MAX_ATTEMPTS - 1) {
+                    AppLog.add("Сеть", "${error.javaClass.simpleName} · ${host}${uri?.path.orEmpty()}")
+                    throw error
+                }
                 delay((backoff(attempt) * 1000).toLong())
             }
         }

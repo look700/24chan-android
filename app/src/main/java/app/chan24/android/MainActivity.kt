@@ -116,6 +116,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLog.init(applicationContext)
         appPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         locked = appPrefs.getBoolean("appLock", false)
         httpClient.setSlowConnection(
