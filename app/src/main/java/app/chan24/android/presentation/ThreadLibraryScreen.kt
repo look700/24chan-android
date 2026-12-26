@@ -71,7 +71,7 @@ fun ThreadLibraryScreen(
                     )
                 }
             },
-            navigationIcon = { if (onBack != null) TextButton(onClick = onBack) { Text("Назад") } },
+            navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
             actions = {
                 if (section == ThreadLibrarySection.BOOKMARKS) {
                     TextButton(onClick = { showCreateFolder = true; folderError = null }) { Text("Новая папка") }

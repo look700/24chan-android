@@ -49,7 +49,7 @@ fun MediaLibrarySettingsContent(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("Настройки медиатеки") }, navigationIcon = {
-            TextButton(onClick = onBack) { Text("Назад") }
+            IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
         })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -109,13 +109,30 @@ fun SettingsHomeScreen(onOpenCategory: (String) -> Unit) {
     }
 }
 
+private fun settingsIcon(id: String) = with(androidx.compose.material.icons.Icons.Filled) {
+    when (id) {
+        "appearance" -> Palette
+        "catalog" -> GridView
+        "media" -> PhotoLibrary
+        "navigation" -> SwapHoriz
+        "reading" -> MenuBook
+        "filters" -> FilterList
+        "privacy" -> VisibilityOff
+        "security" -> Lock
+        "storage" -> Storage
+        "backup" -> Backup
+        "posting" -> Edit
+        else -> Info
+    }
+}
+
 @Composable
 private fun SettingsRow(entry: SettingsEntry, onClick: (String) -> Unit) {
     ListItem(
         headlineContent = { Text(entry.title, fontWeight = FontWeight.Medium) },
         supportingContent = { Text(entry.subtitle) },
-        leadingContent = { Text(entry.icon, style = MaterialTheme.typography.titleLarge) },
-        trailingContent = { Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        leadingContent = { Icon(settingsIcon(entry.id), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        trailingContent = { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         modifier = Modifier.clickable { onClick(entry.id) }
     )
 }
@@ -204,7 +221,7 @@ fun SettingsCategoryScreen(
     Scaffold(topBar = {
         if (!showOfflineArchives && !showMediaLibrarySettings) {
             TopAppBar(title = { Text(entry.title) }, navigationIcon = {
-                TextButton(onClick = onBack) { Text("Назад") }
+                IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
             })
         }
     }) { insets ->
@@ -385,8 +402,8 @@ private fun NavigationSettingsContent(store: AppNavigationStore) {
                     Text("Всегда", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = { store.moveTab(tab, -1) }, enabled = index > 0) { Text("↑") }
-                TextButton(onClick = { store.moveTab(tab, 1) }, enabled = index < state.order.lastIndex) { Text("↓") }
+                IconButton(onClick = { store.moveTab(tab, -1) }, enabled = index > 0) { Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowUp, contentDescription = "Выше") }
+                IconButton(onClick = { store.moveTab(tab, 1) }, enabled = index < state.order.lastIndex) { Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown, contentDescription = "Ниже") }
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
         }

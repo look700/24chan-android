@@ -65,7 +65,7 @@ fun CombinedCatalogScreen(
                 }
             },
             navigationIcon = {
-                if (selectedCatalog != null) TextButton(onClick = { selectedCatalogId = null }) { Text("Назад") }
+                if (selectedCatalog != null) IconButton(onClick = { selectedCatalogId = null }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
             },
             actions = {
                 if (selectedCatalog == null) {
@@ -102,7 +102,7 @@ fun CombinedCatalogScreen(
                                         color = MaterialTheme.colorScheme.secondary)
                                 }
                                 Box {
-                                    TextButton(onClick = { menu = true }) { Text("⋮") }
+                                    IconButton(onClick = { menu = true }) { Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия") }
                                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                         DropdownMenuItem(text = { Text("Открыть") }, onClick = {
                                             selectedCatalogId = catalog.id; menu = false

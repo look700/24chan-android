@@ -63,7 +63,7 @@ fun OfflineArchiveManagementScreen(
                         color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            navigationIcon = { TextButton(onClick=onBack) { Text("Назад") } },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
             actions = {
                 if(selectionMode && selectedIds.isNotEmpty()) {
                     TextButton(onClick={confirmDeleteSelected=true}) { Text("Удалить (${selectedIds.size})") }

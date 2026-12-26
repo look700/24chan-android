@@ -244,7 +244,7 @@ fun ThreadReaderScreen(
                         Column {
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 Text(state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}", fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text("⌄", style = MaterialTheme.typography.labelLarge)
+                                Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, contentDescription = null)
                             }
                             Text(if (query.isBlank()) "${state.posts.size} постов" else "Найдено: ${visiblePosts.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -350,8 +350,8 @@ fun ThreadReaderScreen(
             if (query.isNotBlank() && visiblePosts.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text("${searchIndex.coerceIn(0, visiblePosts.lastIndex) + 1} из ${visiblePosts.size}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { searchIndex = (searchIndex - 1 + visiblePosts.size) % visiblePosts.size; scope.launch { listState.animateScrollToItem(searchIndex) } }) { Text("↑") }
-                    TextButton(onClick = { searchIndex = (searchIndex + 1) % visiblePosts.size; scope.launch { listState.animateScrollToItem(searchIndex) } }) { Text("↓") }
+                    IconButton(onClick = { searchIndex = (searchIndex - 1 + visiblePosts.size) % visiblePosts.size; scope.launch { listState.animateScrollToItem(searchIndex) } }) { Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowUp, contentDescription = "Предыдущее") }
+                    IconButton(onClick = { searchIndex = (searchIndex + 1) % visiblePosts.size; scope.launch { listState.animateScrollToItem(searchIndex) } }) { Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown, contentDescription = "Следующее") }
                 }
             }
             bulkSaveStatus?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
@@ -475,7 +475,7 @@ fun ThreadReaderScreen(
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     if (branchPath.isNotEmpty()) {
-                        TextButton(onClick = { branchPath = branchPath.dropLast(1) }) { Text("Назад") }
+                        IconButton(onClick = { branchPath = branchPath.dropLast(1) }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
                     }
                     Text(
                         if (activeNode.mode == BranchMode.REPLIES) "Ответы на № ${activeNode.number}" else "Пост № ${activeNode.number}",

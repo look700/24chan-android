@@ -103,7 +103,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                         Column {
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 Text(boardName, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text("⌄", style = MaterialTheme.typography.labelLarge)
+                                Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, contentDescription = null)
                             }
                             Text("Каталог тредов · ${threads.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

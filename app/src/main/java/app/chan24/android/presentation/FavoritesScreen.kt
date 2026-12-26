@@ -83,7 +83,7 @@ fun FavoritesScreen(
             },
             navigationIcon = {
                 if (selectedGroup != null) {
-                    TextButton(onClick = { selectedGroup = null; search = "" }) { Text("Назад") }
+                    IconButton(onClick = { selectedGroup = null; search = "" }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
                 }
             },
             actions = {
@@ -149,7 +149,7 @@ fun FavoritesScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Box {
-                                        TextButton(onClick = { menu = true }) { Text("⋮") }
+                                        IconButton(onClick = { menu = true }) { Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия") }
                                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                             DropdownMenuItem(text = { Text("Переименовать") }, onClick = {
                                                 renameGroup = name; groupName = name; showGroupDialog = true; menu = false
