@@ -3,6 +3,8 @@ package app.chan24.android.presentation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -42,58 +44,99 @@ fun ThreadCatalogGridCard(
     onDownload: () -> Unit
 ) {
     var menuExpanded by remember(thread.id) { mutableStateOf(false) }
+    val previews = remember(thread.attachments) {
+        thread.attachments.map { attachment ->
+            MediaAttachment(
+                path = attachment.url,
+                thumbnail = attachment.thumbnailUrl,
+                name = attachment.name,
+                sizeKb = attachment.sizeKb,
+                width = attachment.width,
+                height = attachment.height
+            )
+        }.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF }.take(4)
+    }
+
     ElevatedCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("№ " + thread.id, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "№ " + thread.id,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (visited) {
-                    Text("Просмотрен", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Просмотрен",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
                 Spacer(Modifier.weight(1f))
-                Text(thread.postsCount.toString() + " ответов", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    thread.postsCount.toString() + " ответов",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Text(thread.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 3)
+            Text(
+                thread.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2
+            )
             if (collapsed) {
-                Text("Тред свёрнут", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Тред свёрнут",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             } else {
-                val previews = thread.attachments.map { attachment ->
-                    MediaAttachment(
-                        path = attachment.url,
-                        thumbnail = attachment.thumbnailUrl,
-                        name = attachment.name,
-                        sizeKb = attachment.sizeKb,
-                        width = attachment.width,
-                        height = attachment.height
-                    )
-                }.filter {
-                    it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF
-                }.take(4)
                 if (previews.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         previews.chunked(2).forEach { rowItems ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 rowItems.forEach { file ->
-                                    CatalogGridThumb(boardId, file, mediaRepository, Modifier.weight(1f).aspectRatio(1f))
+                                    CatalogGridThumb(
+                                        boardId,
+                                        file,
+                                        mediaRepository,
+                                        Modifier.weight(1f).aspectRatio(1f)
+                                    )
                                 }
-                                if (rowItems.size == 1) Spacer(Modifier.weight(1f).aspectRatio(1f))
+                                if (rowItems.size == 1) {
+                                    Spacer(Modifier.weight(1f).aspectRatio(1f))
+                                }
                             }
                         }
                     }
                 } else if (thread.attachments.isNotEmpty()) {
                     Box(
-                        Modifier.fillMaxWidth().height(64.dp).background(MaterialTheme.colorScheme.surfaceVariant),
+                        Modifier.fillMaxWidth().height(52.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Вложения · " + thread.attachments.size, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "Вложения · " + thread.attachments.size,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                 }
                 if (thread.comment.isNotBlank()) {
-                    Text(thread.comment, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 5)
+                    Text(
+                        thread.comment,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3
+                    )
                 }
                 Text(
                     thread.filesCount.toString() + " файлов" +
@@ -103,23 +146,47 @@ fun ThreadCatalogGridCard(
                 )
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBookmark) { Icon(if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, contentDescription = if (bookmarked) "Убрать из закладок" else "Добавить в закладки") }
-                IconButton(onClick = onToggleCollapsed) { Icon(if (collapsed) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, contentDescription = if (collapsed) "Развернуть" else "Свернуть") }
-                IconButton(onClick = onDownload, enabled = !downloadPending) { Icon(if (downloaded) Icons.Filled.CheckCircle else Icons.Filled.Download, contentDescription = if (downloaded) "Обновить офлайн-копию" else "Скачать тред") }
+                IconButton(onClick = onBookmark, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                        contentDescription = if (bookmarked) "Убрать из закладок" else "Добавить в закладки"
+                    )
+                }
+                IconButton(onClick = onToggleCollapsed, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        if (collapsed) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                        contentDescription = if (collapsed) "Развернуть" else "Свернуть"
+                    )
+                }
+                IconButton(
+                    onClick = onDownload,
+                    enabled = !downloadPending,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        if (downloaded) Icons.Filled.CheckCircle else Icons.Filled.Download,
+                        contentDescription = if (downloaded) "Обновить офлайн-копию" else "Скачать тред"
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 Box {
-                    IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Действия с тредом") }
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Действия с тредом")
+                    }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Открыть тред") }, onClick = {
-                            menuExpanded = false
-                            onOpen()
-                        })
-                        DropdownMenuItem(text = { Text("Скрыть тред") }, onClick = {
-                            menuExpanded = false
-                            onHide()
-                        })
-                        DropdownMenuItem(text = { Text(if (downloaded) "Обновить офлайн-копию" else "Скачать тред") },
-                            enabled = !downloadPending, onClick = { menuExpanded = false; onDownload() })
+                        DropdownMenuItem(
+                            text = { Text("Открыть тред") },
+                            onClick = { menuExpanded = false; onOpen() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Скрыть тред") },
+                            onClick = { menuExpanded = false; onHide() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (downloaded) "Обновить офлайн-копию" else "Скачать тред") },
+                            enabled = !downloadPending,
+                            onClick = { menuExpanded = false; onDownload() }
+                        )
                     }
                 }
             }
@@ -134,7 +201,7 @@ internal fun CatalogGridThumb(
     repository: MediaRepository,
     modifier: Modifier
 ) {
-    val bytes by produceState<ByteArray?>(initialValue = null, key1 = boardId, key2 = file.path) {
+    val bytes by produceState<ByteArray?>(initialValue = null, key1 = boardId, key2 = file.path, key3 = file.thumbnail) {
         value = try {
             repository.loadThumbnail(boardId, file.thumbnail.ifBlank { file.path })
         } catch (cancelled: CancellationException) {
@@ -143,17 +210,25 @@ internal fun CatalogGridThumb(
             null
         }
     }
-    if (bytes != null) {
-        AsyncImage(
-            model = bytes,
-            contentDescription = file.name,
-            modifier = modifier,
-            contentScale = ContentScale.Crop
-        )
-    } else {
-        Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-            Text(if (file.kind == MediaKind.GIF) "GIF" else "▧",
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Box(
+        modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bytes != null) {
+            AsyncImage(
+                model = bytes,
+                contentDescription = file.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Text(
+                if (file.kind == MediaKind.GIF) "GIF" else "▧",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall
+            )
         }
     }
 }

@@ -4,13 +4,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,10 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -43,6 +44,7 @@ import app.chan24.android.domain.MediaKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 data class ThreadMediaItem(
     val postNumber: Int,
@@ -63,16 +65,50 @@ fun ThreadMediaViewer(
     val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { items.size })
     val current = items.getOrNull(pagerState.currentPage)
     var isZoomed by remember { mutableStateOf(false) }
-    LaunchedEffect(pagerState.currentPage) { isZoomed = false }
+    var dismissOffset by remember { mutableFloatStateOf(0f) }
+    val dismissThreshold = with(LocalDensity.current) { 128.dp.toPx() }
+    LaunchedEffect(pagerState.currentPage) {
+        isZoomed = false
+        dismissOffset = 0f
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
-            Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        translationY = dismissOffset
+                        alpha = (1f - (abs(dismissOffset) / 760f).coerceIn(0f, 0.58f))
+                    }
+                    .pointerInput(isZoomed, dismissThreshold, onDismiss) {
+                        detectVerticalDragGestures(
+                            onVerticalDrag = { change, dragAmount ->
+                                if (!isZoomed && (dragAmount > 0f || dismissOffset > 0f)) {
+                                    dismissOffset = (dismissOffset + dragAmount).coerceAtLeast(0f)
+                                    change.consume()
+                                }
+                            },
+                            onDragEnd = {
+                                if (!isZoomed && dismissOffset >= dismissThreshold) {
+                                    onDismiss()
+                                } else {
+                                    dismissOffset = 0f
+                                }
+                            },
+                            onDragCancel = { dismissOffset = 0f }
+                        )
+                    }
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp)
+                        .heightIn(min = 44.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -90,7 +126,10 @@ fun ThreadMediaViewer(
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
-                    TextButton(onClick = onDismiss) { Text("Закрыть", color = Color.White) }
+                    TextButton(
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) { Text("Закрыть", color = Color.White) }
                 }
                 HorizontalPager(
                     state = pagerState,
@@ -99,17 +138,22 @@ fun ThreadMediaViewer(
                     key = { index -> items[index].postNumber.toString() + ":" + items[index].file.path }
                 ) { page ->
                     MediaViewerPage(
-                        boardId, items[page], repository,
-                        onZoomChanged = { zoomed -> if (pagerState.currentPage == page) isZoomed = zoomed }
+                        boardId,
+                        items[page],
+                        repository,
+                        onZoomChanged = { zoomed ->
+                            if (pagerState.currentPage == page) isZoomed = zoomed
+                        }
                     )
                 }
                 Text(
                     when (current?.file?.kind) {
-                        MediaKind.VIDEO, MediaKind.VLC -> "Нажмите ▶ для воспроизведения · Свайп для перелистывания"
-                        MediaKind.AUDIO -> "Аудиоплеер · Свайп для перелистывания"
-                        else -> "Сведите или разведите пальцы для масштабирования · Свайп для перелистывания"
+                        MediaKind.VIDEO, MediaKind.VLC -> "Нажмите ▶ для воспроизведения"
+                        MediaKind.AUDIO -> "Аудиоплеер"
+                        else -> "Свайп влево или вправо — следующее фото · вниз — закрыть"
                     },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     color = Color.LightGray,
                     style = MaterialTheme.typography.labelSmall
                 )
@@ -152,7 +196,7 @@ private fun StaticImagePage(
         bitmap = null
         try {
             val bytes = repository.loadOriginal(boardId, item.file.path)
-            bitmap = withContext(Dispatchers.Default) { decodeViewerImage(bytes, 3072) }
+            bitmap = withContext(Dispatchers.Default) { decodeViewerImage(bytes, 2560) }
             failed = bitmap == null
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -206,9 +250,14 @@ private fun StaticImagePage(
                 contentScale = ContentScale.Fit
             )
             loading -> CircularProgressIndicator(color = Color.White)
-            failed -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            failed -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text("Не удалось загрузить изображение", color = Color.White)
-                OutlinedButton(onClick = { retry++ }) { Text("Повторить", color = Color.White) }
+                OutlinedButton(onClick = { retry++ }) {
+                    Text("Повторить", color = Color.White)
+                }
             }
         }
     }
@@ -243,9 +292,14 @@ private fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository: 
                 contentScale = ContentScale.Fit
             )
             loading -> CircularProgressIndicator(color = Color.White)
-            failed -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            failed -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text("Не удалось загрузить GIF", color = Color.White)
-                OutlinedButton(onClick = { retry++ }) { Text("Повторить", color = Color.White) }
+                OutlinedButton(onClick = { retry++ }) {
+                    Text("Повторить", color = Color.White)
+                }
             }
         }
     }
@@ -266,7 +320,9 @@ private fun Media3PlayerPage(
     inline: Boolean = false
 ) {
     val context = LocalContext.current
-    val settings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    val settings = remember {
+        context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE)
+    }
     val muteByDefault = settings.getBoolean("muteVideosByDefault", false)
     val playbackSpeed = settings.getFloat("playbackSpeed", 1f).coerceIn(0.5f, 2f)
     val uri = remember(boardId, item.file.path, repository) {
@@ -280,7 +336,8 @@ private fun Media3PlayerPage(
             val httpFactory = OkHttpDataSource.Factory(repository.playbackCallFactory())
                 .setUserAgent("24chan-android/0.1.0")
             val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
-            val mediaSourceFactory = DefaultMediaSourceFactory(context).setDataSourceFactory(dataSourceFactory)
+            val mediaSourceFactory = DefaultMediaSourceFactory(context)
+                .setDataSourceFactory(dataSourceFactory)
             ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build().apply {
                 setMediaItem(MediaItem.fromUri(uri))
                 volume = if (item.file.kind != MediaKind.AUDIO && muteByDefault) 0f else 1f
@@ -321,8 +378,13 @@ private fun Media3PlayerPage(
         if (uri == null) {
             Text("Не удалось разрешить безопасный адрес файла.", color = Color.White)
         } else if (playbackError) {
-            Text("Не удалось воспроизвести файл. Формат или кодек может не поддерживаться устройством.", color = Color.White)
-            OutlinedButton(onClick = { playbackError = false; retry++ }) { Text("Повторить", color = Color.White) }
+            Text(
+                "Не удалось воспроизвести файл. Формат или кодек может не поддерживаться устройством.",
+                color = Color.White
+            )
+            OutlinedButton(onClick = { playbackError = false; retry++ }) {
+                Text("Повторить", color = Color.White)
+            }
         } else if (exoPlayer != null) {
             AndroidView(
                 factory = { viewContext ->
@@ -336,7 +398,7 @@ private fun Media3PlayerPage(
                     when {
                         inline -> 220.dp
                         item.file.kind == MediaKind.AUDIO -> 150.dp
-                        else -> 320.dp
+                        else -> 280.dp
                     }
                 )
             )
