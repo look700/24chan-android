@@ -11,15 +11,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.data.ThreadBookmark
 import app.chan24.android.data.ThreadLibraryStore
+import app.chan24.android.domain.ThreadRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.text.DateFormat
 import java.util.Date
 
@@ -29,6 +37,7 @@ private enum class ThreadLibrarySection { BOOKMARKS, HISTORY }
 @Composable
 fun ThreadLibraryScreen(
     store: ThreadLibraryStore,
+    threadRepository: ThreadRepository,
     onBack: (() -> Unit)? = null,
     onOpenThread: (String, Int, String) -> Unit,
     initialSection: String = "BOOKMARKS",
@@ -41,6 +50,61 @@ fun ThreadLibraryScreen(
     var showCreateFolder by remember { mutableStateOf(false) }
     var newFolderName by rememberSaveable { mutableStateOf("") }
     var folderError by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val appSettings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    var privacyRevision by remember { mutableIntStateOf(0) }
+    DisposableEffect(appSettings) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "paranoia") privacyRevision++
+        }
+        appSettings.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { appSettings.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val paranoia = remember(privacyRevision) { appSettings.getBoolean("paranoia", false) }
+    var refreshing by remember { mutableStateOf(false) }
+    var lastActivityRefresh by remember { mutableStateOf(0L) }
+    val refreshScope = rememberCoroutineScope()
+
+    suspend fun checkBookmarks(force: Boolean) {
+        if (section != ThreadLibrarySection.BOOKMARKS || refreshing || paranoia) return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastActivityRefresh < 900_000L) return
+        refreshing = true
+        try {
+            val targets = store.state.value.bookmarks.filter { bookmark ->
+                force || bookmark.lastCheckedEpochMillis == null ||
+                    now - bookmark.lastCheckedEpochMillis >= 900_000L
+            }
+            val gate = Semaphore(2)
+            coroutineScope {
+                targets.forEach { bookmark ->
+                    launch {
+                        gate.withPermit {
+                            try {
+                                val snapshot = threadRepository.loadThread(bookmark.boardId, bookmark.number)
+                                store.updateBookmarkActivity(bookmark.boardId, bookmark.number, snapshot.posts)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                val safeError = when (error) {
+                                    is app.chan24.android.data.HttpStatusException -> "HTTP ${error.statusCode}"
+                                    is java.io.IOException -> "ошибка сети"
+                                    else -> error.javaClass.simpleName
+                                }
+                                app.chan24.android.data.AppLog.add(
+                                    "Закладки", "${bookmark.boardId}/${bookmark.number} · $safeError"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            refreshing = false
+            lastActivityRefresh = System.currentTimeMillis()
+        }
+    }
+    LaunchedEffect(section, paranoia) { checkBookmarks(force = false) }
 
     val query = search.trim()
     val visibleBookmarks = remember(state.bookmarks, state.folderAssignments, selectedFolder, query) {
@@ -130,16 +194,25 @@ fun ThreadLibraryScreen(
                         }
                     }
                 }
-                if (visibleBookmarks.isEmpty()) {
-                    EmptyLibraryState(if (state.bookmarks.isEmpty()) "Закладок пока нет" else "Ничего не найдено")
-                } else {
-                    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(visibleBookmarks, key = ThreadBookmark::id) { bookmark ->
-                            BookmarkRow(bookmark, state.folderAssignments[bookmark.id], state.folders,
-                                onOpen = { onOpenThread(bookmark.boardId, bookmark.number, bookmark.title) },
-                                onRemove = { store.removeBookmarks(setOf(bookmark.id)) },
-                                onAssign = { store.assignBookmarks(setOf(bookmark.id), it) })
+                PullToRefreshBox(
+                    isRefreshing = refreshing,
+                    onRefresh = { refreshScope.launch { checkBookmarks(force = true) } },
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) {
+                    if (visibleBookmarks.isEmpty()) {
+                        EmptyLibraryState(if (state.bookmarks.isEmpty()) "Закладок пока нет" else "Ничего не найдено")
+                    } else {
+                        LazyColumn(
+                            Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(visibleBookmarks, key = ThreadBookmark::id) { bookmark ->
+                                BookmarkRow(bookmark, state.folderAssignments[bookmark.id], state.folders,
+                                    onOpen = { onOpenThread(bookmark.boardId, bookmark.number, bookmark.title) },
+                                    onRemove = { store.removeBookmarks(setOf(bookmark.id)) },
+                                    onAssign = { store.assignBookmarks(setOf(bookmark.id), it) })
+                            }
                         }
                     }
                 }

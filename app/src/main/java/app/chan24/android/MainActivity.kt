@@ -291,6 +291,7 @@ class MainActivity : FragmentActivity() {
                                 )
                                 AppTab.BOOKMARKS -> ThreadLibraryScreen(
                                     threadLibraryStore,
+                                    threadRepository,
                                     onBack = null,
                                     onOpenThread = openLibraryThread,
                                     initialSection = "BOOKMARKS",
@@ -298,6 +299,7 @@ class MainActivity : FragmentActivity() {
                                 )
                                 AppTab.HISTORY -> ThreadLibraryScreen(
                                     threadLibraryStore,
+                                    threadRepository,
                                     onBack = null,
                                     onOpenThread = openLibraryThread,
                                     initialSection = "HISTORY",
