@@ -58,9 +58,10 @@ fun FavoritesScreen(
         if (section !in visibleSections) section = visibleSections.firstOrNull() ?: FavoriteSection.BOARDS
     }
 
-    LaunchedEffect(openCatalogRequest) {
+    LaunchedEffect(openCatalogRequest, visibleSections) {
         if (openCatalogRequest > 0) {
-            section = FavoriteSection.CATALOG
+            section = if (FavoriteSection.CATALOG in visibleSections) FavoriteSection.CATALOG
+                else visibleSections.firstOrNull() ?: FavoriteSection.BOARDS
             onCatalogRequestConsumed()
         }
     }
@@ -90,7 +91,7 @@ fun FavoritesScreen(
         if (section != FavoriteSection.CATALOG) TopAppBar(
             title = {
                 Column {
-                    Text(selectedGroup ?: "Избранное", fontWeight = FontWeight.SemiBold)
+                    Text(selectedGroup ?: section.title, fontWeight = FontWeight.SemiBold)
                     Text(
                         when {
                             selectedGroup != null -> "Доски в группе"
