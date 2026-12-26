@@ -32,6 +32,7 @@ fun FavoritesScreen(
     store: BoardLibraryStore,
     combinedCatalogStore: CombinedCatalogStore,
     catalogRepository: CatalogRepository,
+    mediaRepository: MediaRepository,
     onOpenBoard: (Board) -> Unit,
     onOpenThread: (Board, app.chan24.android.domain.CatalogThread) -> Unit,
     openCatalogRequest: Int = 0,
@@ -191,6 +192,7 @@ fun FavoritesScreen(
                     boards = boardState.boards,
                     boardsLoading = boardState.isLoading,
                     repository = catalogRepository,
+                    mediaRepository = mediaRepository,
                     onOpenThread = onOpenThread
                 )
             }

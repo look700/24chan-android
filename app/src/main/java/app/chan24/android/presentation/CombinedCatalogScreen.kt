@@ -18,8 +18,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.data.BoardThreadCatalog
 import app.chan24.android.data.CombinedCatalogStore
-import app.chan24.android.data.ContentFilterStore
-import app.chan24.android.data.ContentFilterEvaluator
+import app.chan24.android.data.MediaRepository
+import app.chan24.android.domain.MediaAttachment
+import app.chan24.android.domain.MediaKind
 import app.chan24.android.domain.Board
 import app.chan24.android.domain.CatalogRepository
 import app.chan24.android.domain.CatalogThread
@@ -28,6 +29,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 private data class CombinedThreadItem(val board: Board, val thread: CatalogThread)
 private enum class CombinedSort(val title: String) {
@@ -41,12 +44,11 @@ fun CombinedCatalogScreen(
     boards: List<Board>,
     boardsLoading: Boolean,
     repository: CatalogRepository,
+    mediaRepository: MediaRepository,
     onOpenThread: (Board, CatalogThread) -> Unit
 ) {
     val library by store.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val contentFilterStore = remember { ContentFilterStore.getInstance(context) }
-    val contentFilters by contentFilterStore.state.collectAsStateWithLifecycle()
     var selectedCatalogId by rememberSaveable { mutableStateOf<String?>(null) }
     var showingCreate by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<BoardThreadCatalog?>(null) }
@@ -74,7 +76,9 @@ fun CombinedCatalogScreen(
                 if (selectedCatalog == null) {
                     TextButton(onClick = { showingCreate = true }, enabled = boards.isNotEmpty()) { Text("＋") }
                 } else {
-                    TextButton(onClick = { revision++ }) { Text("Обновить") }
+                    IconButton(onClick = { revision++ }) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить каталог")
+                    }
                 }
             }
         )
@@ -128,8 +132,8 @@ fun CombinedCatalogScreen(
                 catalog = selectedCatalog,
                 boardById = boardById,
                 repository = repository,
+                mediaRepository = mediaRepository,
                 revision = revision,
-                contentFilters = contentFilters,
                 modifier = Modifier.fillMaxSize().padding(insets),
                 onOpenThread = onOpenThread
             )
@@ -176,8 +180,8 @@ private fun CombinedCatalogFeed(
     catalog: BoardThreadCatalog,
     boardById: Map<String, Board>,
     repository: CatalogRepository,
+    mediaRepository: MediaRepository,
     revision: Int,
-    contentFilters: app.chan24.android.data.ContentFilterState,
     modifier: Modifier,
     onOpenThread: (Board, CatalogThread) -> Unit
 ) {
@@ -187,14 +191,47 @@ private fun CombinedCatalogFeed(
     var items by remember(catalog.id) { mutableStateOf<List<CombinedThreadItem>>(emptyList()) }
     var failures by remember(catalog.id) { mutableStateOf<List<String>>(emptyList()) }
     var error by remember(catalog.id) { mutableStateOf<String?>(null) }
+    var usedOfflineCache by remember(catalog.id) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val settings = remember(context) { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    var refreshSettingsRevision by remember { mutableIntStateOf(0) }
+    DisposableEffect(settings) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "autoRefreshCatalog" || key == "slowConnection") refreshSettingsRevision++
+        }
+        settings.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { settings.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val autoRefresh = remember(refreshSettingsRevision) { settings.getBoolean("autoRefreshCatalog", false) }
+    val slowConnection = remember(refreshSettingsRevision) { settings.getBoolean("slowConnection", false) }
 
-    LaunchedEffect(catalog.id, catalog.boardIds, revision) {
+    suspend fun reloadCatalogs() {
         val selected = catalog.boardIds.mapNotNull(boardById::get)
         val missing = catalog.boardIds.filter { id -> boardById[id] == null }
         loading = true
         error = null
-        failures = missing
         try {
+            val cachedResults = coroutineScope {
+                val semaphore = Semaphore(3)
+                selected.map { board ->
+                    async {
+                        board to semaphore.withPermit {
+                            repository.cachedCatalog(board.id, false)
+                        }
+                    }
+                }.awaitAll()
+            }
+            val cachedByBoard = cachedResults.mapNotNull { (board, threads) ->
+                threads?.takeIf { it.isNotEmpty() }?.let { board.id to it }
+            }.toMap()
+            if (cachedByBoard.isNotEmpty()) {
+                items = selected.flatMap { board ->
+                    cachedByBoard[board.id].orEmpty().map { CombinedThreadItem(board, it) }
+                }.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.timestamp }
+                    .thenByDescending { it.thread.id })
+                usedOfflineCache = true
+            }
+
             val results = coroutineScope {
                 val semaphore = Semaphore(3)
                 selected.map { board ->
@@ -205,20 +242,34 @@ private fun CombinedCatalogFeed(
                     }
                 }.awaitAll()
             }
-            val combined = mutableListOf<CombinedThreadItem>()
             val failed = missing.toMutableList()
+            val freshByBoard = mutableMapOf<String, List<CatalogThread>>()
+            var usedCacheForFailure = false
             results.forEach { (board, result) ->
                 result.fold(
-                    onSuccess = { threads -> threads.forEach { combined += CombinedThreadItem(board, it) } },
+                    onSuccess = { threads -> freshByBoard[board.id] = threads },
                     onFailure = { throwable ->
-                        failed += board.id
-                        if (error == null) error = throwable.message ?: "Не удалось загрузить часть каталогов"
+                        val cached = cachedByBoard[board.id]
+                        if (cached != null) {
+                            usedCacheForFailure = true
+                        } else {
+                            failed += board.id
+                            if (error == null) error = throwable.message ?: "Не удалось загрузить часть каталогов"
+                        }
                     }
                 )
+            }
+            val combined = selected.flatMap { board ->
+                (freshByBoard[board.id] ?: cachedByBoard[board.id].orEmpty())
+                    .map { CombinedThreadItem(board, it) }
             }
             items = combined.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.timestamp }
                 .thenByDescending { it.thread.id })
             failures = failed.distinct()
+            usedOfflineCache = usedCacheForFailure
+            if (items.isEmpty() && failures.isNotEmpty() && error == null) {
+                error = "Не удалось загрузить выбранные каталоги."
+            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (throwable: Exception) {
@@ -228,14 +279,22 @@ private fun CombinedCatalogFeed(
         }
     }
 
-    val visible = remember(items, search, sort, contentFilters) {
+    LaunchedEffect(catalog.id, catalog.boardIds, revision, autoRefresh, slowConnection) {
+        reloadCatalogs()
+        if (autoRefresh && !slowConnection) {
+            while (isActive) {
+                delay(30_000)
+                reloadCatalogs()
+            }
+        }
+    }
+
+    val visible = remember(items, search, sort) {
         val query = search.trim()
         val filtered = items.filter { item ->
-            val evaluator = ContentFilterEvaluator(item.board.id, contentFilters)
-            !evaluator.isHidden(item.thread) &&
-                (query.isBlank() || item.thread.title.contains(query, true) ||
-                    item.thread.comment.contains(query, true) || item.board.id.contains(query, true) ||
-                    item.board.name.contains(query, true) || item.thread.id.toString().contains(query))
+            query.isBlank() || item.thread.title.contains(query, true) ||
+                item.thread.comment.contains(query, true) || item.board.id.contains(query, true) ||
+                item.board.name.contains(query, true) || item.thread.id.toString().contains(query)
         }
         when (sort) {
             CombinedSort.NEWEST -> filtered.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.timestamp }.thenByDescending { it.thread.id })
@@ -257,38 +316,69 @@ private fun CombinedCatalogFeed(
                 Tab(selected = sort == option, onClick = { sort = option }, text = { Text(option.title) })
             }
         }
+        if (usedOfflineCache) {
+            Text("Нет связи с частью досок. Показаны сохранённые каталоги.",
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+        }
         if (failures.isNotEmpty()) {
             Text("Недоступны доски: ${failures.joinToString()}", Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
-        when {
-            loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-            visible.isEmpty() -> EmptyCatalogState(
-                if (search.isBlank()) "Тредов не найдено" else "Ничего не найдено",
-                if (search.isBlank()) error ?: "В выбранных досках пока нет доступных тредов." else "Измените поисковый запрос."
-            )
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(visible, key = { "${it.board.id}/${it.thread.id}" }) { item ->
-                    Column(Modifier.fillMaxWidth().clickable { onOpenThread(item.board, item.thread) }.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text(boardDisplayId(item.board.id), color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                            Text(item.board.name, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        PullToRefreshBox(
+            isRefreshing = loading,
+            onRefresh = { revision++ },
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            when {
+                loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                visible.isEmpty() -> EmptyCatalogState(
+                    if (search.isBlank()) "Тредов не найдено" else "Ничего не найдено",
+                    if (search.isBlank()) error ?: "В выбранных досках пока нет доступных тредов." else "Измените поисковый запрос."
+                )
+                else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                    items(visible, key = { "${it.board.id}/${it.thread.id}" }) { item ->
+                        val previews = remember(item.thread.attachments) {
+                            item.thread.attachments.map { attachment ->
+                                MediaAttachment(
+                                    path = attachment.url,
+                                    thumbnail = attachment.thumbnailUrl,
+                                    name = attachment.name,
+                                    sizeKb = attachment.sizeKb,
+                                    width = attachment.width,
+                                    height = attachment.height
+                                )
+                            }.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF }.take(3)
                         }
-                        Text(item.thread.title, style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-                        if (item.thread.comment.isNotBlank()) Text(item.thread.comment, maxLines = 4,
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 3.dp))
-                        Text("№ ${item.thread.id} · ${item.thread.postsCount} ответов · ${item.thread.filesCount} файлов" +
-                            if (item.thread.views > 0) " · ${item.thread.views} просмотров" else "",
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.padding(top = 5.dp))
+                        Column(Modifier.fillMaxWidth().clickable { onOpenThread(item.board, item.thread) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(boardDisplayId(item.board.id), color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text(item.board.name, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            }
+                            Text(item.thread.title, style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                            if (previews.isNotEmpty()) {
+                                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    previews.forEach { file ->
+                                        CatalogGridThumb(item.board.id, file, mediaRepository, Modifier.size(76.dp))
+                                    }
+                                }
+                            }
+                            if (item.thread.comment.isNotBlank()) Text(item.thread.comment, maxLines = 4,
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 3.dp))
+                            Text("№ ${item.thread.id} · ${item.thread.postsCount} ответов · ${item.thread.filesCount} файлов" +
+                                if (item.thread.views > 0) " · ${item.thread.views} просмотров" else "",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(top = 5.dp))
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 }
             }
         }

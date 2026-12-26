@@ -284,6 +284,7 @@ class MainActivity : FragmentActivity() {
                                     store = boardLibraryStore,
                                     combinedCatalogStore = combinedCatalogStore,
                                     catalogRepository = catalogRepository,
+                                    mediaRepository = mediaRepository,
                                     onOpenBoard = { selected ->
                                         boardLibraryStore.visit(selected.id, allowHistory = navigationState.historyEnabled)
                                         selectedBoard = selected
