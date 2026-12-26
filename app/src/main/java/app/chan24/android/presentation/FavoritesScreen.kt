@@ -198,12 +198,17 @@ fun FavoritesScreen(
 
     if (showBoardPicker) {
         val candidates = remember(boardState.boards, pickerSearch, library.hideNsfw, selectedGroup, library.favorites) {
+            val query = pickerSearch.trim()
             boardState.boards.filter { board ->
                 (selectedGroup == null || board.id in library.favorites) &&
                     (!library.hideNsfw || !board.isNsfw) &&
-                    (pickerSearch.isBlank() || board.id.contains(pickerSearch, true) ||
-                        board.name.contains(pickerSearch, true) || board.category.contains(pickerSearch, true))
+                    (query.isBlank() || board.id.contains(query, true) ||
+                        board.name.contains(query, true) || board.category.contains(query, true))
             }
+        }
+        val groupedCandidates = remember(candidates) {
+            candidates.groupBy { (if (it.service == BoardService.FOUR_CHAN) "4chan" else "2ch") + " · " + it.category }
+                .toSortedMap()
         }
         AlertDialog(
             onDismissRequest = { showBoardPicker = false },
@@ -212,32 +217,55 @@ fun FavoritesScreen(
                 Column(Modifier.heightIn(max = 480.dp)) {
                     OutlinedTextField(pickerSearch, { pickerSearch = it }, singleLine = true,
                         label = { Text("Поиск досок") }, modifier = Modifier.fillMaxWidth())
-                    LazyColumn {
-                        items(candidates, key = Board::id) { board ->
-                            val isFavorite = board.id in library.favorites
-                            val assigned = library.favoriteBoardGroups[board.id] == selectedGroup
-                            Row(Modifier.fillMaxWidth().clickable {
-                                if (selectedGroup == null) store.toggleFavorite(board.id)
-                                else if (isFavorite) {
-                                    store.assignFavoriteBoard(board.id, selectedGroup)
-                                    showBoardPicker = false
+                    Text(
+                        if (selectedGroup == null) "Добавляйте доски из обоих каталогов. Повторное нажатие убирает доску из избранного."
+                        else "Выберите избранную доску, чтобы добавить её в эту группу.",
+                        Modifier.padding(vertical = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    when {
+                        boardState.isLoading && boardState.boards.isEmpty() -> Box(
+                            Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center
+                        ) { CircularProgressIndicator() }
+                        groupedCandidates.isEmpty() -> Text(
+                            "Доски не найдены. Измените поисковый запрос.",
+                            Modifier.padding(16.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        else -> LazyColumn {
+                            groupedCandidates.forEach { (category, categoryBoards) ->
+                                item(key = "category:$category") {
+                                    Text(category, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 }
-                            }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(boardLabel(board), style = MaterialTheme.typography.bodyMedium)
-                                    Text(board.name, style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Checkbox(
-                                    checked = if (selectedGroup == null) isFavorite else assigned,
-                                    onCheckedChange = {
+                                items(categoryBoards, key = Board::id) { board ->
+                                    val isFavorite = board.id in library.favorites
+                                    val assigned = library.favoriteBoardGroups[board.id] == selectedGroup
+                                    Row(Modifier.fillMaxWidth().clickable {
                                         if (selectedGroup == null) store.toggleFavorite(board.id)
-                                        else if (isFavorite && it) {
+                                        else if (isFavorite) {
                                             store.assignFavoriteBoard(board.id, selectedGroup)
                                             showBoardPicker = false
                                         }
+                                    }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(boardLabel(board), style = MaterialTheme.typography.bodyMedium)
+                                            Text(board.name, style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Checkbox(
+                                            checked = if (selectedGroup == null) isFavorite else assigned,
+                                            onCheckedChange = {
+                                                if (selectedGroup == null) store.toggleFavorite(board.id)
+                                                else if (isFavorite && it) {
+                                                    store.assignFavoriteBoard(board.id, selectedGroup)
+                                                    showBoardPicker = false
+                                                }
+                                            }
+                                        )
                                     }
-                                )
+                                }
                             }
                         }
                     }

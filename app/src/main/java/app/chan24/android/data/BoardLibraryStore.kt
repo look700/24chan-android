@@ -191,20 +191,30 @@ class BoardLibraryStore(context: Context) {
         }
     }
 
-    private fun readState(): BoardLibraryState = BoardLibraryState(
-        favorites = decode(preferences.getString(KEY_FAVORITES, null)),
-        pinned = decode(preferences.getString(KEY_PINNED, null)),
-        recent = decode(preferences.getString(KEY_RECENT, null)).take(12),
-        hideNsfw = preferences.getBoolean(KEY_HIDE_NSFW, false),
-        hideFavorites = preferences.getBoolean(KEY_HIDE_FAVORITES, false),
-        showPinned = preferences.getBoolean(KEY_SHOW_PINNED, true),
-        showRecent = preferences.getBoolean(KEY_SHOW_RECENT, true),
-        favoriteGroupNames = decodeGroupNames(preferences.getString(KEY_FAVORITE_GROUPS, null)),
-        favoriteBoardGroups = decodeGroupAssignments(preferences.getString(KEY_FAVORITE_GROUP_ASSIGNMENTS, null)),
-        showFavoritesBoards = preferences.getBoolean(KEY_SHOW_FAVORITES_BOARDS, true),
-        showFavoritesCatalog = preferences.getBoolean(KEY_SHOW_FAVORITES_CATALOG, true),
-        showFavoriteGroups = preferences.getBoolean(KEY_SHOW_FAVORITE_GROUPS, true)
-    )
+    private fun readState(): BoardLibraryState {
+        val favorites = decode(preferences.getString(KEY_FAVORITES, null))
+        val groupNames = decodeGroupNames(preferences.getString(KEY_FAVORITE_GROUPS, null))
+        val assignments = decodeGroupAssignments(preferences.getString(KEY_FAVORITE_GROUP_ASSIGNMENTS, null))
+            .filter { (boardId, groupName) -> boardId in favorites && groupName in groupNames }
+        val showBoards = preferences.getBoolean(KEY_SHOW_FAVORITES_BOARDS, true)
+        val showCatalog = preferences.getBoolean(KEY_SHOW_FAVORITES_CATALOG, true)
+        val showGroups = preferences.getBoolean(KEY_SHOW_FAVORITE_GROUPS, true)
+        val state = BoardLibraryState(
+            favorites = favorites,
+            pinned = decode(preferences.getString(KEY_PINNED, null)),
+            recent = decode(preferences.getString(KEY_RECENT, null)).take(12),
+            hideNsfw = preferences.getBoolean(KEY_HIDE_NSFW, false),
+            hideFavorites = preferences.getBoolean(KEY_HIDE_FAVORITES, false),
+            showPinned = preferences.getBoolean(KEY_SHOW_PINNED, true),
+            showRecent = preferences.getBoolean(KEY_SHOW_RECENT, true),
+            favoriteGroupNames = groupNames,
+            favoriteBoardGroups = assignments,
+            showFavoritesBoards = showBoards,
+            showFavoritesCatalog = showCatalog,
+            showFavoriteGroups = showGroups
+        )
+        return if (!showBoards && !showCatalog && !showGroups) state.copy(showFavoritesBoards = true) else state
+    }
 
     private fun encode(values: List<String>): String = JSONArray().apply {
         values.distinct().filter(BoardLibraryReducer::isValidBoardId).forEach(::put)

@@ -416,8 +416,11 @@ private fun CatalogEditorDialog(
                     modifier = Modifier.fillMaxWidth(), label = { Text("Название каталога") })
                 OutlinedTextField(search, { search = it }, singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp), label = { Text("Поиск досок") })
-                Text("Выбрано досок: ${selected.size}", style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(vertical = 6.dp))
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Выбрано досок: ${selected.size}", Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { selected.clear() }, enabled = selected.isNotEmpty()) { Text("Снять все") }
+                }
                 LazyColumn {
                     groupedCandidates.forEach { (category, categoryBoards) ->
                         item(key = "category:$category") {
