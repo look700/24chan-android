@@ -70,7 +70,7 @@ class MediaRepository(context: Context) {
         val url = MediaUrlResolver.resolve(boardId, path) ?: return null
         savedMediaStore.localFile(boardId, path)?.let { return it }
         archiveStore.localMediaFile(boardId, path)?.let { return it }
-        if (appSettings.getBoolean("paranoia", false)) return null
+        if (diskCacheBlocked()) return null
         val file = cacheFile("original|" + url.toString())
         return file.takeIf { it.isFile && it.length() in 1..MAX_ORIGINAL_BYTES.toLong() }
     }
@@ -87,7 +87,7 @@ class MediaRepository(context: Context) {
         val url = MediaUrlResolver.resolve(boardId, path) ?: return false
         val key = "original|" + url.toString()
         memory.get(key)?.let { if (it.isNotEmpty()) return true }
-        if (appSettings.getBoolean("paranoia", false)) return false
+        if (diskCacheBlocked()) return false
         val file = cacheFile(key)
         return file.isFile && file.length() in 1..MAX_ORIGINAL_BYTES.toLong()
     }
@@ -200,6 +200,9 @@ class MediaRepository(context: Context) {
         }
     }
 
+    private fun diskCacheBlocked(): Boolean =
+        appSettings.getBoolean("paranoia", false) || appSettings.getBoolean("paranoia_cleanup_pending", false)
+
     private fun mediaReferer(boardId: String): String =
         if (boardId.startsWith("4:")) {
             "https://boards.4chan.org/${boardId.removePrefix("4:")}/"
@@ -215,7 +218,7 @@ class MediaRepository(context: Context) {
     }
 
     private fun readDisk(key: String): ByteArray? {
-        if (appSettings.getBoolean("paranoia", false)) return null
+        if (diskCacheBlocked()) return null
         val file = cacheFile(key)
         if (!file.isFile || file.length() !in 1..MAX_ORIGINAL_BYTES.toLong()) return null
         return runCatching { file.readBytes().also { file.setLastModified(System.currentTimeMillis()) } }
@@ -223,19 +226,19 @@ class MediaRepository(context: Context) {
     }
 
     private fun writeDisk(key: String, bytes: ByteArray) {
-        if (appSettings.getBoolean("paranoia", false)) return
+        if (diskCacheBlocked()) return
         val destination = cacheFile(key)
         val temporary = File(cacheDirectory, destination.name + ".tmp")
         runCatching {
             temporary.outputStream().buffered().use { it.write(bytes) }
-            if (appSettings.getBoolean("paranoia", false)) { temporary.delete(); return@runCatching }
+            if (diskCacheBlocked()) { temporary.delete(); return@runCatching }
             if (!temporary.renameTo(destination)) {
                 destination.delete()
                 if (!temporary.renameTo(destination)) throw IOException("Не удалось сохранить кэш миниатюры")
             }
-            if (appSettings.getBoolean("paranoia", false)) { destination.delete(); return@runCatching }
+            if (diskCacheBlocked()) { destination.delete(); return@runCatching }
             evictDiskCache()
-            if (appSettings.getBoolean("paranoia", false)) destination.delete()
+            if (diskCacheBlocked()) destination.delete()
         }.onFailure { temporary.delete() }
     }
 

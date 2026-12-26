@@ -79,12 +79,17 @@ class MainActivity : FragmentActivity() {
 
     /** Paranoia mode on: drop regenerable disk caches and the event log. History, archives, bookmarks and saved media stay. */
     private fun clearLocalTraces() {
-        // Clear the visible log synchronously; disk cache deletion can happen off the UI thread.
-        AppLog.clear()
+        // Keep disk caches unavailable until deletion and metadata cleanup have completed.
+        appPrefs.edit().putBoolean("paranoia_cleanup_pending", true).commit()
+        val logCleared = AppLog.clear()
         Thread {
-            runCatching { java.io.File(filesDir, "thread-http-cache").listFiles()?.forEach { it.deleteRecursively() } }
-            runCatching { java.io.File(cacheDir, "media-thumbnails").listFiles()?.forEach { it.deleteRecursively() } }
-            runCatching { getSharedPreferences("thread-http-cache-metadata", MODE_PRIVATE).edit().clear().apply() }
+            val deleted = runCatching {
+                val threadCacheDeleted = java.io.File(filesDir, "thread-http-cache").listFiles()?.all { it.deleteRecursively() } ?: true
+                val mediaCacheDeleted = java.io.File(cacheDir, "media-thumbnails").listFiles()?.all { it.deleteRecursively() } ?: true
+                val metadataCleared = getSharedPreferences("thread-http-cache-metadata", MODE_PRIVATE).edit().clear().commit()
+                threadCacheDeleted && mediaCacheDeleted && metadataCleared
+            }.getOrDefault(false)
+            if (deleted && logCleared) appPrefs.edit().putBoolean("paranoia_cleanup_pending", false).commit()
         }.start()
     }
 
@@ -129,7 +134,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppLog.init(applicationContext)
-        if (appPrefs.getBoolean("paranoia", false)) clearLocalTraces()
+        if (appPrefs.getBoolean("paranoia", false) || appPrefs.getBoolean("paranoia_cleanup_pending", false)) clearLocalTraces()
         appPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         locked = appPrefs.getBoolean("appLock", false)
         httpClient.setSlowConnection(

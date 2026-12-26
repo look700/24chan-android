@@ -200,7 +200,9 @@ fun ThreadLibraryScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 ) {
                     if (visibleBookmarks.isEmpty()) {
-                        EmptyLibraryState(if (state.bookmarks.isEmpty()) "Закладок пока нет" else "Ничего не найдено")
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            EmptyLibraryState(if (state.bookmarks.isEmpty()) "Закладок пока нет" else "Ничего не найдено")
+                        }
                     } else {
                         LazyColumn(
                             Modifier.fillMaxSize(),

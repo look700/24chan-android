@@ -480,7 +480,7 @@ fun MediaLibraryScreen(
                 savedMediaStore = store,
                 threadNumber = selected.threadNumber,
                 threadTitle = selected.threadTitle,
-                allowSave = !paranoia,
+                allowSave = false,
                 allowPrefetch = !paranoia,
                 onDismiss = { selectedMedia = null }
             )

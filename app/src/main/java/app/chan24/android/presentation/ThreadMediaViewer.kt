@@ -590,6 +590,7 @@ private fun Media3PlayerPage(
                             onClick = {
                                 muteOverride = true
                                 muted = !effectiveMuted
+                                settings.edit().putBoolean("playerMuted", muted).apply()
                             },
                             modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape)
                         ) {
@@ -600,7 +601,10 @@ private fun Media3PlayerPage(
                             )
                         }
                         IconButton(
-                            onClick = onOpenFullScreen,
+                            onClick = {
+                                exoPlayer?.pause()
+                                onOpenFullScreen()
+                            },
                             modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape)
                         ) {
                             Icon(Icons.Filled.Fullscreen, contentDescription = "Открыть на весь экран", tint = Color.White)

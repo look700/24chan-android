@@ -27,10 +27,17 @@ object AppLog {
     fun init(context: Context) {
         if (prefs != null) return
         val app = context.applicationContext
-        prefs = app.getSharedPreferences("app-log", Context.MODE_PRIVATE)
-        settings = app.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
+        val logPrefs = app.getSharedPreferences("app-log", Context.MODE_PRIVATE)
+        val appSettings = app.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
+        prefs = logPrefs
+        settings = appSettings
+        if (appSettings.getBoolean("paranoia", false) || appSettings.getBoolean("paranoia_cleanup_pending", false)) {
+            mutable.value = emptyList()
+            logPrefs.edit().putString(KEY, "[]").commit()
+            return
+        }
         mutable.value = runCatching {
-            val array = JSONArray(prefs?.getString(KEY, "[]") ?: "[]")
+            val array = JSONArray(logPrefs.getString(KEY, "[]") ?: "[]")
             (0 until array.length()).map {
                 val o = array.getJSONObject(it)
                 Entry(o.getLong("t"), o.getString("g"), o.getString("x"))
@@ -52,11 +59,11 @@ object AppLog {
         }
     }
 
-    fun clear() {
-        val store = prefs ?: return
-        synchronized(this) {
+    fun clear(): Boolean {
+        val store = prefs ?: return false
+        return synchronized(this) {
             mutable.value = emptyList()
-            persist(store, emptyList())
+            store.edit().putString(KEY, "[]").commit()
         }
     }
 

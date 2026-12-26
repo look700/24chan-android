@@ -808,7 +808,10 @@ private fun PostCard(
                     }
                     val mediaIndex = mediaItems.indexOfFirst { it.postNumber == post.number && it.file.path == file.path }
                     if (videoInline && file.kind == MediaKind.VIDEO) {
-                        ThreadInlineMediaPlayer(boardId, file, mediaRepository)
+                        ThreadInlineMediaPlayer(
+                            boardId, file, mediaRepository,
+                            onOpenFullScreen = { if (mediaIndex >= 0) onOpenMedia(mediaIndex) }
+                        )
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         val displayName = if (showMediaExt) file.name else file.name.substringBeforeLast('.', file.name)

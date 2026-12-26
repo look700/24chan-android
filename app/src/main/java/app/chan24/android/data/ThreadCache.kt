@@ -12,7 +12,7 @@ internal class ThreadCache(context: Context) {
     private val directory = File(context.filesDir, "thread-http-cache").apply { mkdirs() }
     private val preferences = context.getSharedPreferences("thread-http-cache-metadata", Context.MODE_PRIVATE)
     private val settings = context.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
-    private fun paranoia() = settings.getBoolean("paranoia", false)
+    private fun paranoia() = settings.getBoolean("paranoia", false) || settings.getBoolean("paranoia_cleanup_pending", false)
     private fun key(boardId: String, number: Int) = "${boardId}_$number"
     private fun file(boardId: String, number: Int) = File(directory, key(boardId, number) + ".json")
 
