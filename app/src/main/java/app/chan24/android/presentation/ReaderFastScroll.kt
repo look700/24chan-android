@@ -61,10 +61,13 @@ fun BoxScope.FastScrollThumb(
             .width(36.dp)
             .onSizeChanged { trackHeightPx = it.height }
             .alpha(if (visible) 1f else 0f)
-            .then(if (!visible) Modifier else Modifier.pointerInput(itemCount, trackHeightPx) {
+            // Keep the hit area active while the thumb is visually hidden, so users can
+            // start a fast-scroll drag without first having to scroll the list.
+            .pointerInput(itemCount, trackHeightPx) {
                 detectVerticalDragGestures(
                     onDragStart = { offset ->
                         dragging = true
+                        visible = true
                         dragFraction = ((offset.y - thumbHeightPx / 2) / travel.coerceAtLeast(1f)).coerceIn(0f, 1f)
                     },
                     onDragEnd = { dragging = false },
@@ -76,7 +79,7 @@ fun BoxScope.FastScrollThumb(
                         listState.requestScrollToItem(index)
                     }
                 )
-            })
+            }
     ) {
         Box(
             Modifier
