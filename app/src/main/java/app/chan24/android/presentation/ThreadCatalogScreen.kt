@@ -1,5 +1,7 @@
 package app.chan24.android.presentation
 
+import androidx.compose.material.icons.filled.ArrowDropDown
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
