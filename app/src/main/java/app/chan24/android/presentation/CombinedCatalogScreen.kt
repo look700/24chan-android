@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 
@@ -46,7 +47,8 @@ fun CombinedCatalogScreen(
     repository: CatalogRepository,
     mediaRepository: MediaRepository,
     onRefreshBoards: () -> Unit,
-    onOpenThread: (Board, CatalogThread) -> Unit
+    onOpenThread: (Board, CatalogThread) -> Unit,
+    reselectSignal: Int = 0
 ) {
     val library by store.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -57,6 +59,10 @@ fun CombinedCatalogScreen(
     var revision by rememberSaveable { mutableIntStateOf(0) }
     val selectedCatalog = library.catalogs.firstOrNull { it.id == selectedCatalogId }
     val boardById = remember(boards) { boards.associateBy(Board::id) }
+    BackHandler(enabled = selectedCatalogId != null) { selectedCatalogId = null }
+    LaunchedEffect(reselectSignal) {
+        if (reselectSignal > 0) selectedCatalogId = null
+    }
 
     Scaffold(topBar = {
         TopAppBar(

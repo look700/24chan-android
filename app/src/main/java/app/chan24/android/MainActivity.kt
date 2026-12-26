@@ -151,6 +151,7 @@ class MainActivity : FragmentActivity() {
             var settingsCategory by rememberSaveable { mutableStateOf<String?>(null) }
             var returnToFavoritesFeed by rememberSaveable { mutableStateOf(false) }
             var boardReselectionSignal by rememberSaveable { mutableIntStateOf(0) }
+            var favoritesReselectionSignal by rememberSaveable { mutableIntStateOf(0) }
             var openCatalogRequest by rememberSaveable { mutableIntStateOf(0) }
             var pendingTargetPost by rememberSaveable { mutableIntStateOf(0) }
 
@@ -206,6 +207,7 @@ class MainActivity : FragmentActivity() {
                                             if (selectedTab == tab) {
                                                 if (tab == AppTab.BOARDS) boardReselectionSignal++
                                                 if (navigationState.reselectTabReturnsToRoot) {
+                                                    if (tab == AppTab.FAVORITES) favoritesReselectionSignal++
                                                     selectedBoard = null
                                                     selectedThread = 0
                                                     returnToFavoritesFeed = false
@@ -292,6 +294,7 @@ class MainActivity : FragmentActivity() {
                                     },
                                     openCatalogRequest = openCatalogRequest,
                                     onCatalogRequestConsumed = { openCatalogRequest = 0 },
+                                    reselectSignal = favoritesReselectionSignal,
                                     onOpenThread = { selected, thread ->
                                         boardLibraryStore.visit(selected.id, allowHistory = navigationState.historyEnabled)
                                         threadLibraryStore.visitThread(selected.id, thread.id, thread.title,

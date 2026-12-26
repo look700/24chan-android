@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 
@@ -36,7 +37,8 @@ fun FavoritesScreen(
     onOpenBoard: (Board) -> Unit,
     onOpenThread: (Board, app.chan24.android.domain.CatalogThread) -> Unit,
     openCatalogRequest: Int = 0,
-    onCatalogRequestConsumed: () -> Unit = {}
+    onCatalogRequestConsumed: () -> Unit = {},
+    reselectSignal: Int = 0
 ) {
     val boardState by viewModel.state.collectAsStateWithLifecycle()
     val library by store.state.collectAsStateWithLifecycle()
@@ -63,6 +65,17 @@ fun FavoritesScreen(
             section = if (FavoriteSection.CATALOG in visibleSections) FavoriteSection.CATALOG
                 else visibleSections.firstOrNull() ?: FavoriteSection.BOARDS
             onCatalogRequestConsumed()
+        }
+    }
+    BackHandler(enabled = selectedGroup != null) {
+        selectedGroup = null
+        search = ""
+    }
+    LaunchedEffect(reselectSignal) {
+        if (reselectSignal > 0) {
+            selectedGroup = null
+            showBoardPicker = false
+            showGroupDialog = false
         }
     }
 
@@ -185,6 +198,7 @@ fun FavoritesScreen(
                     }
                 }
                 else -> CombinedCatalogScreen(
+                    reselectSignal = reselectSignal,
                     store = combinedCatalogStore,
                     boards = boardState.boards,
                     boardsLoading = boardState.isLoading,
