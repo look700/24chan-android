@@ -23,6 +23,7 @@ fun ThreadCatalogGridCard(
     thread: CatalogThread,
     mediaRepository: MediaRepository,
     bookmarked: Boolean,
+    visited: Boolean,
     collapsed: Boolean,
     onOpen: () -> Unit,
     onBookmark: () -> Unit,
@@ -35,6 +36,10 @@ fun ThreadCatalogGridCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("№ " + thread.id, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (visited) {
+                    Text("Просмотрен", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
                 Spacer(Modifier.weight(1f))
                 Text(thread.postsCount.toString() + " ответов", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)

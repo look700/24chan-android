@@ -53,12 +53,12 @@ class ThreadCatalogViewModel(private val boardId: String, private val repository
         }
     }
 
-    fun visibleThreads(query: String): List<CatalogThread> {
+    fun visibleThreads(query: String, ascending: Boolean = false): List<CatalogThread> {
         val current = mutableState.value
         val filtered = if (query.isBlank()) current.threads else current.threads.filter {
             it.title.contains(query, true) || it.comment.contains(query, true) || it.id.toString().contains(query)
         }
-        return current.sort.order(filtered)
+        return current.sort.order(filtered, ascending)
     }
 
     override fun onCleared() {

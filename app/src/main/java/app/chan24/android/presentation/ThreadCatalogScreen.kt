@@ -19,6 +19,7 @@ import app.chan24.android.domain.CatalogSort
 import app.chan24.android.data.ThreadLibraryStore
 import app.chan24.android.data.MediaRepository
 import app.chan24.android.data.ContentFilterStore
+import app.chan24.android.data.SavedCatalogSearchStore
 import app.chan24.android.data.ContentFilterEvaluator
 import kotlinx.coroutines.delay
 
@@ -31,6 +32,8 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     val settings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
     val contentFilterStore = remember { ContentFilterStore.getInstance(context) }
     val contentFilters by contentFilterStore.state.collectAsStateWithLifecycle()
+    val savedSearchStore = remember { SavedCatalogSearchStore.getInstance(context) }
+    val savedSearches by savedSearchStore.state.collectAsStateWithLifecycle()
     val autoRefreshCatalog = settings.getBoolean("autoRefreshCatalog", false)
     val slowConnection = settings.getBoolean("slowConnection", false)
     LaunchedEffect(autoRefreshCatalog, slowConnection, boardId) {
@@ -43,11 +46,23 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     }
     var search by rememberSaveable(boardId) { mutableStateOf("") }
     var catalogGrid by remember(boardId) { mutableStateOf(settings.getBoolean("catalogGrid", false)) }
+    var sortAscending by rememberSaveable(boardId) { mutableStateOf(settings.getBoolean("catalogSortAscending", false)) }
+    var quickFilter by rememberSaveable(boardId) { mutableIntStateOf(settings.getInt("catalogQuickFilter", 0).coerceIn(0, 2)) }
+    var optionsExpanded by remember { mutableStateOf(false) }
     val catalogColumns = settings.getInt("catalogColumns", 2).coerceIn(2, 4)
     var composeVisible by rememberSaveable(boardId) { mutableStateOf(false) }
-    val threads = remember(state.threads, state.sort, search, contentFilters, boardId) {
+    val threads = remember(state.threads, state.sort, search, contentFilters, boardId, quickFilter, sortAscending, library.readProgress) {
         val evaluator = ContentFilterEvaluator(boardId, contentFilters)
-        viewModel.visibleThreads(search).filterNot(evaluator::isHidden)
+        viewModel.visibleThreads(search, sortAscending)
+            .filter { thread ->
+                val visited = "$boardId/${thread.id}" in library.readProgress
+                when (quickFilter) {
+                    1 -> !visited
+                    2 -> thread.attachments.isNotEmpty()
+                    else -> true
+                }
+            }
+            .filterNot(evaluator::isHidden)
     }
 
     Scaffold(topBar = {
@@ -66,6 +81,53 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     catalogGrid = !catalogGrid
                     settings.edit().putBoolean("catalogGrid", catalogGrid).apply()
                 }) { Text(if (catalogGrid) "Список" else "Сетка") }
+                Box {
+                    TextButton(onClick = { optionsExpanded = true }) { Text("⋮") }
+                    DropdownMenu(expanded = optionsExpanded, onDismissRequest = { optionsExpanded = false }) {
+                        listOf("Все треды", "Не открытые", "С медиа").forEachIndexed { index, title ->
+                            DropdownMenuItem(
+                                text = { Text((if (quickFilter == index) "✓ " else "") + title) },
+                                onClick = {
+                                    quickFilter = index
+                                    settings.edit().putInt("catalogQuickFilter", index).apply()
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(if (sortAscending) "Сначала новые / обратный порядок" else "Обратный порядок") },
+                            onClick = {
+                                sortAscending = !sortAscending
+                                settings.edit().putBoolean("catalogSortAscending", sortAscending).apply()
+                            }
+                        )
+                        if (search.isNotBlank()) {
+                            DropdownMenuItem(
+                                text = { Text("Сохранить поиск") },
+                                onClick = {
+                                    savedSearchStore.save(search, boardId)
+                                    optionsExpanded = false
+                                }
+                            )
+                        }
+                        if (savedSearches.isNotEmpty()) {
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("Сохранённые поиски", fontWeight = FontWeight.SemiBold) },
+                                onClick = {}, enabled = false)
+                            savedSearches.forEach { saved ->
+                                DropdownMenuItem(
+                                    text = { Text(saved.title, maxLines = 1) },
+                                    onClick = { search = saved.query; optionsExpanded = false }
+                                )
+                            }
+                            savedSearches.forEach { saved ->
+                                DropdownMenuItem(
+                                    text = { Text("Удалить: " + saved.title, color = MaterialTheme.colorScheme.error, maxLines = 1) },
+                                    onClick = { savedSearchStore.delete(saved.id) }
+                                )
+                            }
+                        }
+                    }
+                }
                 TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Text("Обновить") }
             }
         )
@@ -111,11 +173,13 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                             gridItems(threads, key = { it.id }) { thread ->
                                 val isCollapsed = (boardId + "/" + thread.id) in contentFilters.collapsedThreads
                                 val bookmarked = library.bookmarks.any { it.boardId == boardId && it.number == thread.id }
+                                val visited = "$boardId/${thread.id}" in library.readProgress
                                 ThreadCatalogGridCard(
                                     boardId = boardId,
                                     thread = thread,
                                     mediaRepository = mediaRepository,
                                     bookmarked = bookmarked,
+                                    visited = visited,
                                     collapsed = isCollapsed,
                                     onOpen = { onOpenThread(thread) },
                                     onBookmark = { libraryStore.toggleBookmark(boardId, thread.id, thread.title) },
@@ -127,6 +191,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     } else LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(threads, key = { it.id }) { thread ->
                             val isCollapsed = (boardId + "/" + thread.id) in contentFilters.collapsedThreads
+                            val visited = "$boardId/${thread.id}" in library.readProgress
                             var menuExpanded by remember(thread.id) { mutableStateOf(false) }
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -142,6 +207,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                     Text(buildString {
                                         append("№ ${thread.id}  ·  ${thread.postsCount} ответов  ·  ${thread.filesCount} файлов")
                                         if (thread.views > 0) append("  ·  ${thread.views} просмотров")
+                                        if (visited) append("  ·  просмотрен")
                                         if (isCollapsed) append("  ·  свёрнут")
                                     }, style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 7.dp))
