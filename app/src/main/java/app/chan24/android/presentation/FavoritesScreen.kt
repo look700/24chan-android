@@ -112,7 +112,7 @@ fun FavoritesScreen(
                 when {
                     selectedGroup != null -> TextButton(onClick = { showBoardPicker = true; pickerSearch = "" }) { Text("Добавить") }
                     section == FavoriteSection.BOARDS -> TextButton(onClick = { showBoardPicker = true; pickerSearch = "" }) { Text("＋") }
-                    section == FavoriteSection.GROUPS -> TextButton(onClick = { groupName = ""; renameGroup = null; showGroupDialog = true }) { Text("＋") }
+                    section == FavoriteSection.GROUPS -> TextButton(onClick = { groupName = ""; showGroupDialog = true }) { Text("＋") }
                 }
             }
         )
