@@ -29,6 +29,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -252,8 +253,22 @@ private fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository: 
 
 @UnstableApi
 @Composable
-private fun Media3PlayerPage(boardId: String, item: ThreadMediaItem, repository: MediaRepository) {
+fun ThreadInlineMediaPlayer(boardId: String, file: MediaAttachment, repository: MediaRepository) {
+    Media3PlayerPage(boardId, ThreadMediaItem(0, file), repository, inline = true)
+}
+
+@UnstableApi
+@Composable
+private fun Media3PlayerPage(
+    boardId: String,
+    item: ThreadMediaItem,
+    repository: MediaRepository,
+    inline: Boolean = false
+) {
     val context = LocalContext.current
+    val settings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    val muteByDefault = settings.getBoolean("muteVideosByDefault", false)
+    val playbackSpeed = settings.getFloat("playbackSpeed", 1f).coerceIn(0.5f, 2f)
     val uri = remember(boardId, item.file.path, repository) {
         repository.localOriginalFile(boardId, item.file.path)?.let { Uri.fromFile(it) }
             ?: repository.resolveMediaUrl(boardId, item.file.path)?.let(Uri::parse)
@@ -268,6 +283,8 @@ private fun Media3PlayerPage(boardId: String, item: ThreadMediaItem, repository:
             val mediaSourceFactory = DefaultMediaSourceFactory(context).setDataSourceFactory(dataSourceFactory)
             ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build().apply {
                 setMediaItem(MediaItem.fromUri(uri))
+                volume = if (item.file.kind != MediaKind.AUDIO && muteByDefault) 0f else 1f
+                setPlaybackParameters(PlaybackParameters(playbackSpeed))
                 playWhenReady = false
                 prepare()
             }
@@ -315,7 +332,13 @@ private fun Media3PlayerPage(boardId: String, item: ThreadMediaItem, repository:
                     }
                 },
                 update = { it.player = exoPlayer },
-                modifier = Modifier.fillMaxWidth().height(if (item.file.kind == MediaKind.AUDIO) 150.dp else 320.dp)
+                modifier = Modifier.fillMaxWidth().height(
+                    when {
+                        inline -> 220.dp
+                        item.file.kind == MediaKind.AUDIO -> 150.dp
+                        else -> 320.dp
+                    }
+                )
             )
         }
         if (item.file.kind == MediaKind.VLC) {

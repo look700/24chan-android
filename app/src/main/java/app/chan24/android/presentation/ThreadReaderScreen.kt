@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -26,6 +28,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import java.util.Date
+import java.util.Locale
+import java.text.SimpleDateFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.media3.common.util.UnstableApi
@@ -45,11 +50,26 @@ fun ThreadReaderScreen(
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val archiveJobs by offlineDownloadManager.jobs.collectAsStateWithLifecycle()
     val myPosts by viewModel.myPostsState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val appPrefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    var preferenceRevision by remember { mutableIntStateOf(0) }
+    DisposableEffect(appPrefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> preferenceRevision++ }
+        appPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { appPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val disableMedia = remember(preferenceRevision) { appPrefs.getBoolean("disableMedia", false) }
+    val hideMediaInFeed = remember(preferenceRevision) { appPrefs.getBoolean("readingHideMedia", false) }
+    val expandThreads = remember(preferenceRevision) { appPrefs.getBoolean("expandThreads", false) }
+    val showMediaExt = remember(preferenceRevision) { appPrefs.getBoolean("showMediaExt", false) }
+    val showMediaSize = remember(preferenceRevision) { appPrefs.getBoolean("showMediaSize", false) }
+    val videoInline = remember(preferenceRevision) { appPrefs.getBoolean("videoInline", false) }
+    val metrics = LocalReaderMetrics.current
     val archiveJob = archiveJobs.firstOrNull { it.boardId == state.boardId && it.threadNumber == state.threadNumber }
     val archivePreparing = offlineDownloadManager.isPreparing(state.boardId, state.threadNumber)
     val progressKey = "${state.boardId}/${state.threadNumber}"
-    val mediaItems = remember(state.posts) {
-        state.posts.flatMap { post ->
+    val mediaItems = remember(state.posts, disableMedia) {
+        if (disableMedia) emptyList() else state.posts.flatMap { post ->
             post.files.filter { it.kind in setOf(MediaKind.IMAGE, MediaKind.GIF, MediaKind.VIDEO, MediaKind.VLC, MediaKind.AUDIO) }
                 .map { ThreadMediaItem(post.number, it) }
         }
@@ -201,7 +221,7 @@ fun ThreadReaderScreen(
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(metrics.threadPostSpacing.dp)
             ) {
                 items(visiblePosts, key = { it.number }) { post ->
                     PostCard(
@@ -211,6 +231,11 @@ fun ThreadReaderScreen(
                         mediaItems = mediaItems,
                         isOwnPost = post.number in ownPostNumbers,
                         isReplyToOwnPost = post.references.any { it in ownPostNumbers },
+                        hideMediaInFeed = disableMedia || hideMediaInFeed,
+                        expandMedia = expandThreads,
+                        showMediaExt = showMediaExt,
+                        showMediaSize = showMediaSize,
+                        videoInline = videoInline,
                         onNavigateToPost = { target ->
                             val index = visiblePosts.indexOfFirst { it.number == target }
                             if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
@@ -278,11 +303,17 @@ private fun PostCard(
     mediaItems: List<ThreadMediaItem>,
     isOwnPost: Boolean,
     isReplyToOwnPost: Boolean,
+    hideMediaInFeed: Boolean,
+    expandMedia: Boolean,
+    showMediaExt: Boolean,
+    showMediaSize: Boolean,
+    videoInline: Boolean,
     onNavigateToPost: (Int) -> Unit,
     onOpenMedia: (Int) -> Unit,
     onSaveMedia: (app.chan24.android.domain.MediaAttachment, Int) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val metrics = LocalReaderMetrics.current
     var spoilersRevealed by remember(post.number) { mutableStateOf(false) }
     val hasSpoilers = remember(post.html) {
         post.html.contains("spoiler", ignoreCase = true) ||
@@ -300,7 +331,7 @@ private fun PostCard(
     }
 
     ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Column(Modifier.padding(metrics.cardPadding.dp), verticalArrangement = Arrangement.spacedBy(metrics.postElementSpacing.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -316,51 +347,84 @@ private fun PostCard(
                     if (isOwnPost) Text("МОЙ ПОСТ", style = MaterialTheme.typography.labelSmall, color = colors.primary)
                     else if (isReplyToOwnPost) Text("ОТВЕТ НА МОЙ ПОСТ", style = MaterialTheme.typography.labelSmall, color = colors.tertiary)
                 }
-                Text(post.date, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(
+                    formatPostDate(post, metrics.relativeTime, metrics.dateUS),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = metrics.metadataFontSize.sp,
+                        fontFamily = metrics.fontFamily
+                    ),
+                    color = colors.onSurfaceVariant
+                )
             }
             if (post.subject.isNotBlank()) {
                 Text(post.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             if (richText.isNotEmpty()) {
-                Text(richText, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    richText,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = metrics.postFontSize.sp,
+                        fontFamily = metrics.fontFamily,
+                        fontWeight = if (metrics.lightFont) FontWeight.Light else FontWeight.Normal
+                    )
+                )
             }
             if (hasSpoilers) {
                 TextButton(onClick = { spoilersRevealed = !spoilersRevealed }) {
                     Text(if (spoilersRevealed) "Скрыть спойлеры" else "Показать спойлеры")
                 }
             }
-            if (post.files.isNotEmpty()) {
+            if (post.files.isNotEmpty() && !hideMediaInFeed) {
                 HorizontalDivider()
                 post.files.forEach { file ->
                     if (file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF) {
                         val mediaIndex = mediaItems.indexOfFirst {
                             it.postNumber == post.number && it.file.path == file.path
                         }
-                        MediaThumbnail(boardId, file, mediaRepository) {
+                        MediaThumbnail(
+                            boardId, file, mediaRepository,
+                            expanded = expandMedia,
+                            thumbSize = metrics.thumbSize,
+                            blur = metrics.blurThumbs
+                        ) {
                             if (mediaIndex >= 0) onOpenMedia(mediaIndex)
                         }
                     }
+                    val mediaIndex = mediaItems.indexOfFirst { it.postNumber == post.number && it.file.path == file.path }
+                    if (videoInline && file.kind == MediaKind.VIDEO) {
+                        ThreadInlineMediaPlayer(boardId, file, mediaRepository)
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        val mediaIndex = mediaItems.indexOfFirst { it.postNumber == post.number && it.file.path == file.path }
-                        Text(file.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                        if (mediaIndex >= 0 && file.kind in setOf(MediaKind.VIDEO, MediaKind.VLC, MediaKind.AUDIO)) {
+                        val displayName = if (showMediaExt) file.name else file.name.substringBeforeLast('.', file.name)
+                        Text(displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        if (mediaIndex >= 0 && file.kind in setOf(MediaKind.VIDEO, MediaKind.VLC, MediaKind.AUDIO) &&
+                            !(videoInline && file.kind == MediaKind.VIDEO)) {
                             TextButton(onClick = { onOpenMedia(mediaIndex) }) { Text(if (file.kind == MediaKind.AUDIO) "Слушать" else "Смотреть") }
                         }
                         TextButton(onClick = { onSaveMedia(file, post.number) }) { Text("Сохранить") }
-                        Text(
-                            buildString {
-                                if (file.width > 0 && file.height > 0) append("${file.width}×${file.height}")
-                                if (file.sizeKb > 0) {
-                                    if (isNotEmpty()) append(" · ")
-                                    append("${file.sizeKb} КБ")
-                                }
-                                if (isEmpty()) append(file.kind.name)
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant
-                        )
+                        if (showMediaSize) {
+                            Text(
+                                buildString {
+                                    if (file.width > 0 && file.height > 0) append("${file.width}×${file.height}")
+                                    if (file.sizeKb > 0) {
+                                        if (isNotEmpty()) append(" · ")
+                                        append("${file.sizeKb} КБ")
+                                    }
+                                    if (isEmpty()) append(file.kind.name)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
                     }
                 }
+            }
+            if (metrics.showReactions && (post.likes != null || post.dislikes != null)) {
+                Text(
+                    "👍 " + (post.likes ?: 0) + " · 👎 " + (post.dislikes ?: 0),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = metrics.metadataFontSize.sp),
+                    color = colors.onSurfaceVariant
+                )
             }
             if (post.references.isNotEmpty()) {
                 HorizontalDivider()
@@ -390,10 +454,14 @@ private fun MediaThumbnail(
     boardId: String,
     file: app.chan24.android.domain.MediaAttachment,
     repository: MediaRepository,
+    expanded: Boolean,
+    thumbSize: Int,
+    blur: Boolean,
     onClick: () -> Unit
 ) {
     val imagePath = file.thumbnail.ifBlank { file.path }
-    val maxDimensionPx = with(LocalDensity.current) { 220.dp.roundToPx() }
+    val displaySize = if (expanded) maxOf(thumbSize, 320) else thumbSize
+    val maxDimensionPx = with(LocalDensity.current) { displaySize.dp.roundToPx() }
     val bitmap by produceState<android.graphics.Bitmap?>(null, boardId, imagePath, maxDimensionPx, repository) {
         value = try {
             val bytes = repository.loadThumbnail(boardId, imagePath)
@@ -410,12 +478,14 @@ private fun MediaThumbnail(
         Image(
             bitmap = bitmap!!.asImageBitmap(),
             contentDescription = file.name,
-            modifier = Modifier.sizeIn(maxWidth = 220.dp, maxHeight = 220.dp).clickable(onClick = onClick),
+            modifier = Modifier.sizeIn(maxWidth = displaySize.dp, maxHeight = displaySize.dp)
+                .then(if (blur) Modifier.blur(14.dp) else Modifier)
+                .clickable(onClick = onClick),
             contentScale = androidx.compose.ui.layout.ContentScale.Fit
         )
     } else {
         Surface(
-            modifier = Modifier.size(112.dp).clickable(onClick = onClick),
+            modifier = Modifier.size(displaySize.dp).clickable(onClick = onClick),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             color = MaterialTheme.colorScheme.surfaceVariant
         ) {
@@ -427,6 +497,18 @@ private fun MediaThumbnail(
 }
 
 
+
+private fun formatPostDate(post: ThreadPost, relative: Boolean, dateUS: Boolean): String {
+    if (post.timestamp <= 0L) return post.date
+    val millis = if (post.timestamp < 10_000_000_000L) post.timestamp * 1000L else post.timestamp
+    if (relative) {
+        return android.text.format.DateUtils.getRelativeTimeSpanString(
+            millis, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS
+        ).toString()
+    }
+    val pattern = if (dateUS) "MM/dd/yyyy, h:mm a" else "dd.MM.yyyy, HH:mm"
+    return SimpleDateFormat(pattern, if (dateUS) Locale.US else Locale.getDefault()).format(Date(millis))
+}
 
 private fun decodeThumbnail(bytes: ByteArray, maxDimensionPx: Int): android.graphics.Bitmap? {
     if (maxDimensionPx <= 0 || bytes.isEmpty()) return null

@@ -11,9 +11,9 @@ The iOS application is the product specification. New Android features must be c
 
 | iOS area | Android status at audit base | Required parity work |
 |---|---|---|
-| Appearance and themes | Missing; system Material palette only | Port all six established iOS themes, typography, spacing, surfaces, contrast and per-theme controls through one shared theme engine. |
+| Appearance and themes | Core theme engine and settings controls ported in the next batch; per-screen visual parity still needs regression work | Verify all six palettes, typography, spacing, surfaces, contrast and classic full-bleed layouts across every screen. | |
 | Catalogs | Partial; grid toggle exists | Add persisted grid column count, initial sort/layout parity and verify that each control changes the actual catalog. |
-| Media and media library | Partial | Add all iOS media controls (thread/reply/gallery expansion, extension/size labels, inline video, mute default, playback speed, text-only mode); separate media-library preferences from playback settings and make every preference effective. |
+| Media and media library | Partial; thread-level controls are now wired for text-only mode, feed hiding, image expansion, file extension/size, inline MP4, mute/speed, date/time, reactions and thumbnail appearance | Complete reply-branch and gallery expansion behavior; verify every media type and setting on device. |
 | Navigation and panels | Partial | Match system/custom bottom navigation choice, auto-hide of bottom and top bars, reselect-to-root behavior, tab order/visibility and nested sections. |
 | Reading | Partial | Add reading density; verify hide-media, catalog/post auto-refresh cadence and top-bar scroll behavior against iOS. |
 | Content filters | Partial; NSFW board toggle exists | Port hidden words, content rules, exceptions, hidden/collapsed thread management and reset actions. |
@@ -47,11 +47,11 @@ Remaining differences to close:
 
 ## Other observed implementation gaps
 
-- Media library currently uses a simple list rather than the iOS card/grid presentation; card sizing and file/source visibility preferences need to control actual rendering.
+- Media library currently uses a simple list rather than the iOS card/grid presentation; card sizing currently changes row height, not a true adaptive grid. Convert it to the iOS-style media grid and preview cards.
 - Media-library cached/downloaded items are currently scoped more narrowly than iOS (which indexes saved-library threads, archives, bookmarks, collections, history and open threads, with archive/cache sources separated).
 - The Android fullscreen viewer has image zoom/paging and Media3 playback integration, but gesture parity, local saved-file viewer navigation, drag-to-dismiss and GIF animation need device verification.
 - Thread reader still needs the iOS reverse-reference/reply-count and replies-sheet workflow, plus full contextual actions and media expansion behavior.
-- The current theme and settings infrastructure must be shared across all screens; avoid isolated per-screen styling.
+- The shared theme engine now exists, but several catalog/library/navigation screens still need their card spacing, post surfaces, borders, typography and full-bleed behavior brought onto the shared metrics.
 
 ## Work order
 

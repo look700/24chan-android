@@ -200,9 +200,7 @@ fun SettingsCategoryScreen(
                     PreferenceToggle("Режим паранойи", bool("paranoia", false), { setBool("paranoia", it) })
                     PreferenceInfo("При включении отключения истории очистка уже сохранённых записей и запрет новых записей будут связаны с хранилищем в следующем этапе.")
                 }
-                "appearance" -> {
-                    PreferenceInfo("Стили iOS для переноса: Двач классический, 4chan классический, Modern, AMOLED / Midnight, Terminal / Retro и Paper / Editorial. Пока используется системная палитра Android; здесь будет единый движок оформления.")
-                }
+                "appearance" -> AppearanceSettingsContent()
                 "security" -> PreferenceInfo("Биометрическая блокировка и защита содержимого при сворачивании приложения пока не подключены. Переключатель не показываем, чтобы не создавать ложное ощущение защиты.")
                 "storage" -> {
                     if (showOfflineArchives) {
