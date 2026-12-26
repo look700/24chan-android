@@ -661,6 +661,25 @@ private fun PostCard(
                     }
                 }
             }
+            val flagEmoji = remember(post.countryCode) { countryFlagEmoji(post.countryCode) }
+            val metaParts = listOfNotNull(
+                flagEmoji ?: post.countryName,
+                post.boardFlagName ?: post.boardFlagCode,
+                post.posterId?.let { "ID: $it" },
+                post.capcode?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }
+            )
+            if (metaParts.isNotEmpty()) {
+                Text(
+                    metaParts.joinToString("  ·  "),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = metrics.metadataFontSize.sp,
+                        fontFamily = metrics.fontFamily
+                    ),
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
             if (post.subject.isNotBlank()) {
                 Text(post.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
@@ -756,14 +775,6 @@ private fun PostCard(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                 ) { Text(replyCountLabel(replyCount)) }
             }
-            if (post.posterId != null || post.countryName != null || post.capcode != null) {
-                Text(
-                    listOfNotNull(post.posterId?.let { "ID: $it" }, post.countryName, post.capcode)
-                        .joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant
-                )
-            }
         }
     }
 }
@@ -855,4 +866,13 @@ private fun formatArchiveBytes(bytes: Long): String = when {
     bytes < 1024L * 1024L -> String.format("%.1f КБ", bytes / 1024.0)
     bytes < 1024L * 1024L * 1024L -> String.format("%.1f МБ", bytes / (1024.0 * 1024.0))
     else -> String.format("%.2f ГБ", bytes / (1024.0 * 1024.0 * 1024.0))
+}
+
+/** Two-letter ISO country code to a flag emoji (regional indicators); null for XX or invalid codes. */
+internal fun countryFlagEmoji(code: String?): String? {
+    val value = code?.trim().orEmpty()
+    if (value.length != 2 || value.equals("XX", ignoreCase = true)) return null
+    if (!value.all { it in 'A'..'Z' || it in 'a'..'z' }) return null
+    val upper = value.uppercase()
+    return String(Character.toChars(0x1F1E6 + (upper[0] - 'A'))) + String(Character.toChars(0x1F1E6 + (upper[1] - 'A')))
 }

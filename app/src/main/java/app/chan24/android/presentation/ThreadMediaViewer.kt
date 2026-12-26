@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -124,6 +125,27 @@ fun ThreadMediaViewer(
                             color = Color.LightGray,
                             style = MaterialTheme.typography.labelSmall
                         )
+                    }
+                    val viewerContext = LocalContext.current
+                    val searchable = current?.file?.kind == MediaKind.IMAGE || current?.file?.kind == MediaKind.GIF
+                    var searchMenu by remember { mutableStateOf(false) }
+                    if (searchable) {
+                        Box {
+                            TextButton(
+                                onClick = { searchMenu = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) { Text("Поиск", color = Color.White) }
+                            DropdownMenu(expanded = searchMenu, onDismissRequest = { searchMenu = false }) {
+                                DropdownMenuItem(text = { Text("Найти похожее в Google") }, onClick = {
+                                    searchMenu = false
+                                    openReverseSearch(viewerContext, boardId, current, google = true)
+                                })
+                                DropdownMenuItem(text = { Text("Найти похожее в Яндексе") }, onClick = {
+                                    searchMenu = false
+                                    openReverseSearch(viewerContext, boardId, current, google = false)
+                                })
+                            }
+                        }
                     }
                     TextButton(
                         onClick = onDismiss,
@@ -440,4 +462,25 @@ private fun decodeViewerImage(bytes: ByteArray, maxDimension: Int): Bitmap? {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
     )
+}
+
+/** Opens the public image URL in a reverse-image-search engine, matching the iOS viewer menu. */
+private fun openReverseSearch(
+    context: android.content.Context,
+    boardId: String,
+    item: ThreadMediaItem?,
+    google: Boolean
+) {
+    val imageUrl = item?.let { app.chan24.android.data.MediaUrlResolver.resolve(boardId, it.file.path) } ?: return
+    val target = if (google) {
+        Uri.parse("https://lens.google.com/upload").buildUpon()
+            .appendQueryParameter("url", imageUrl.toString())
+    } else {
+        Uri.parse("https://yandex.com/images/search").buildUpon()
+            .appendQueryParameter("rpt", "imageview")
+            .appendQueryParameter("url", imageUrl.toString())
+    }.build()
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 }
