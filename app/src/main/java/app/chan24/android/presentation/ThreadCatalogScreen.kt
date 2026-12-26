@@ -3,7 +3,6 @@ package app.chan24.android.presentation
 import androidx.compose.material.icons.filled.ArrowDropDown
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -240,38 +239,6 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                 thread.attachments.filter { attachment -> attachment.name.substringAfterLast(".", "").lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "avif") }
                                     .take(4).map { attachment -> MediaAttachment(path = attachment.url, thumbnail = attachment.thumbnailUrl, name = attachment.name, sizeKb = attachment.sizeKb, width = attachment.width, height = attachment.height) }
                             }
-                            val swipeState = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
-                                when (value) {
-                                    SwipeToDismissBoxValue.StartToEnd -> { libraryStore.toggleBookmark(boardId, thread.id, thread.title); false }
-                                    SwipeToDismissBoxValue.EndToStart -> { contentFilterStore.hideThread(boardId, thread.id); true }
-                                    else -> false
-                                }
-                            })
-                            SwipeToDismissBox(
-                                state = swipeState,
-                                backgroundContent = {
-                                    val toBookmark = swipeState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-                                    val idle = swipeState.dismissDirection == SwipeToDismissBoxValue.Settled
-                                    Box(
-                                        Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 5.dp)
-                                            .background(
-                                                when {
-                                                    idle -> androidx.compose.ui.graphics.Color.Transparent
-                                                    toBookmark -> MaterialTheme.colorScheme.primaryContainer
-                                                    else -> MaterialTheme.colorScheme.errorContainer
-                                                },
-                                                androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-                                            )
-                                            .padding(horizontal = 20.dp),
-                                        contentAlignment = if (toBookmark) androidx.compose.ui.Alignment.CenterStart else androidx.compose.ui.Alignment.CenterEnd
-                                    ) {
-                                        if (!idle) Icon(
-                                            if (toBookmark) Icons.Filled.Bookmark else Icons.Filled.VisibilityOff,
-                                            contentDescription = if (toBookmark) "В закладки" else "Скрыть тред"
-                                        )
-                                    }
-                                }
-                            ) {
                             ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)) {
                                 Column(Modifier.fillMaxWidth().clickable { onOpenThread(thread) }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -310,7 +277,6 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                         }
                                     }
                                 }
-                            }
                             }
                         }
                     }
