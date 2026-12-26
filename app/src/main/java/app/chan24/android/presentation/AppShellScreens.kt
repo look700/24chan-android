@@ -179,6 +179,7 @@ fun SettingsCategoryScreen(
                 CombinedCatalogStore.getInstance(context).reload()
                 MyPostsStore.getInstance(context).reload()
                 SavedCatalogSearchStore.getInstance(context).reload()
+                httpClient.setSlowConnection(prefs.getBoolean("slowConnection", false))
                 revision++
                 backupStatus = "Восстановлено значений: " + result.restoredValues +
                     " · разделов: " + result.restoredStores.size
