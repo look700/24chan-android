@@ -1,6 +1,19 @@
 package app.chan24.android.presentation
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -109,7 +122,7 @@ fun SettingsHomeScreen(onOpenCategory: (String) -> Unit) {
     }
 }
 
-private fun settingsIcon(id: String) = with(androidx.compose.material.icons.Icons.Filled) {
+private fun settingsIcon(id: String): androidx.compose.ui.graphics.vector.ImageVector = with(Icons.Filled) {
     when (id) {
         "appearance" -> Palette
         "catalog" -> GridView
