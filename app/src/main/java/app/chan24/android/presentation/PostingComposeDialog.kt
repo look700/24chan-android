@@ -423,7 +423,8 @@ private fun TwoChanPostingDialog(
                                                     draftReady = false
                                                     activeDraftId = null
                                                 }
-                                                draftStore.delete(record.id)
+                                                runCatching { draftStore.delete(record.id) }
+                                                    .onFailure { message = it.localizedMessage ?: "Не удалось удалить черновик." }
                                                 draftRecords = draftStore.records(board, thread)
                                                 if (activeDraftId == null && !paranoia) {
                                                     val next = draftRecords.firstOrNull()
@@ -467,12 +468,15 @@ private fun TwoChanPostingDialog(
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        runCatching { draftStore.rename(record.id, renameValue) }
-                            .onFailure { message = it.localizedMessage }
-                        draftRecords = draftStore.records(board, thread)
-                        if (activeDraftId == record.id) activeDraftTitle = renameValue.trim().take(40).ifBlank { "Черновик" }
-                        renameTarget = null
-                        showDraftLibrary = true
+                        val result = runCatching { draftStore.rename(record.id, renameValue) }
+                        if (result.isSuccess) {
+                            draftRecords = draftStore.records(board, thread)
+                            if (activeDraftId == record.id) activeDraftTitle = renameValue.trim().take(40).ifBlank { "Черновик" }
+                            renameTarget = null
+                            showDraftLibrary = true
+                        } else {
+                            message = result.exceptionOrNull()?.localizedMessage ?: "Не удалось переименовать черновик."
+                        }
                     }
                 }) { Text("Сохранить") }
             },
@@ -514,13 +518,30 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                     WebView(ctx).apply {
                         webView=this
                         val defaultName = context.getSharedPreferences("app-settings",0).getString("fourChanPostName","").orEmpty()
-                        val paranoia = context.getSharedPreferences("app-settings",0).getBoolean("paranoia",false)
                         addJavascriptInterface(object {
                             @JavascriptInterface fun saveDraft(text:String,name:String,subject:String) {
-                                if(paranoia) return
-                                draftPrefs.edit().putString(draftKey,org.json.JSONObject().put("text",text).put("name",name).put("subject",subject).toString()).apply()
-                                if(name.isNotBlank() && !name.equals("anonymous",true)) {
-                                    context.getSharedPreferences("app-settings",0).edit().putString("fourChanBoardName:"+board,name).apply()
+                                val settingsPrefs = context.getSharedPreferences("app-settings", 0)
+                                val boardNameKey = "fourChanBoardName:" + board
+                                if (settingsPrefs.getBoolean("paranoia", false)) {
+                                    draftPrefs.edit().remove(draftKey).apply()
+                                    settingsPrefs.edit().remove(boardNameKey).apply()
+                                    return
+                                }
+                                val cleanText = text.trim()
+                                val cleanName = name.trim()
+                                val cleanSubject = subject.trim()
+                                if (cleanText.isEmpty() && cleanName.isEmpty() && cleanSubject.isEmpty()) {
+                                    draftPrefs.edit().remove(draftKey).apply()
+                                } else {
+                                    draftPrefs.edit().putString(
+                                        draftKey,
+                                        org.json.JSONObject().put("text", text).put("name", name).put("subject", subject).toString()
+                                    ).apply()
+                                }
+                                if (cleanName.isNotEmpty() && !cleanName.equals("anonymous", true)) {
+                                    settingsPrefs.edit().putString(boardNameKey, cleanName).apply()
+                                } else {
+                                    settingsPrefs.edit().remove(boardNameKey).apply()
                                 }
                             }
                         },"Chan24Android")
@@ -556,10 +577,14 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                                     }
                                 }
                                 if (confirmedSubmission) return
-                                val saved = runCatching { org.json.JSONObject(draftPrefs.getString(draftKey,"{}") ?: "{}") }.getOrNull()
+                                val paranoia = context.getSharedPreferences("app-settings", 0).getBoolean("paranoia", false)
+                                val saved = if (paranoia) null else runCatching {
+                                    org.json.JSONObject(draftPrefs.getString(draftKey, "{}") ?: "{}")
+                                }.getOrNull()
                                 val savedText = saved?.optString("text").orEmpty().ifBlank { initialText }
                                 val savedName = saved?.optString("name").orEmpty().ifBlank {
-                                    context.getSharedPreferences("app-settings",0).getString("fourChanBoardName:"+board,defaultName).orEmpty()
+                                    if (paranoia) defaultName else
+                                        context.getSharedPreferences("app-settings",0).getString("fourChanBoardName:"+board,defaultName).orEmpty()
                                 }
                                 val savedSubject = saved?.optString("subject").orEmpty()
                                 val values = org.json.JSONArray().put(savedText).put(savedName).put(savedSubject).toString()

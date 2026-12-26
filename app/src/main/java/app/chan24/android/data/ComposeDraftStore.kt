@@ -110,7 +110,9 @@ class ComposeDraftStore private constructor(context: Context) {
                 throw IOException("Сохранено слишком много черновиков. Удалите ненужные и попробуйте снова.")
             }
             val newBytes = attachments.sumOf { it.bytes.size.toLong() }
-            if (attachments.size > PostingValidation.MAX_FILES || newBytes > PostingValidation.MAX_TOTAL_BYTES) {
+            if (attachments.any { it.bytes.isEmpty() } ||
+                attachments.size > PostingValidation.MAX_FILES || newBytes > PostingValidation.MAX_TOTAL_BYTES
+            ) {
                 throw IOException("Вложения черновика превышают лимит 4 файлов или 40 МБ.")
             }
             val otherBytes = records.filterNot { it.id == identifier }.sumOf { it.totalAttachmentBytes }
@@ -190,8 +192,9 @@ class ComposeDraftStore private constructor(context: Context) {
                 } else {
                     val file = File(folder, item.fileName)
                     val bytes = runCatching {
-                        if (!file.isFile || file.length() != item.byteCount.toLong()) null
-                        else file.readBytes().takeIf { it.size == item.byteCount }
+                        AtomicFile(file).openRead().use { input ->
+                            input.readBytes().takeIf { it.size == item.byteCount }
+                        }
                     }.getOrNull()
                     if (bytes == null) missing++ else {
                         loaded += PostingAttachment(item.name, item.mime, bytes, item.id)
@@ -231,7 +234,7 @@ class ComposeDraftStore private constructor(context: Context) {
     }
 
     private fun readRecords(): List<ComposeSavedDraft>? {
-        if (!indexFile.exists()) return emptyList()
+        if (!indexFile.exists() && !File(indexFile.path + ".bak").exists()) return emptyList()
         return runCatching {
             val array = JSONArray(atomicIndex.openRead().use { String(it.readBytes(), Charsets.UTF_8) })
             buildList {
@@ -309,9 +312,10 @@ class ComposeDraftStore private constructor(context: Context) {
         }
         var stream: FileOutputStream? = null
         try {
-            stream = atomicIndex.startWrite()
-            stream.write(array.toString().toByteArray(Charsets.UTF_8))
-            atomicIndex.finishWrite(stream)
+            val output = atomicIndex.startWrite()
+            stream = output
+            output.write(array.toString().toByteArray(Charsets.UTF_8))
+            atomicIndex.finishWrite(output)
             mutableRevision.value++
         } catch (error: Exception) {
             stream?.let { atomicIndex.failWrite(it) }
@@ -323,9 +327,10 @@ class ComposeDraftStore private constructor(context: Context) {
         val atomic = AtomicFile(target)
         var stream: FileOutputStream? = null
         try {
-            stream = atomic.startWrite()
-            stream.write(bytes)
-            atomic.finishWrite(stream)
+            val output = atomic.startWrite()
+            stream = output
+            output.write(bytes)
+            atomic.finishWrite(output)
         } catch (error: Exception) {
             stream?.let { atomic.failWrite(it) }
             throw error
@@ -342,7 +347,7 @@ class ComposeDraftStore private constructor(context: Context) {
     }
 
     private fun cleanupOrphanedFolders(records: List<ComposeSavedDraft>) {
-        if (!indexFile.exists() || readRecords() == null) return
+        if ((!indexFile.exists() && !File(indexFile.path + ".bak").exists()) || readRecords() == null) return
         val retained = records.mapTo(mutableSetOf()) { it.id }
         root.listFiles()?.filter { it.isDirectory }?.forEach { folder ->
             if (folder.name !in retained && isSafeId(folder.name)) folder.deleteRecursively()

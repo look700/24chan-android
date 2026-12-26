@@ -21,7 +21,7 @@ The iOS application is the product specification. New Android features must be c
 | App protection | Missing | Implement Android biometric/device-credential lock and secure app-switcher/capture behavior where Android permits; do not expose nonfunctional toggles. |
 | Storage and cleanup | Partial | Offline archive manager exists. Port storage accounting, cache controls, read-mark reset and safe deletion semantics, retaining shared archive media. |
 | Backup | Missing | Implement versioned export/import with migration and conflict/error handling; exclude site sessions and sensitive transient state just as iOS does. |
-| Posting | Native 2ch and 4chan composers; 2ch now has multiple named drafts, durable attachment bytes, restore/rename/delete, atomic storage and iOS-aligned 50-draft / 200 MiB limits | Verify full composer lifecycle on device; finish 4chan draft parity and validate all CAPTCHA/session/uncertain-submission edge cases. |
+| Posting | Native 2ch and 4chan composers; 2ch has multiple named drafts, durable attachment bytes, restore/rename/delete, atomic storage and iOS-aligned 50-draft / 200 MiB limits; 4chan draft and per-board name storage now honor paranoia mode and clear empty values | Verify full composer lifecycle on device and validate all CAPTCHA/session/uncertain-submission edge cases. |
 | Help and about | Missing/partial | Port FAQ, error log, licenses, build/version details and app disclaimer. |
 
 ## Media library placement and sections
@@ -40,7 +40,8 @@ The iOS index also deduplicates media by canonical URL and retains all source-th
 The Android app already has a native 2ch composer with emoji CAPTCHA/passcode flow, multipart posting, attachment validation, draft text fields and an uncertain-submission guard. It also opens the official 4chan site in an embedded WebView with file chooser, cookies, text draft restoration and a submission-review guard.
 
 Remaining differences to close:
-- The Android 2ch draft store now uses a no-backup private directory, atomic index and attachment writes, safe orphan cleanup, multiple named drafts, attachment restore, per-draft 4-file / 40 MiB limits, and global 50-draft / 200 MiB limits. Verify behavior through rotation, process death, low storage and corrupted-index scenarios on device.
+- The Android 2ch draft store now uses a no-backup private directory, atomic index and attachment writes, recovery of AtomicFile backup copies, safe orphan cleanup, multiple named drafts, attachment restore, per-draft 4-file / 40 MiB limits, and global 50-draft / 200 MiB limits. Corrupt metadata is retained rather than triggering destructive cleanup. Verify behavior through rotation, process death, low storage and corrupted-index scenarios on device.
+- The 4chan composer now skips draft/name restoration in paranoia mode, removes stored draft and board-name values when privacy mode is active, and clears empty drafts/names instead of retaining stale values.
 - The 4chan settings actions must affect only 4chan draft/name/session data and must not clear unrelated website data or remove submission-safety markers.
 - Verify Android metadata stripping, 2ch CAPTCHA retry/error handling, pass-session status, 4chan file chooser, cookies, and manual confirmation against iOS behavior.
 - Do not automatically retry an ambiguous POST. Preserve the review gate until the user checks the thread.
