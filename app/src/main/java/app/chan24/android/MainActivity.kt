@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
                                                 settingsCategory = null
                                             }
                                         },
-                                        icon = { Text(tab.symbol, style = MaterialTheme.typography.titleMedium) },
+                                        icon = { AppTabIcon(tab) },
                                         label = { Text(tab.title, maxLines = 1) },
                                         alwaysShowLabel = true
                                     )
@@ -208,8 +208,6 @@ class MainActivity : ComponentActivity() {
                                         returnToFavoritesFeed = true
                                     }
                                 )
-                                AppTab.MY_POSTS -> MyPostsScreen(myPostsStore, openMyPost)
-                                AppTab.REPLIES -> MyPostRepliesScreen(myPostsStore, openMyPost)
                                 AppTab.MEDIA -> MediaLibraryScreen(
                                     savedMediaStore, threadLibraryStore, threadRepository, mediaRepository,
                                     offlineArchiveStore, openLibraryThread
