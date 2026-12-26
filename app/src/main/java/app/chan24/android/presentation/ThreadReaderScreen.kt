@@ -125,13 +125,42 @@ fun ThreadReaderScreen(
     var query by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf("") }
     var showFilteredPosts by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var mediaOnly by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
-    val filterEvaluator = remember(state.boardId, contentFilters) { ContentFilterEvaluator(state.boardId, contentFilters) }
-    val hiddenPostIds = remember(state.posts, contentFilters, state.boardId) {
-        state.posts.asSequence().filter(filterEvaluator::isHidden).map { it.number }.toSet()
-    }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val postLookup = remember(state.posts) { ThreadPostLookupBuilder.build(state.posts) }
+    // Filtering, regex evaluation, reply indexing and text search can be expensive on
+    // large threads. Keep all of that work off the UI thread and cancel stale results
+    // automatically when posts, filters or the search query change.
+    val derivedReaderData by produceState(
+        initialValue = ReaderDerivedData(
+            hiddenPostIds = emptySet(),
+            postLookup = ThreadPostLookup(emptyMap(), emptyMap(), null),
+            visiblePosts = emptyList()
+        ),
+        state.posts,
+        contentFilters,
+        state.boardId,
+        query,
+        showFilteredPosts,
+        mediaOnly
+    ) {
+        value = withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val evaluator = ContentFilterEvaluator(state.boardId, contentFilters)
+            val hidden = state.posts.asSequence()
+                .filter(evaluator::isHidden)
+                .map { it.number }
+                .toSet()
+            val lookup = ThreadPostLookupBuilder.build(state.posts)
+            val visible = state.posts.filter { post ->
+                (showFilteredPosts || post.number !in hidden) &&
+                    (!mediaOnly || post.files.isNotEmpty()) &&
+                    ThreadPostSearch.matches(post, query)
+            }
+            ReaderDerivedData(hidden, lookup, visible)
+        }
+    }
+    val hiddenPostIds = derivedReaderData.hiddenPostIds
+    val postLookup = derivedReaderData.postLookup
+    val visiblePosts = derivedReaderData.visiblePosts
     var branchRoot by remember { mutableStateOf<BranchNode?>(null) }
     var branchPath by remember { mutableStateOf<List<BranchNode>>(emptyList()) }
     fun openBranch(node: BranchNode) {
@@ -141,13 +170,6 @@ fun ThreadReaderScreen(
     fun navigateBranch(node: BranchNode) {
         val initial = branchRoot ?: return
         branchPath = BranchNavigationPath.updated(branchPath, initial, node)
-    }
-    val visiblePosts = remember(state.posts, query, hiddenPostIds, showFilteredPosts, mediaOnly, postLookup) {
-        state.posts.filter { post ->
-            (showFilteredPosts || post.number !in hiddenPostIds) &&
-                (!mediaOnly || post.files.isNotEmpty()) &&
-                ThreadPostSearch.matches(post, query)
-        }
     }
 
     LaunchedEffect(state.posts) {
@@ -917,3 +939,10 @@ internal fun countryFlagEmoji(code: String?): String? {
     val upper = value.uppercase()
     return String(Character.toChars(0x1F1E6 + (upper[0] - 'A'))) + String(Character.toChars(0x1F1E6 + (upper[1] - 'A')))
 }
+
+
+private data class ReaderDerivedData(
+    val hiddenPostIds: Set<Int>,
+    val postLookup: ThreadPostLookup,
+    val visiblePosts: List<app.chan24.android.domain.ThreadPost>
+)
