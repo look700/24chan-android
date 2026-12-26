@@ -273,7 +273,8 @@ fun ThreadMediaViewer(
                         val activeItem = current
                         if (allowSave) {
                             IconButton(
-                                enabled = savingPath != activeItem.file.path,
+                                enabled = savingPath != activeItem.file.path &&
+                                    gallerySavingPath != activeItem.file.path && sharingPath != activeItem.file.path,
                                 onClick = {
                                     scope.launch {
                                         savingPath = activeItem.file.path
@@ -326,7 +327,10 @@ fun ThreadMediaViewer(
                     }
                     if (current != null) {
                         var actionsMenu by remember { mutableStateOf(false) }
-                        IconButton(onClick = { actionsMenu = true }) {
+                        IconButton(
+                            enabled = gallerySavingPath != current.file.path && sharingPath != current.file.path,
+                            onClick = { actionsMenu = true }
+                        ) {
                             if (gallerySavingPath == current.file.path || sharingPath == current.file.path) {
                                 CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
                             } else {
