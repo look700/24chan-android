@@ -2,6 +2,9 @@ package app.chan24.android.presentation
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -12,7 +15,9 @@ import androidx.compose.ui.text.style.TextDecoration
  * It never interprets arbitrary HTML or loads remote resources.
  */
 internal object ThreadMarkupParser {
-    private data class OpenTag(val name: String)
+    private data class OpenTag(val name: String, val spoiler: Boolean = false, val link: Boolean = false)
+    private val linkRegex = Regex(""">>(\\d+)|https?://[^\\s<>\"']+""")
+    private val hrefRegex = Regex("""\\bhref\\s*=\\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val tagRegex = Regex("""<(/?)([a-zA-Z0-9]+)([^>]*)>""")
     private val entityRegex = Regex("""&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|nbsp|hellip|mdash|ndash);""", RegexOption.IGNORE_CASE)
     private val classRegex = Regex("""\bclass\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
@@ -23,7 +28,8 @@ internal object ThreadMarkupParser {
         linkColor: Color,
         normalColor: Color,
         spoilerBackground: Color,
-        revealSpoilers: Boolean
+        revealSpoilers: Boolean,
+        onReplyLink: (Int) -> Unit = {}
     ): AnnotatedString = AnnotatedString.Builder().apply {
         val open = ArrayList<OpenTag>()
         var cursor = 0
@@ -49,6 +55,43 @@ internal object ThreadMarkupParser {
             }
         }
 
+        fun appendLinked(text: String) {
+            // Под скрытым спойлером и внутри <a> ссылок не создаём.
+            if (text.isEmpty()) return
+            if (open.any { (it.spoiler && !revealSpoilers) || it.link }) { append(text); return }
+            var last = 0
+            linkRegex.findAll(text).forEach { m ->
+                var end = m.range.last + 1
+                val isReply = m.groupValues[1].isNotEmpty()
+                if (!isReply) {
+                    while (end > m.range.first && text[end - 1] in ".,;:!?)»") end--
+                    if (end <= m.range.first) return@forEach
+                }
+                if (m.range.first > last) append(text.substring(last, m.range.first))
+                val label = text.substring(m.range.first, end)
+                val number = if (isReply) m.groupValues[1].toIntOrNull() else null
+                if (isReply && number == null) {
+                    append(label)
+                } else if (isReply) {
+                    pushLink(LinkAnnotation.Clickable(
+                        tag = "reply:$number",
+                        styles = TextLinkStyles(SpanStyle(color = linkColor))
+                    ) { onReplyLink(number!!) })
+                    append(label)
+                    pop()
+                } else {
+                    pushLink(LinkAnnotation.Url(
+                        url = label,
+                        styles = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
+                    ))
+                    append(label)
+                    pop()
+                }
+                last = end
+            }
+            if (last < text.length) append(text.substring(last))
+        }
+
         // В отличие от HTML-парсера браузера, здесь поддерживается только
         // безопасная текстовая подмножина разметки досок.
         fun appendDecoded(raw: String) {
@@ -59,10 +102,10 @@ internal object ThreadMarkupParser {
                 val isGreentext = line.startsWith(">") && !line.startsWith(">>")
                 if (isGreentext && line.isNotEmpty()) {
                     pushStyle(SpanStyle(color = quoteColor))
-                    append(line)
+                    appendLinked(line)
                     pop()
                 } else {
-                    append(line)
+                    appendLinked(line)
                 }
             }
         }
@@ -95,7 +138,20 @@ internal object ThreadMarkupParser {
                     }
                 }
                 else -> {
+                    val href = if (name == "a") hrefRegex.find(attributes)?.groupValues?.get(1) else null
+                    val externalUrl = href?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+                    val isSpoiler = name == "span" && "spoiler" in classes
+                    if (externalUrl != null) {
+                        pushLink(LinkAnnotation.Url(
+                            url = externalUrl,
+                            styles = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
+                        ))
+                        open.add(OpenTag(name, link = true))
+                        cursor = match.range.last + 1
+                        return@forEach
+                    }
                     val style: SpanStyle? = when (name) {
+                        "pre", "code" -> SpanStyle(fontFamily = FontFamily.Monospace)
                         "b", "strong" -> SpanStyle(fontWeight = FontWeight.Bold)
                         "i", "em" -> SpanStyle(fontStyle = FontStyle.Italic)
                         "u" -> SpanStyle(textDecoration = TextDecoration.Underline)
@@ -115,7 +171,7 @@ internal object ThreadMarkupParser {
                     }
                     if (style != null) {
                         pushStyle(style)
-                        open.add(OpenTag(name))
+                        open.add(OpenTag(name, spoiler = isSpoiler))
                     }
                 }
             }

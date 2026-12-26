@@ -645,6 +645,7 @@ private fun PostCard(
         post.html.contains("spoiler", ignoreCase = true) ||
             post.html.contains("<s>", ignoreCase = true)
     }
+    val currentNavigate by rememberUpdatedState(onNavigateToPost)
     val richText = remember(post.html, post.plainText, spoilersRevealed, colors) {
         ThreadMarkupParser.parse(
             post.html.ifBlank { post.plainText },
@@ -652,7 +653,8 @@ private fun PostCard(
             linkColor = colors.primary,
             normalColor = colors.onSurface,
             spoilerBackground = colors.onSurface.copy(alpha = 0.12f),
-            revealSpoilers = spoilersRevealed
+            revealSpoilers = spoilersRevealed,
+            onReplyLink = { number -> currentNavigate(number) }
         )
     }
 

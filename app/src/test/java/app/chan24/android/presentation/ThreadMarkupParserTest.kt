@@ -33,4 +33,32 @@ class ThreadMarkupParserTest {
         assertTrue(hidden.spanStyles.first().item.background == Color.Gray)
         assertTrue(shown.spanStyles.first().item.color == Color.Black)
     }
+
+    private fun parse(html: String, reveal: Boolean = false, onReply: (Int) -> Unit = {}) = ThreadMarkupParser.parse(
+        html, Color.Green, Color.Blue, Color.Black, Color.Gray, reveal, onReply
+    )
+
+    @Test fun makesReplyLinksAndPlainUrlsClickable() {
+        val result = parse("<a href=\"#p5\" class=\"quotelink\">&gt;&gt;123</a> see https://example.org/x, ok")
+        val links = result.getLinkAnnotations(0, result.length)
+        assertEquals(2, links.size)
+        assertTrue(links.any { it.item is androidx.compose.ui.text.LinkAnnotation.Clickable })
+        val url = links.map { it.item }.filterIsInstance<androidx.compose.ui.text.LinkAnnotation.Url>().single()
+        assertEquals("https://example.org/x", url.url)
+    }
+
+    @Test fun replyLinkInvokesCallback() {
+        var clicked = 0
+        val result = parse(">>77", onReply = { clicked = it })
+        val link = result.getLinkAnnotations(0, result.length).single().item as androidx.compose.ui.text.LinkAnnotation.Clickable
+        link.linkInteractionListener?.onClick(link)
+        assertEquals(77, clicked)
+    }
+
+    @Test fun doesNotLinkInsideHiddenSpoiler() {
+        val hidden = parse("<span class=\"spoiler\">>>5 https://a.b</span>")
+        assertTrue(hidden.getLinkAnnotations(0, hidden.length).isEmpty())
+        val shown = parse("<span class=\"spoiler\">>>5 https://a.b</span>", reveal = true)
+        assertEquals(2, shown.getLinkAnnotations(0, shown.length).size)
+    }
 }
