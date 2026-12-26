@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.awaitPointerEvent
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
@@ -76,7 +75,7 @@ fun ThreadMediaViewer(
     threadTitle: String,
     allowSave: Boolean = true,
     onDismiss: () -> Unit,
-    onOpenPost: (Int) -> Unit
+    onOpenPost: ((Int) -> Unit)? = null
 ) {
     if (items.isEmpty()) return
     val safeInitial = initialIndex.coerceIn(items.indices)
@@ -181,35 +180,39 @@ fun ThreadMediaViewer(
                     var searchMenu by remember { mutableStateOf(false) }
                     if (current != null) {
                         val activeItem = current
-                        IconButton(
-                            enabled = allowSave && savingPath != activeItem.file.path,
-                            onClick = {
-                                scope.launch {
-                                    savingPath = activeItem.file.path
-                                    try {
-                                        val didSave = savedMediaStore.save(
-                                            boardId, threadNumber, threadTitle,
-                                            activeItem.postNumber, activeItem.file, repository
-                                        )
-                                        saveStatus = activeItem.file.path to if (didSave) "Добавлено в медиатеку" else "Уже сохранено в медиатеку"
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        saveStatus = activeItem.file.path to "Не удалось сохранить медиа"
-                                    } finally {
-                                        if (savingPath == activeItem.file.path) savingPath = null
+                        if (allowSave) {
+                            IconButton(
+                                enabled = savingPath != activeItem.file.path,
+                                onClick = {
+                                    scope.launch {
+                                        savingPath = activeItem.file.path
+                                        try {
+                                            val didSave = savedMediaStore.save(
+                                                boardId, threadNumber, threadTitle,
+                                                activeItem.postNumber, activeItem.file, repository
+                                            )
+                                            saveStatus = activeItem.file.path to if (didSave) "Добавлено в медиатеку" else "Уже сохранено в медиатеку"
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            saveStatus = activeItem.file.path to "Не удалось сохранить медиа"
+                                        } finally {
+                                            if (savingPath == activeItem.file.path) savingPath = null
+                                        }
                                     }
                                 }
+                            ) {
+                                if (savingPath == activeItem.file.path) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
+                                else Icon(Icons.Filled.Download, contentDescription = "Сохранить в медиатеку", tint = Color.White)
                             }
-                        ) {
-                            if (savingPath == activeItem.file.path) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
-                            else Icon(Icons.Filled.Download, contentDescription = "Сохранить в медиатеку", tint = Color.White)
                         }
-                        IconButton(onClick = {
-                            onDismiss()
-                            onOpenPost(activeItem.postNumber)
-                        }) {
-                            Icon(Icons.Filled.Reply, contentDescription = "Перейти к посту", tint = Color.White)
+                        onOpenPost?.let { openPost ->
+                            IconButton(onClick = {
+                                onDismiss()
+                                openPost(activeItem.postNumber)
+                            }) {
+                                Icon(Icons.Filled.Reply, contentDescription = "Перейти к посту", tint = Color.White)
+                            }
                         }
                     }
                     if (searchable) {
@@ -468,7 +471,12 @@ private fun Media3PlayerPage(
         context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE)
     }
     val muteByDefault = settings.getBoolean("muteVideosByDefault", false)
-    val playbackSpeed = settings.getFloat("playbackSpeed", 1f).coerceIn(0.5f, 2f)
+    val initialPlaybackSpeed = settings.getFloat("playbackSpeed", 1f).coerceIn(0.5f, 2f)
+    var playbackSpeed by remember(item.file.path) { mutableFloatStateOf(initialPlaybackSpeed) }
+    var muted by remember(item.file.path) { mutableStateOf(settings.getBoolean("playerMuted", false)) }
+    var muteOverride by remember(item.file.path) { mutableStateOf(false) }
+    var speedMenu by remember(item.file.path) { mutableStateOf(false) }
+    val effectiveMuted = (item.file.kind != MediaKind.AUDIO && muteByDefault && !muteOverride) || muted
     val uri = remember(boardId, item.file.path, repository) {
         repository.localOriginalFile(boardId, item.file.path)?.let { Uri.fromFile(it) }
             ?: repository.resolveMediaUrl(boardId, item.file.path)?.let(Uri::parse)
@@ -484,12 +492,17 @@ private fun Media3PlayerPage(
                 .setDataSourceFactory(dataSourceFactory)
             ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build().apply {
                 setMediaItem(MediaItem.fromUri(uri))
-                volume = if (item.file.kind != MediaKind.AUDIO && muteByDefault) 0f else 1f
+                volume = if (effectiveMuted) 0f else 1f
                 setPlaybackParameters(PlaybackParameters(playbackSpeed))
                 playWhenReady = false
                 prepare()
             }
         }
+    }
+
+    LaunchedEffect(exoPlayer, playbackSpeed, effectiveMuted) {
+        exoPlayer?.setPlaybackParameters(PlaybackParameters(playbackSpeed))
+        exoPlayer?.volume = if (effectiveMuted) 0f else 1f
     }
 
     DisposableEffect(exoPlayer) {
@@ -546,6 +559,38 @@ private fun Media3PlayerPage(
                     }
                 )
             )
+            if (!inline) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = {
+                        muteOverride = true
+                        muted = !effectiveMuted
+                        settings.edit().putBoolean("playerMuted", muted).apply()
+                    }) {
+                        Text(if (effectiveMuted) "Включить звук" else "Выключить звук", color = Color.White)
+                    }
+                    Box {
+                        TextButton(onClick = { speedMenu = true }) {
+                            Text(playbackSpeed.toString().removeSuffix(".0") + "×", color = Color.White)
+                        }
+                        DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                            listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { rate ->
+                                DropdownMenuItem(
+                                    text = { Text(rate.toString().removeSuffix(".0") + "×") },
+                                    onClick = {
+                                        playbackSpeed = rate
+                                        settings.edit().putFloat("playbackSpeed", rate).apply()
+                                        speedMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
         if (item.file.kind == MediaKind.VLC) {
             Text(

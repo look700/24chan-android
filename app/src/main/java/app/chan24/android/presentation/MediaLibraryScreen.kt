@@ -29,6 +29,13 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
+private data class SelectedMedia(
+    val boardId: String,
+    val item: ThreadMediaItem,
+    val threadNumber: Int,
+    val threadTitle: String
+)
+
 private data class CachedMediaRow(
     val id: String,
     val path: String,
@@ -92,7 +99,7 @@ fun MediaLibraryScreen(
     var archiveRefresh by rememberSaveable { mutableIntStateOf(0) }
     val favoritePreferences = remember { context.getSharedPreferences("media-library", android.content.Context.MODE_PRIVATE) }
     var favoriteIds by remember { mutableStateOf(favoritePreferences.getStringSet("favorites", mutableSetOf())?.toSet() ?: emptySet()) }
-    var selectedMedia by remember { mutableStateOf<Pair<String, ThreadMediaItem>?>(null) }
+    var selectedMedia by remember { mutableStateOf<SelectedMedia?>(null) }
     var pendingRemoval by remember { mutableStateOf<SavedMediaEntry?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -380,8 +387,11 @@ fun MediaLibraryScreen(
                                 source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · офлайн-оригинал",
                                 onOpen = {
-                                    selectedMedia = item.boardId to ThreadMediaItem(
-                                        item.postNumber, MediaAttachment(path = item.path, name = item.name, sizeKb = item.sizeKb)
+                                    selectedMedia = SelectedMedia(
+                                        boardId = item.boardId,
+                                        item = ThreadMediaItem(item.postNumber, MediaAttachment(path = item.path, name = item.name, sizeKb = item.sizeKb)),
+                                        threadNumber = item.threadNumber,
+                                        threadTitle = item.threadTitle
                                     )
                                 },
                                 trailing = {
@@ -448,12 +458,16 @@ fun MediaLibraryScreen(
             dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Отмена") } }
         )
     }
-        selectedMedia?.let { (boardId, mediaItem) ->
+        selectedMedia?.let { selected ->
             ThreadMediaViewer(
-                items = listOf(mediaItem),
+                items = listOf(selected.item),
                 initialIndex = 0,
-                boardId = boardId,
+                boardId = selected.boardId,
                 repository = mediaRepository,
+                savedMediaStore = store,
+                threadNumber = selected.threadNumber,
+                threadTitle = selected.threadTitle,
+                allowSave = false,
                 onDismiss = { selectedMedia = null }
             )
         }

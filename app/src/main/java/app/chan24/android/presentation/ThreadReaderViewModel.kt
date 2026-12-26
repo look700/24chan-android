@@ -90,14 +90,24 @@ class ThreadReaderViewModel(
                 if (request != generation) return@launch
                 val current = mutableState.value
                 val gone = error is app.chan24.android.data.HttpStatusException && error.statusCode == 404
-                app.chan24.android.data.AppLog.add(
-                    "Тред", "$boardId/$threadNumber · " + (error.message ?: error.javaClass.simpleName)
-                )
+                val safeError = when (error) {
+                    is app.chan24.android.data.HttpStatusException -> "HTTP ${error.statusCode}"
+                    is java.net.SocketTimeoutException -> "таймаут сети"
+                    is java.io.IOException -> "ошибка сети"
+                    else -> error.javaClass.simpleName
+                }
+                val displayError = when (error) {
+                    is app.chan24.android.data.HttpStatusException -> "Ошибка сервера (HTTP ${error.statusCode})."
+                    is java.net.SocketTimeoutException -> "Превышено время ожидания ответа сервера."
+                    is java.io.IOException -> "Не удалось подключиться к серверу."
+                    else -> "Не удалось загрузить тред."
+                }
+                app.chan24.android.data.AppLog.add("Тред", "$boardId/$threadNumber · $safeError")
                 mutableState.value = current.copy(
                     isLoading = false,
                     isGone = gone,
                     errorMessage = if (current.posts.isEmpty()) {
-                        if (gone) "Тред утонул или удалён (404)." else error.message ?: "Не удалось загрузить тред"
+                        if (gone) "Тред утонул или удалён (404)." else displayError
                     } else null,
                     notice = if (current.posts.isNotEmpty()) {
                         if (gone) "Тред утонул или удалён. Показана сохранённая копия."
