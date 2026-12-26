@@ -1,9 +1,25 @@
 package app.chan24.android.presentation
 
+import android.Manifest
+import android.content.ClipData
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.IOException
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +39,7 @@ import androidx.compose.material.icons.filled.Reply
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +106,74 @@ fun ThreadMediaViewer(
     val current = items.getOrNull(pagerState.currentPage)
     val scope = rememberCoroutineScope()
     var savingPath by remember { mutableStateOf<String?>(null) }
-    var saveStatus by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var actionStatus by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var gallerySavingPath by remember { mutableStateOf<String?>(null) }
+    var sharingPath by remember { mutableStateOf<String?>(null) }
+    var pendingGalleryItem by remember { mutableStateOf<ThreadMediaItem?>(null) }
+    val context = LocalContext.current
+
+    fun startGallerySave(target: ThreadMediaItem) {
+        scope.launch {
+            gallerySavingPath = target.file.path
+            try {
+                saveMediaToGallery(context, boardId, target, repository)
+                actionStatus = target.file.path to "Сохранено в галерею"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                actionStatus = target.file.path to "Не удалось сохранить в галерею"
+            } finally {
+                if (gallerySavingPath == target.file.path) gallerySavingPath = null
+            }
+        }
+    }
+
+    val galleryPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        pendingGalleryItem?.let { target ->
+            pendingGalleryItem = null
+            if (granted) startGallerySave(target)
+            else actionStatus = target.file.path to "Нет разрешения на запись в память"
+        }
+    }
+
+    fun requestGallerySave(target: ThreadMediaItem) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingGalleryItem = target
+            galleryPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            startGallerySave(target)
+        }
+    }
+
+    fun startShare(target: ThreadMediaItem) {
+        scope.launch {
+            sharingPath = target.file.path
+            try {
+                val (uri, mimeType) = prepareMediaShare(context, boardId, target, repository)
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = mimeType
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    clipData = ClipData.newUri(context.contentResolver, "Медиа 24chan", uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(
+                    Intent.createChooser(sendIntent, "Поделиться медиа")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                actionStatus = target.file.path to "Открыто меню отправки"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                actionStatus = target.file.path to "Не удалось подготовить файл для отправки"
+            } finally {
+                if (sharingPath == target.file.path) sharingPath = null
+            }
+        }
+    }
     var isZoomed by remember { mutableStateOf(false) }
     var dismissOffset by remember { mutableFloatStateOf(0f) }
     val dismissThreshold = with(LocalDensity.current) { 128.dp.toPx() }
@@ -97,7 +181,7 @@ fun ThreadMediaViewer(
     LaunchedEffect(pagerState.currentPage) {
         isZoomed = false
         dismissOffset = 0f
-        saveStatus = null
+        actionStatus = null
     }
 
     Dialog(
@@ -198,11 +282,11 @@ fun ThreadMediaViewer(
                                                 boardId, threadNumber, threadTitle,
                                                 activeItem.postNumber, activeItem.file, repository
                                             )
-                                            saveStatus = activeItem.file.path to if (didSave) "Добавлено в медиатеку" else "Уже сохранено в медиатеку"
+                                            actionStatus = activeItem.file.path to if (didSave) "Добавлено в медиатеку" else "Уже сохранено в медиатеку"
                                         } catch (cancelled: CancellationException) {
                                             throw cancelled
                                         } catch (_: Exception) {
-                                            saveStatus = activeItem.file.path to "Не удалось сохранить медиа"
+                                            actionStatus = activeItem.file.path to "Не удалось сохранить медиа"
                                         } finally {
                                             if (savingPath == activeItem.file.path) savingPath = null
                                         }
@@ -240,6 +324,34 @@ fun ThreadMediaViewer(
                             }
                         }
                     }
+                    if (current != null) {
+                        var actionsMenu by remember { mutableStateOf(false) }
+                        IconButton(onClick = { actionsMenu = true }) {
+                            if (gallerySavingPath == current.file.path || sharingPath == current.file.path) {
+                                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Действия с файлом", tint = Color.White)
+                            }
+                        }
+                        DropdownMenu(expanded = actionsMenu, onDismissRequest = { actionsMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Поделиться / в Файлы") },
+                                onClick = {
+                                    actionsMenu = false
+                                    startShare(current)
+                                }
+                            )
+                            if (current.file.kind in setOf(MediaKind.IMAGE, MediaKind.GIF, MediaKind.VIDEO, MediaKind.VLC)) {
+                                DropdownMenuItem(
+                                    text = { Text("Сохранить в галерею") },
+                                    onClick = {
+                                        actionsMenu = false
+                                        requestGallerySave(current)
+                                    }
+                                )
+                            }
+                        }
+                    }
                     TextButton(
                         onClick = onDismiss,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
@@ -264,7 +376,7 @@ fun ThreadMediaViewer(
                     )
                 }
                 Text(
-                    saveStatus?.takeIf { it.first == current?.file?.path }?.second ?: when (current?.file?.kind) {
+                    actionStatus?.takeIf { it.first == current?.file?.path }?.second ?: when (current?.file?.kind) {
                         MediaKind.VIDEO, MediaKind.VLC -> "Нажмите ▶ для воспроизведения"
                         MediaKind.AUDIO -> "Аудиоплеер"
                         else -> "Свайп влево или вправо — следующее фото · вниз — закрыть"
@@ -717,4 +829,131 @@ private fun openReverseSearch(
     runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+}
+
+
+private fun safeMediaFileName(rawName: String): String {
+    val base = rawName.substringAfterLast('/').substringAfterLast('\\')
+        .replace(Regex("[\\\\/:*?\\\"<>|]"), "_")
+        .trim()
+        .take(120)
+    return base.ifBlank { "24chan-media" }
+}
+
+private fun mediaFileName(item: ThreadMediaItem): String {
+    val safe = safeMediaFileName(item.file.name)
+    if (safe.substringAfterLast('.', "").isNotBlank()) return safe
+    val extension = when (item.file.kind) {
+        MediaKind.IMAGE -> "jpg"
+        MediaKind.GIF -> "gif"
+        MediaKind.VIDEO, MediaKind.VLC -> "mp4"
+        MediaKind.AUDIO -> "mp3"
+        MediaKind.OTHER -> "bin"
+    }
+    return "$safe.$extension"
+}
+
+private fun mediaMimeType(fileName: String, kind: MediaKind): String {
+    val extension = fileName.substringAfterLast('.', "").lowercase()
+    return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: when (kind) {
+        MediaKind.IMAGE -> "image/jpeg"
+        MediaKind.GIF -> "image/gif"
+        MediaKind.VIDEO, MediaKind.VLC -> "video/mp4"
+        MediaKind.AUDIO -> "audio/mpeg"
+        MediaKind.OTHER -> "application/octet-stream"
+    }
+}
+
+private fun uniqueMediaFile(directory: File, fileName: String): File {
+    val initial = File(directory, fileName)
+    if (!initial.exists()) return initial
+    val extension = initial.extension
+    val base = initial.nameWithoutExtension
+    val uniqueName = if (extension.isBlank()) {
+        "${base}_${System.currentTimeMillis()}"
+    } else {
+        "${base}_${System.currentTimeMillis()}.$extension"
+    }
+    return File(directory, uniqueName)
+}
+
+private suspend fun saveMediaToGallery(
+    context: Context,
+    boardId: String,
+    item: ThreadMediaItem,
+    repository: MediaRepository
+) = withContext(Dispatchers.IO) {
+    val isImage = item.file.kind == MediaKind.IMAGE || item.file.kind == MediaKind.GIF
+    val isVideo = item.file.kind == MediaKind.VIDEO || item.file.kind == MediaKind.VLC
+    if (!isImage && !isVideo) throw IOException("Этот формат нельзя сохранить в галерею")
+    val bytes = repository.loadOriginal(boardId, item.file.path)
+    if (bytes.isEmpty()) throw IOException("Пустой файл")
+    val fileName = mediaFileName(item)
+    val mimeType = mediaMimeType(fileName, item.file.kind)
+    val resolver = context.contentResolver
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val collection = if (isImage) MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val relativePath = if (isImage) {
+            "${Environment.DIRECTORY_PICTURES}/24chan"
+        } else {
+            "${Environment.DIRECTORY_MOVIES}/24chan"
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values) ?: throw IOException("Не удалось создать файл в галерее")
+        try {
+            val output = resolver.openOutputStream(uri, "w") ?: throw IOException("Не удалось открыть файл галереи")
+            output.use { it.write(bytes) }
+            val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            if (resolver.update(uri, ready, null, null) <= 0) throw IOException("Не удалось завершить сохранение")
+        } catch (error: Exception) {
+            resolver.delete(uri, null, null)
+            throw error
+        }
+    } else {
+        @Suppress("DEPRECATION")
+        val publicDirectory = Environment.getExternalStoragePublicDirectory(
+            if (isImage) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES
+        )
+        val directory = File(publicDirectory, "24chan")
+        if (!directory.exists() && !directory.mkdirs()) throw IOException("Не удалось создать папку галереи")
+        val target = uniqueMediaFile(directory, fileName)
+        try {
+            target.outputStream().use { it.write(bytes) }
+        } catch (error: Exception) {
+            target.delete()
+            throw error
+        }
+        MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf(mimeType), null)
+    }
+}
+
+private suspend fun prepareMediaShare(
+    context: Context,
+    boardId: String,
+    item: ThreadMediaItem,
+    repository: MediaRepository
+): Pair<Uri, String> = withContext(Dispatchers.IO) {
+    val bytes = repository.loadOriginal(boardId, item.file.path)
+    if (bytes.isEmpty()) throw IOException("Пустой файл")
+    val fileName = mediaFileName(item)
+    val directory = File(context.cacheDir, "shared-media")
+    if (!directory.exists() && !directory.mkdirs()) throw IOException("Не удалось подготовить временную папку")
+    val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+    directory.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
+    val target = uniqueMediaFile(directory, fileName)
+    try {
+        target.outputStream().use { it.write(bytes) }
+    } catch (error: Exception) {
+        target.delete()
+        throw error
+    }
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target)
+    uri to mediaMimeType(fileName, item.file.kind)
 }
