@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import app.chan24.android.domain.ThreadPost
@@ -295,6 +296,7 @@ fun ThreadReaderScreen(
     }
 }
 
+@androidx.media3.common.util.UnstableApi
 @Composable
 private fun PostCard(
     post: ThreadPost,
