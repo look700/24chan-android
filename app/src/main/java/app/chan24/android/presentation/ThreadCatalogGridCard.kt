@@ -49,7 +49,16 @@ fun ThreadCatalogGridCard(
                 Text("Тред свёрнут", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                val previews = thread.attachments.filter {
+                val previews = thread.attachments.map { attachment ->
+                    MediaAttachment(
+                        path = attachment.url,
+                        thumbnail = attachment.thumbnailUrl,
+                        name = attachment.name,
+                        sizeKb = attachment.sizeKb,
+                        width = attachment.width,
+                        height = attachment.height
+                    )
+                }.filter {
                     it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF
                 }.take(4)
                 if (previews.isNotEmpty()) {
@@ -113,7 +122,7 @@ private fun CatalogGridThumb(
 ) {
     val bytes by produceState<ByteArray?>(initialValue = null, key1 = boardId, key2 = file.path) {
         value = try {
-            repository.loadThumbnail(boardId, file.path)
+            repository.loadThumbnail(boardId, file.thumbnail.ifBlank { file.path })
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
