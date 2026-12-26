@@ -19,12 +19,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -228,22 +231,32 @@ private fun StaticImagePage(
         }
     }
 
-    var scale by remember(item.file.path) { mutableFloatStateOf(1f) }
-    var offsetX by remember(item.file.path) { mutableFloatStateOf(0f) }
-    var offsetY by remember(item.file.path) { mutableFloatStateOf(0f) }
+    var scale by remember(boardId, item.file.path) { mutableFloatStateOf(1f) }
+    var offsetX by remember(boardId, item.file.path) { mutableFloatStateOf(0f) }
+    var offsetY by remember(boardId, item.file.path) { mutableFloatStateOf(0f) }
+    var viewportSize by remember(boardId, item.file.path) { mutableStateOf(IntSize.Zero) }
     val transformState = rememberTransformableState { zoom, pan, _ ->
-        scale = (scale * zoom).coerceIn(1f, 5f)
-        if (scale > 1f) {
-            offsetX += pan.x
-            offsetY += pan.y
+        val nextScale = (scale * zoom).coerceIn(1f, 5f)
+        scale = nextScale
+        if (nextScale > 1f && viewportSize != IntSize.Zero) {
+            // Keep the scaled viewport inside its own bounds instead of allowing
+            // the image to be dragged completely off-screen.
+            val maxX = viewportSize.width * (nextScale - 1f) / 2f
+            val maxY = viewportSize.height * (nextScale - 1f) / 2f
+            offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
+            offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
         } else {
             offsetX = 0f
             offsetY = 0f
         }
-        onZoomChanged(scale > 1f)
+        onZoomChanged(nextScale > 1.02f)
     }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.fillMaxSize().clipToBounds()
+            .onSizeChanged { viewportSize = it },
+        contentAlignment = Alignment.Center
+    ) {
         when {
             bitmap != null -> Image(
                 bitmap = bitmap!!.asImageBitmap(),
@@ -256,16 +269,18 @@ private fun StaticImagePage(
                         translationY = offsetY
                     }
                     .transformable(transformState)
-                    .pointerInput(item.file.path) {
+                    .pointerInput(boardId, item.file.path) {
                         detectTapGestures(onDoubleTap = {
-                            if (scale > 1f) {
+                            if (scale > 1.02f) {
                                 scale = 1f
                                 offsetX = 0f
                                 offsetY = 0f
                             } else {
                                 scale = 2.5f
+                                offsetX = 0f
+                                offsetY = 0f
                             }
-                            onZoomChanged(scale > 1f)
+                            onZoomChanged(scale > 1.02f)
                         })
                     },
                 contentScale = ContentScale.Fit
