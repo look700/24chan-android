@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
                                                 settingsCategory = null
                                             }
                                         },
-                                        icon = { AppTabIcon(tab) },
+                                        icon = {},
                                         label = { Text(tab.title, maxLines = 1) },
                                         alwaysShowLabel = true
                                     )
@@ -184,7 +184,6 @@ class MainActivity : ComponentActivity() {
                             else -> when (selectedTab) {
                                 AppTab.BOARDS -> BoardCatalogScreen(
                                     boardViewModel, boardLibraryStore,
-                                    onOpenLibrary = { selectedTab = AppTab.BOOKMARKS },
                                     onBoardClick = { selected ->
                                         boardLibraryStore.visit(selected.id)
                                         selectedBoard = selected
