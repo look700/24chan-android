@@ -2,21 +2,28 @@ package app.chan24.android.presentation
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -30,7 +37,9 @@ import app.chan24.android.domain.BoardService
 fun BoardCatalogScreen(
     viewModel: BoardCatalogViewModel,
     libraryStore: BoardLibraryStore,
-    onBoardClick: (Board) -> Unit
+    onBoardClick: (Board) -> Unit,
+    onOpenCombinedCatalog: () -> Unit = {},
+    reselectSignal: Int = 0
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
@@ -41,9 +50,14 @@ fun BoardCatalogScreen(
     var source by rememberSaveable { mutableIntStateOf(preferences.getInt("source", 0).coerceIn(0, 1)) }
     var search by rememberSaveable { mutableStateOf("") }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
+    val selectedService = if (source == 1) BoardService.FOUR_CHAN else BoardService.TWO_CHAN
 
-    LaunchedEffect(source) {
-        viewModel.refresh(if (source == 1) BoardService.FOUR_CHAN else BoardService.TWO_CHAN)
+    LaunchedEffect(source) { viewModel.refresh(selectedService) }
+    LaunchedEffect(reselectSignal) {
+        if (reselectSignal > 0) {
+            search = ""
+            searchVisible = false
+        }
     }
 
     val visible = remember(state.boards, source, search, library.hideNsfw) {
@@ -61,12 +75,13 @@ fun BoardCatalogScreen(
     val recentBoards = remember(library.recent, boardById) { library.recent.mapNotNull(boardById::get) }
     val favoriteBoards = remember(library.favorites, boardById) { library.favorites.mapNotNull(boardById::get) }
     val groupedBoards = remember(visible) { visible.groupBy(Board::category).toList() }
+    val pinnedIds = remember(pinnedBoards) { pinnedBoards.map(Board::id) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = { viewModel.refresh() }, enabled = !state.isLoading) {
+                    IconButton(onClick = { viewModel.refresh(selectedService) }, enabled = !state.isLoading) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Обновить список досок")
                     }
                 },
@@ -129,82 +144,128 @@ fun BoardCatalogScreen(
                 )
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp)
+            PullToRefreshBox(
+                isRefreshing = state.isLoading,
+                onRefresh = { viewModel.refresh(selectedService) },
+                modifier = Modifier.fillMaxSize()
             ) {
-                item(key = "board-count") {
-                    Text(
-                        if (search.isBlank()) "Всего досок: ${visible.size}" else "Найдено досок: ${visible.size}",
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (state.errorMessage != null) {
-                    item(key = "board-error") {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                if (state.service == BoardService.FOUR_CHAN && state.boards.none { it.service == BoardService.FOUR_CHAN }) "Не удалось загрузить список досок 4chan. Повторите попытку."
-                                else if (state.service == BoardService.FOUR_CHAN) "Нет связи. Показан последний сохранённый список досок 4chan."
-                                else if (state.isUsingFallback) "Нет связи. Показан встроенный список досок."
-                                else "Нет связи. Показан последний сохранённый список досок.",
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
+                    item(key = "combined-catalog-entry") {
+                        ListItem(
+                            headlineContent = { Text("Общий каталог тредов", fontWeight = FontWeight.SemiBold) },
+                            supportingContent = {
+                                Text(
+                                    "Одна лента из нескольких досок 2ch и 4chan",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            leadingContent = {
+                                Icon(Icons.Filled.GridView, contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary)
+                            },
+                            modifier = Modifier.fillMaxWidth().combinedClickable(
+                                onClick = onOpenCombinedCatalog,
+                                onLongClick = onOpenCombinedCatalog
                             )
-                            TextButton(onClick = { viewModel.refresh() }) { Text("Повторить") }
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    }
+                    item(key = "board-count") {
+                        Text(
+                            if (search.isBlank()) "Всего досок: ${visible.size}" else "Найдено досок: ${visible.size}",
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (state.errorMessage != null) {
+                        item(key = "board-error") {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    if (state.service == BoardService.FOUR_CHAN && state.boards.none { it.service == BoardService.FOUR_CHAN }) "Не удалось загрузить список досок 4chan. Повторите попытку."
+                                    else if (state.service == BoardService.FOUR_CHAN) "Нет связи. Показан последний сохранённый список досок 4chan."
+                                    else if (state.isUsingFallback) "Нет связи. Показан встроенный список досок."
+                                    else "Нет связи. Показан последний сохранённый список досок.",
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(onClick = { viewModel.refresh(selectedService) }) { Text("Повторить") }
+                            }
                         }
                     }
-                }
-                if (search.isBlank() && library.showRecent && recentBoards.isNotEmpty()) {
-                    item(key = "section:recent") {
-                        SectionHeader("Недавние", action = "Очистить", onAction = libraryStore::clearRecent)
-                    }
-                    items(recentBoards, key = { "recent:${it.id}" }) { board ->
-                        BoardRow(board, board.id in library.favorites, board.id in library.pinned, libraryStore) {
-                            search = ""; searchVisible = false; onBoardClick(board)
+                    if (search.isBlank() && library.showRecent && recentBoards.isNotEmpty()) {
+                        item(key = "section:recent") {
+                            SectionHeader("Недавние", action = "Очистить", onAction = libraryStore::clearRecent)
                         }
-                    }
-                }
-                if (search.isBlank() && library.showPinned && pinnedBoards.isNotEmpty()) {
-                    item(key = "section:pinned") { SectionHeader("Закреплённые") }
-                    items(pinnedBoards, key = { "pinned:${it.id}" }) { board ->
-                        BoardRow(board, board.id in library.favorites, true, libraryStore) {
-                            search = ""; searchVisible = false; onBoardClick(board)
-                        }
-                    }
-                }
-                if (search.isBlank() && !library.hideFavorites && favoriteBoards.isNotEmpty()) {
-                    item(key = "section:favorites") { SectionHeader("Избранное") }
-                    items(favoriteBoards, key = { "favorite:${it.id}" }) { board ->
-                        BoardRow(board, true, board.id in library.pinned, libraryStore) {
-                            search = ""; searchVisible = false; onBoardClick(board)
-                        }
-                    }
-                }
-                groupedBoards.forEach { (category, boards) ->
-                    item(key = "section:category:$category") { SectionHeader(category) }
-                    items(boards, key = { "all:${it.id}" }) { board ->
-                        BoardRow(board, board.id in library.favorites, board.id in library.pinned, libraryStore) {
-                            search = ""; searchVisible = false; onBoardClick(board)
-                        }
-                    }
-                }
-                if (state.isLoading && visible.isEmpty()) {
-                    item(key = "board-loading") { LoadingState() }
-                } else if (state.errorMessage != null && visible.isEmpty()) {
-                    item(key = "board-error-empty") { ErrorState(state.errorMessage, { viewModel.refresh() }) }
-                } else if (visible.isEmpty()) {
-                    item(key = "board-empty") {
-                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                if (search.isNotBlank()) "Ничего не найдено" else "Список досок пуст",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        items(recentBoards, key = { "recent:${it.id}" }) { board ->
+                            BoardRow(
+                                board = board,
+                                favorite = board.id in library.favorites,
+                                pinned = board.id in library.pinned,
+                                libraryStore = libraryStore,
+                                onClick = { search = ""; searchVisible = false; onBoardClick(board) }
                             )
+                        }
+                    }
+                    if (search.isBlank() && library.showPinned && pinnedBoards.isNotEmpty()) {
+                        item(key = "section:pinned") { SectionHeader("Закреплённые") }
+                        items(pinnedBoards, key = { "pinned:${it.id}" }) { board ->
+                            BoardRow(
+                                board = board,
+                                favorite = board.id in library.favorites,
+                                pinned = true,
+                                libraryStore = libraryStore,
+                                reorderable = true,
+                                pinnedBoardIds = pinnedIds,
+                                onMovePinned = libraryStore::movePinned,
+                                onClick = { search = ""; searchVisible = false; onBoardClick(board) }
+                            )
+                        }
+                    }
+                    if (search.isBlank() && !library.hideFavorites && favoriteBoards.isNotEmpty()) {
+                        item(key = "section:favorites") { SectionHeader("Избранное") }
+                        items(favoriteBoards, key = { "favorite:${it.id}" }) { board ->
+                            BoardRow(
+                                board = board,
+                                favorite = true,
+                                pinned = board.id in library.pinned,
+                                libraryStore = libraryStore,
+                                onClick = { search = ""; searchVisible = false; onBoardClick(board) }
+                            )
+                        }
+                    }
+                    groupedBoards.forEach { (category, boards) ->
+                        item(key = "section:category:$category") { SectionHeader(category) }
+                        items(boards, key = { "all:${it.id}" }) { board ->
+                            BoardRow(
+                                board = board,
+                                favorite = board.id in library.favorites,
+                                pinned = board.id in library.pinned,
+                                libraryStore = libraryStore,
+                                onClick = { search = ""; searchVisible = false; onBoardClick(board) }
+                            )
+                        }
+                    }
+                    if (state.isLoading && visible.isEmpty()) {
+                        item(key = "board-loading") { LoadingState() }
+                    } else if (state.errorMessage != null && visible.isEmpty()) {
+                        item(key = "board-error-empty") { ErrorState(state.errorMessage, { viewModel.refresh(selectedService) }) }
+                    } else if (visible.isEmpty()) {
+                        item(key = "board-empty") {
+                            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    if (search.isNotBlank()) "Ничего не найдено" else "Список досок пуст",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -236,35 +297,138 @@ private fun BoardRow(
     favorite: Boolean,
     pinned: Boolean,
     libraryStore: BoardLibraryStore,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    reorderable: Boolean = false,
+    pinnedBoardIds: List<String> = emptyList(),
+    onMovePinned: (String, String) -> Unit = { _, _ -> }
 ) {
     var menuExpanded by remember(board.id) { mutableStateOf(false) }
-    Box {
-        ListItem(
-            headlineContent = { Text(board.name, style = MaterialTheme.typography.bodyLarge) },
-            supportingContent = {
-                if (board.info.isNotBlank()) Text(
-                    board.info, style = MaterialTheme.typography.bodySmall, maxLines = 1,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+    var revealedAction by remember(board.id) { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val dragThreshold = with(density) { 42.dp.toPx() }
+
+    Box(
+        Modifier.fillMaxWidth().pointerInput(board.id) {
+            var horizontalDrag = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { horizontalDrag = 0f },
+                onDragEnd = {
+                    if (horizontalDrag > 56f) revealedAction = 1
+                    else if (horizontalDrag < -56f) revealedAction = -1
+                },
+                onDragCancel = { horizontalDrag = 0f },
+                onHorizontalDrag = { _, amount -> horizontalDrag += amount }
+            )
+        }
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (revealedAction == 1) {
+                IconButton(onClick = {
+                    libraryStore.toggleFavorite(board.id)
+                    revealedAction = 0
+                }) {
+                    Icon(
+                        if (favorite) Icons.Filled.Star else Icons.Filled.Star,
+                        contentDescription = if (favorite) "Убрать из избранного" else "В избранное",
+                        tint = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            }
+            ListItem(
+                headlineContent = { Text(board.name, style = MaterialTheme.typography.bodyLarge) },
+                supportingContent = {
+                    if (board.info.isNotBlank()) Text(
+                        board.info, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                leadingContent = {
+                    Text(
+                        "/${board.id.removePrefix("4:")}/",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold
+                        ),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                },
+                trailingContent = {
+                    if (reorderable) {
+                        Box(
+                            modifier = Modifier.size(48.dp).pointerInput(board.id) {
+                                var drag = 0f
+                                var order = emptyList<String>()
+                                var currentIndex = -1
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        drag = 0f
+                                        order = pinnedBoardIds.toList()
+                                        currentIndex = order.indexOf(board.id)
+                                    },
+                                    onDragEnd = { },
+                                    onDragCancel = { },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        if (currentIndex < 0) return@detectDragGesturesAfterLongPress
+                                        drag += amount.y
+                                        while (drag >= dragThreshold && currentIndex < order.lastIndex) {
+                                            val target = order[currentIndex + 1]
+                                            onMovePinned(board.id, target)
+                                            val mutable = order.toMutableList()
+                                            mutable.removeAt(currentIndex)
+                                            mutable.add(currentIndex + 1, board.id)
+                                            order = mutable
+                                            currentIndex++
+                                            drag -= dragThreshold
+                                        }
+                                        while (drag <= -dragThreshold && currentIndex > 0) {
+                                            val target = order[currentIndex - 1]
+                                            onMovePinned(board.id, target)
+                                            val mutable = order.toMutableList()
+                                            mutable.removeAt(currentIndex)
+                                            mutable.add(currentIndex - 1, board.id)
+                                            order = mutable
+                                            currentIndex--
+                                            drag += dragThreshold
+                                        }
+                                    }
+                                )
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.DragHandle,
+                                contentDescription = "Перетащить для изменения порядка",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else if (favorite) {
+                        Icon(Icons.Filled.Star, contentDescription = "В избранном",
+                            tint = MaterialTheme.colorScheme.tertiary)
+                    } else if (pinned) {
+                        Icon(Icons.Filled.PushPin, contentDescription = "Закреплено",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
+                modifier = Modifier.weight(1f).combinedClickable(
+                    onClick = {
+                        if (revealedAction != 0) revealedAction = 0 else onClick()
+                    },
+                    onLongClick = { menuExpanded = true }
                 )
-            },
-            leadingContent = {
-                Text(
-                    "/${board.id.removePrefix("4:")}/",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold
-                    ),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            },
-            trailingContent = {
-                if (favorite) Icon(Icons.Filled.Star, contentDescription = "В избранном",
-                    tint = MaterialTheme.colorScheme.tertiary)
-                else if (pinned) Icon(Icons.Filled.PushPin, contentDescription = "Закреплено",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            },
-            modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = { menuExpanded = true })
-        )
+            )
+            if (revealedAction == -1) {
+                IconButton(onClick = {
+                    libraryStore.togglePinned(board.id)
+                    revealedAction = 0
+                }) {
+                    Icon(
+                        if (pinned) Icons.Filled.PushPin else Icons.Filled.PushPin,
+                        contentDescription = if (pinned) "Открепить доску" else "Закрепить доску",
+                        tint = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+        }
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
             DropdownMenuItem(
                 text = { Text(if (favorite) "Убрать из избранного" else "В избранное") },

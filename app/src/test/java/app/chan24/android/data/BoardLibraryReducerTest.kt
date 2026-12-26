@@ -22,6 +22,14 @@ class BoardLibraryReducerTest {
         assertEquals(listOf("b", "4:b"), BoardLibraryReducer.togglePinned(state, "g").pinned)
     }
 
+    @Test fun pinnedReorderChangesOnlyTheSelectedServiceSlots() {
+        var state = BoardLibraryState(pinned = listOf("b", "4:a", "g", "4:b"))
+        state = BoardLibraryReducer.movePinned(state, "4:b", "4:a", app.chan24.android.domain.BoardService.FOUR_CHAN)
+        assertEquals(listOf("b", "4:b", "g", "4:a"), state.pinned)
+        state = BoardLibraryReducer.movePinned(state, "g", "b", app.chan24.android.domain.BoardService.TWO_CHAN)
+        assertEquals(listOf("g", "4:b", "b", "4:a"), state.pinned)
+    }
+
     @Test fun recentBoardsMoveToFrontAndAreBounded() {
         var state = BoardLibraryState()
         repeat(15) { state = BoardLibraryReducer.visit(state, "b$it") }

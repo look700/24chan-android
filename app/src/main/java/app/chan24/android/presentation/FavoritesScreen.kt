@@ -33,7 +33,9 @@ fun FavoritesScreen(
     combinedCatalogStore: CombinedCatalogStore,
     catalogRepository: CatalogRepository,
     onOpenBoard: (Board) -> Unit,
-    onOpenThread: (Board, app.chan24.android.domain.CatalogThread) -> Unit
+    onOpenThread: (Board, app.chan24.android.domain.CatalogThread) -> Unit,
+    openCatalogRequest: Int = 0,
+    onCatalogRequestConsumed: () -> Unit = {}
 ) {
     val boardState by viewModel.state.collectAsStateWithLifecycle()
     val library by store.state.collectAsStateWithLifecycle()
@@ -45,6 +47,13 @@ fun FavoritesScreen(
     var renameGroup by remember { mutableStateOf<String?>(null) }
     var groupName by rememberSaveable { mutableStateOf("") }
     var pickerSearch by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(openCatalogRequest) {
+        if (openCatalogRequest > 0) {
+            section = FavoriteSection.CATALOG
+            onCatalogRequestConsumed()
+        }
+    }
 
     val boardsById = remember(boardState.boards) { boardState.boards.associateBy(Board::id) }
     val favoriteBoards = remember(library.favorites, boardsById, library.hideNsfw) {

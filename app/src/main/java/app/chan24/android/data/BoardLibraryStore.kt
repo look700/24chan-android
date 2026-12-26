@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import app.chan24.android.domain.BoardService
 
 data class BoardLibraryState(
     val favorites: List<String> = emptyList(),
@@ -43,6 +44,21 @@ internal object BoardLibraryReducer {
         if (!allowHistory || !isValidBoardId(boardId)) return state
         return state.copy(recent = (listOf(boardId) + state.recent.filterNot { it == boardId })
             .take(MAX_RECENT))
+    }
+
+    fun movePinned(state: BoardLibraryState, boardId: String, targetBoardId: String, service: BoardService): BoardLibraryState {
+        val prefix = if (service == BoardService.FOUR_CHAN) "4:" else null
+        fun belongs(id: String) = if (prefix == null) !id.startsWith("4:") else id.startsWith(prefix)
+        val visibleKeys = state.pinned.filter(::belongs)
+        val fromIndex = visibleKeys.indexOf(boardId)
+        val toIndex = visibleKeys.indexOf(targetBoardId)
+        if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) return state
+        val reordered = visibleKeys.toMutableList()
+        val moving = reordered.removeAt(fromIndex)
+        reordered.add(toIndex, moving)
+        val iterator = reordered.iterator()
+        val updated = state.pinned.map { key -> if (belongs(key)) iterator.next() else key }
+        return state.copy(pinned = updated)
     }
 
     fun clearRecent(state: BoardLibraryState): BoardLibraryState = state.copy(recent = emptyList())
@@ -111,6 +127,7 @@ class BoardLibraryStore(context: Context) {
     fun visit(boardId: String, allowHistory: Boolean = true) =
         update { BoardLibraryReducer.visit(it, boardId, allowHistory) }
     fun clearRecent() = update(BoardLibraryReducer::clearRecent)
+    fun movePinned(boardId: String, targetBoardId: String) = update { BoardLibraryReducer.movePinned(it, boardId, targetBoardId, if (boardId.startsWith("4:")) BoardService.FOUR_CHAN else BoardService.TWO_CHAN) }
     fun movePinned(fromIndex: Int, toIndex: Int) =
         update { BoardLibraryReducer.movePinned(it, fromIndex, toIndex) }
     fun setHideNsfw(hidden: Boolean) = update { it.copy(hideNsfw = hidden) }

@@ -149,6 +149,8 @@ class MainActivity : FragmentActivity() {
             var selectedThread by rememberSaveable { mutableIntStateOf(0) }
             var settingsCategory by rememberSaveable { mutableStateOf<String?>(null) }
             var returnToFavoritesFeed by rememberSaveable { mutableStateOf(false) }
+            var boardReselectionSignal by rememberSaveable { mutableIntStateOf(0) }
+            var openCatalogRequest by rememberSaveable { mutableIntStateOf(0) }
             var pendingTargetPost by rememberSaveable { mutableIntStateOf(0) }
 
             LaunchedEffect(selectedTab, visibleTabs) {
@@ -201,6 +203,7 @@ class MainActivity : FragmentActivity() {
                                         selected = selectedTab == tab,
                                         onClick = {
                                             if (selectedTab == tab) {
+                                                if (tab == AppTab.BOARDS) boardReselectionSignal++
                                                 if (navigationState.reselectTabReturnsToRoot) {
                                                     selectedBoard = null
                                                     selectedThread = 0
@@ -272,7 +275,9 @@ class MainActivity : FragmentActivity() {
                                     onBoardClick = { selected ->
                                         boardLibraryStore.visit(selected.id)
                                         selectedBoard = selected
-                                    }
+                                    },
+                                    onOpenCombinedCatalog = { selectedTab = AppTab.FAVORITES; openCatalogRequest++ },
+                                    reselectSignal = boardReselectionSignal
                                 )
                                 AppTab.FAVORITES -> FavoritesScreen(
                                     viewModel = boardViewModel,
@@ -283,6 +288,8 @@ class MainActivity : FragmentActivity() {
                                         boardLibraryStore.visit(selected.id, allowHistory = navigationState.historyEnabled)
                                         selectedBoard = selected
                                     },
+                                    openCatalogRequest = openCatalogRequest,
+                                    onCatalogRequestConsumed = { openCatalogRequest = 0 },
                                     onOpenThread = { selected, thread ->
                                         boardLibraryStore.visit(selected.id, allowHistory = navigationState.historyEnabled)
                                         threadLibraryStore.visitThread(selected.id, thread.id, thread.title,
