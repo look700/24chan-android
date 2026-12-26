@@ -126,6 +126,7 @@ fun CombinedCatalogScreen(
                 boardById = boardById,
                 repository = repository,
                 revision = revision,
+                contentFilters = contentFilters,
                 modifier = Modifier.fillMaxSize().padding(insets),
                 onOpenThread = onOpenThread
             )
@@ -173,6 +174,7 @@ private fun CombinedCatalogFeed(
     boardById: Map<String, Board>,
     repository: CatalogRepository,
     revision: Int,
+    contentFilters: app.chan24.android.data.ContentFilterState,
     modifier: Modifier,
     onOpenThread: (Board, CatalogThread) -> Unit
 ) {
