@@ -295,7 +295,14 @@ fun SettingsCategoryScreen(
                     PreferenceInfo("Медленное соединение отключает автообновление и увеличивает сетевые таймауты. Режим паранойи ограничивает локальное сохранение черновиков. Отключение анимаций действует на переходы и анимированные элементы интерфейса. При отключении истории вкладка скрывается и накопленная история очищается.")
                 }
                 "appearance" -> AppearanceSettingsContent()
-                "security" -> PreferenceInfo("Биометрическая блокировка и защита содержимого при сворачивании приложения пока не подключены. Переключатель не показываем, чтобы не создавать ложное ощущение защиты.")
+                "security" -> {
+                    PreferenceToggle("Блокировать приложение (биометрия или код устройства)", bool("appLock", false), { enabled ->
+                        if (!enabled || app.chan24.android.data.appLockAvailable(context)) setBool("appLock", enabled)
+                        else android.widget.Toast.makeText(context, "На устройстве не настроена биометрия или блокировка экрана", android.widget.Toast.LENGTH_LONG).show()
+                    })
+                    PreferenceToggle("Скрывать содержимое в списке приложений и запрещать снимки экрана", bool("privacyBlur", false), { setBool("privacyBlur", it) })
+                    PreferenceInfo("Блокировка запрашивает биометрию или код устройства при каждом возвращении в приложение. Защита экрана включает системный флаг FLAG_SECURE: содержимое не видно в списке недавних приложений, а скриншоты и запись экрана блокируются.")
+                }
                 "storage" -> {
                     if (showOfflineArchives) {
                         OfflineArchiveManagementScreen(archiveStore, downloadManager,

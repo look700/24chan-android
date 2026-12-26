@@ -1,7 +1,11 @@
 package app.chan24.android
 
+import android.content.SharedPreferences
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -16,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import app.chan24.android.data.*
 import app.chan24.android.domain.Board
@@ -24,7 +29,15 @@ import app.chan24.android.domain.AppTab
 import app.chan24.android.presentation.*
 
 @androidx.media3.common.util.UnstableApi
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    private val appPrefs by lazy { getSharedPreferences("app-settings", MODE_PRIVATE) }
+    private var locked by mutableStateOf(false)
+    private var unlocking = false
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "privacyBlur") applyPrivacyShield()
+        if (key == "appLock" && !appPrefs.getBoolean("appLock", false)) locked = false
+    }
+
     private val httpClient by lazy { HttpClient() }
     private val boardRepository by lazy { DefaultBoardRepository(BoardsRemoteDataSource(httpClient)) }
     private val catalogRepository by lazy { DefaultCatalogRepository(CatalogRemoteDataSource(httpClient)) }
@@ -52,8 +65,57 @@ class MainActivity : ComponentActivity() {
         ViewModelProvider(this, ThreadReaderViewModelFactory(boardId, number, threadRepository, offlineArchiveStore, myPostsStore))
             .get("reader:$boardId:$number", ThreadReaderViewModel::class.java)
 
+    /** FLAG_SECURE hides the app in the recents screen and blocks screenshots/screen capture. */
+    private fun applyPrivacyShield() {
+        if (appPrefs.getBoolean("privacyBlur", false)) {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    private fun promptUnlock() {
+        if (!locked || unlocking) return
+        if (!appLockAvailable(this)) { locked = false; return }
+        unlocking = true
+        val prompt = BiometricPrompt(
+            this, ContextCompat.getMainExecutor(this),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    unlocking = false
+                    locked = false
+                }
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { unlocking = false }
+            }
+        )
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Разблокировать 24chan")
+                .setAllowedAuthenticators(APP_LOCK_AUTHENTICATORS)
+                .build()
+        )
+    }
+
+    override fun onStart() {
+        super.onStart()
+        applyPrivacyShield()
+        if (appPrefs.getBoolean("appLock", false) && locked) promptUnlock()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (appPrefs.getBoolean("appLock", false)) locked = true
+    }
+
+    override fun onDestroy() {
+        appPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        locked = appPrefs.getBoolean("appLock", false)
         httpClient.setSlowConnection(
             getSharedPreferences("app-settings", MODE_PRIVATE).getBoolean("slowConnection", false)
         )
@@ -106,6 +168,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            Box(Modifier.fillMaxSize()) {
             ReaderTheme {
                 Scaffold(
                     bottomBar = {
@@ -232,6 +295,24 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
+            if (locked) {
+                ReaderTheme {
+                    androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                        androidx.compose.foundation.layout.Column(
+                            Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                        ) {
+                            Text("24chan заблокирован", style = MaterialTheme.typography.titleLarge)
+                            androidx.compose.material3.Button(
+                                onClick = { promptUnlock() },
+                                modifier = Modifier.padding(top = 16.dp)
+                            ) { Text("Разблокировать") }
+                        }
+                    }
+                }
+            }
             }
         }
     }
