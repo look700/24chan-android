@@ -44,6 +44,7 @@ import app.chan24.android.data.ContentFilterStore
 import app.chan24.android.data.SavedCatalogSearchStore
 import app.chan24.android.data.ContentFilterEvaluator
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -179,10 +180,23 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     state.errorMessage?.let {
                         Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error)
                     }
+                    var catalogPulling by remember { mutableStateOf(false) }
+                    LaunchedEffect(catalogPulling) {
+                        if (catalogPulling) {
+                            delay(500)
+                            viewModel.state.first { !it.isLoading }
+                            catalogPulling = false
+                        }
+                    }
+                    PullToRefreshBox(
+                        isRefreshing = catalogPulling,
+                        onRefresh = { catalogPulling = true; viewModel.refresh() },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) {
                     if (catalogGrid) {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(catalogColumns),
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -208,7 +222,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                 )
                             }
                         }
-                    } else LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                    } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(threads, key = { it.id }) { thread ->
                             val threadKey = "$boardId/${thread.id}"
                             val isCollapsed = threadKey in contentFilters.collapsedThreads
@@ -262,6 +276,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

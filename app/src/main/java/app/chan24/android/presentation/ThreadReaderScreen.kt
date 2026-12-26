@@ -45,6 +45,7 @@ import app.chan24.android.data.ContentFilterStore
 import app.chan24.android.data.ContentFilterEvaluator
 import app.chan24.android.data.ThreadLibraryStore
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -338,7 +339,22 @@ fun ThreadReaderScreen(
             if (state.posts.isNotEmpty() && visiblePosts.isEmpty()) {
                 Text("По запросу ничего не найдено", Modifier.fillMaxWidth().padding(24.dp))
             }
+            var pulling by remember { mutableStateOf(false) }
+            LaunchedEffect(pulling) {
+                if (pulling) {
+                    delay(500)
+                    viewModel.state.first { !it.isLoading }
+                    pulling = false
+                }
+            }
+            PullToRefreshBox(
+                isRefreshing = pulling,
+                onRefresh = { pulling = true; viewModel.refresh(true) },
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) {
+            Box(Modifier.fillMaxSize()) {
             LazyColumn(
+                modifier = Modifier.fillMaxSize(),
                 state = listState,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(threadSpacing.dp)
@@ -380,6 +396,11 @@ fun ThreadReaderScreen(
                         }
                     )
                 }
+            }
+            FastScrollThumb(listState, visiblePosts.size, label = { index ->
+                visiblePosts.getOrNull(index)?.let { if (it.isOriginalPost) "OP" else "№${it.number}" } ?: ""
+            })
+            }
             }
         }
     }
@@ -630,8 +651,9 @@ private fun PostCard(
                     color = colors.onSurfaceVariant
                 )
                 Box {
-                    TextButton(onClick = { postMenuExpanded = true },
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("⋮") }
+                    IconButton(onClick = { postMenuExpanded = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Действия с постом")
+                    }
                     DropdownMenu(expanded = postMenuExpanded, onDismissRequest = { postMenuExpanded = false }) {
                         DropdownMenuItem(text = { Text("Ответить") }, onClick = {
                             postMenuExpanded = false

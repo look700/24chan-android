@@ -1,0 +1,104 @@
+package app.chan24.android.presentation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+/**
+ * Draggable scroll thumb on the right edge (counterpart of the iOS scrubber).
+ * [label] returns the text shown in the bubble for a given item index.
+ */
+@Composable
+fun BoxScope.FastScrollThumb(
+    listState: LazyListState,
+    itemCount: Int,
+    label: (Int) -> String,
+    modifier: Modifier = Modifier
+) {
+    if (itemCount < 12) return
+    var dragging by remember { mutableStateOf(false) }
+    var visible by remember { mutableStateOf(false) }
+    var trackHeightPx by remember { mutableIntStateOf(0) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+    val thumbHeight = 56.dp
+    val thumbHeightPx = with(LocalDensity.current) { thumbHeight.toPx() }
+    val bubbleOffsetPx = with(LocalDensity.current) { 28.dp.roundToPx() }
+
+    LaunchedEffect(listState.isScrollInProgress, dragging) {
+        if (listState.isScrollInProgress || dragging) visible = true
+        else { delay(1400); visible = false }
+    }
+
+    val scrollFraction by remember(itemCount) {
+        derivedStateOf {
+            val last = (itemCount - 1).coerceAtLeast(1)
+            (listState.firstVisibleItemIndex.toFloat() / last).coerceIn(0f, 1f)
+        }
+    }
+    val fraction = if (dragging) dragFraction else scrollFraction
+    val travel = (trackHeightPx - thumbHeightPx).coerceAtLeast(0f)
+
+    Box(
+        modifier
+            .align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .width(36.dp)
+            .onSizeChanged { trackHeightPx = it.height }
+            .alpha(if (visible) 1f else 0f)
+            .then(if (!visible) Modifier else Modifier.pointerInput(itemCount, trackHeightPx) {
+                detectVerticalDragGestures(
+                    onDragStart = { offset ->
+                        dragging = true
+                        dragFraction = ((offset.y - thumbHeightPx / 2) / travel.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    },
+                    onDragEnd = { dragging = false },
+                    onDragCancel = { dragging = false },
+                    onVerticalDrag = { change, _ ->
+                        change.consume()
+                        dragFraction = ((change.position.y - thumbHeightPx / 2) / travel.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        val index = (dragFraction * (itemCount - 1)).roundToInt().coerceIn(0, itemCount - 1)
+                        listState.requestScrollToItem(index)
+                    }
+                )
+            })
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .offset { IntOffset(0, (fraction * travel).roundToInt()) }
+                .padding(end = 3.dp)
+                .width(if (dragging) 8.dp else 5.dp)
+                .height(thumbHeight)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = if (dragging) 0.95f else 0.6f), RoundedCornerShape(4.dp))
+        )
+        if (dragging) {
+            val index = (dragFraction * (itemCount - 1)).roundToInt().coerceIn(0, itemCount - 1)
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset { IntOffset(-bubbleOffsetPx, (fraction * travel).roundToInt() + (thumbHeightPx / 2).roundToInt() - 18) },
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface
+            ) {
+                Text(label(index), Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}

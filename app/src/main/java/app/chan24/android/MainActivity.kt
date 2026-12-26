@@ -11,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -193,7 +195,7 @@ class MainActivity : FragmentActivity() {
                                                 settingsCategory = null
                                             }
                                         },
-                                        icon = {},
+                                        icon = { androidx.compose.material3.Icon(tabIcon(tab), contentDescription = tab.title) },
                                         label = { Text(tab.title, maxLines = 1) },
                                         alwaysShowLabel = true
                                     )
@@ -316,4 +318,13 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+}
+
+private fun tabIcon(tab: AppTab) = when (tab) {
+    AppTab.BOARDS -> androidx.compose.material.icons.Icons.Filled.GridView
+    AppTab.FAVORITES -> androidx.compose.material.icons.Icons.Filled.Star
+    AppTab.MEDIA -> androidx.compose.material.icons.Icons.Filled.PhotoLibrary
+    AppTab.BOOKMARKS -> androidx.compose.material.icons.Icons.Filled.MenuBook
+    AppTab.HISTORY -> androidx.compose.material.icons.Icons.Filled.History
+    AppTab.SETTINGS -> androidx.compose.material.icons.Icons.Filled.Tune
 }
