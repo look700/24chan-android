@@ -19,6 +19,7 @@ data class ThreadReaderUiState(
     val threadNumber: Int,
     val posts: List<ThreadPost> = emptyList(),
     val isLoading: Boolean = false,
+    val isGone: Boolean = false,
     val isShowingCache: Boolean = false,
     val errorMessage: String? = null,
     val notice: String? = null
@@ -80,7 +81,7 @@ class ThreadReaderViewModel(
                 if (request != generation) return@launch
                 myPostsStore?.recordReplies(boardId, threadNumber, loaded.posts)
                 mutableState.value = mutableState.value.copy(
-                    posts = loaded.posts, isLoading = false, isShowingCache = false,
+                    posts = loaded.posts, isLoading = false, isGone = false, isShowingCache = false,
                     errorMessage = null, notice = null
                 )
             } catch (cancelled: CancellationException) {
@@ -88,11 +89,19 @@ class ThreadReaderViewModel(
             } catch (error: Exception) {
                 if (request != generation) return@launch
                 val current = mutableState.value
+                val gone = error is app.chan24.android.data.HttpStatusException && error.statusCode == 404
+                app.chan24.android.data.AppLog.add(
+                    "Тред", "$boardId/$threadNumber · " + (error.message ?: error.javaClass.simpleName)
+                )
                 mutableState.value = current.copy(
                     isLoading = false,
-                    errorMessage = if (current.posts.isEmpty()) error.message ?: "Не удалось загрузить тред" else null,
+                    isGone = gone,
+                    errorMessage = if (current.posts.isEmpty()) {
+                        if (gone) "Тред утонул или удалён (404)." else error.message ?: "Не удалось загрузить тред"
+                    } else null,
                     notice = if (current.posts.isNotEmpty()) {
-                        if (current.isShowingCache) "Нет соединения. Показана сохранённая локальная копия треда."
+                        if (gone) "Тред утонул или удалён. Показана сохранённая копия."
+                        else if (current.isShowingCache) "Нет соединения. Показана сохранённая локальная копия треда."
                         else "Не удалось обновить тред. Показаны ранее загруженные сообщения."
                     } else null
                 )

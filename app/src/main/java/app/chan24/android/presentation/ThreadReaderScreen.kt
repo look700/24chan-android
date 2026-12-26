@@ -192,7 +192,7 @@ fun ThreadReaderScreen(
         if (autoRefresh && !slowConnection) {
             while (true) {
                 delay(30_000)
-                if (!viewModel.state.value.isLoading && !viewModel.state.value.isShowingCache) viewModel.refresh()
+                if (!viewModel.state.value.isLoading && !viewModel.state.value.isShowingCache && !viewModel.state.value.isGone) viewModel.refresh()
             }
         }
     }
