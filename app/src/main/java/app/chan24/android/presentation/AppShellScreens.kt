@@ -373,7 +373,6 @@ private fun NavigationSettingsContent(store: AppNavigationStore) {
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AppTabIcon(tab, Modifier.padding(end = 10.dp))
                 Text(tab.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 if (tab != AppTab.SETTINGS) {
                     Switch(checked = tab !in state.hiddenTabs, onCheckedChange = { store.setTabVisible(tab, it) })
