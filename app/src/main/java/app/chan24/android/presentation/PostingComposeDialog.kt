@@ -37,6 +37,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.chan24.android.data.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.util.UUID
 import java.io.ByteArrayInputStream
 import java.net.URI
@@ -64,7 +65,9 @@ private fun TwoChanPostingDialog(
     val context = LocalContext.current
     val api = remember { PostingApi(context) }
     val prefs = remember { context.getSharedPreferences("posting-drafts", 0) }
-    val paranoia = remember { context.getSharedPreferences("app-settings",0).getBoolean("paranoia",false) }
+    val appPrefs = remember { context.getSharedPreferences("app-settings", 0) }
+    val paranoia = remember { appPrefs.getBoolean("paranoia", false) }
+    val draftStore = remember { ComposeDraftStore.getInstance(context) }
     val key = "draft:"+board+":"+thread
     val reviewKey = "uncertain:"+board+":"+thread
     var name by rememberSaveable { mutableStateOf(context.getSharedPreferences("app-settings",0).getString("postName","") ?: "") }
@@ -73,6 +76,13 @@ private fun TwoChanPostingDialog(
     var sage by rememberSaveable { mutableStateOf(false) }
     var opMark by rememberSaveable { mutableStateOf(false) }
     var files by remember { mutableStateOf(emptyList<PostingAttachment>()) }
+    var activeDraftId by rememberSaveable(board, thread) { mutableStateOf<String?>(null) }
+    var activeDraftTitle by rememberSaveable(board, thread) { mutableStateOf("Черновик") }
+    var draftRecords by remember { mutableStateOf<List<ComposeSavedDraft>>(emptyList()) }
+    var draftReady by remember { mutableStateOf(false) }
+    var showDraftLibrary by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<ComposeSavedDraft?>(null) }
+    var renameValue by remember { mutableStateOf("") }
     var captcha by remember { mutableStateOf<PostingCaptchaStart?>(null) }
     var captchaStep by remember { mutableStateOf<PostingCaptchaStep?>(null) }
     var captchaVisible by remember { mutableStateOf(false) }
@@ -115,18 +125,70 @@ private fun TwoChanPostingDialog(
         }
     }
 
-    fun persistDraft() {
-        if(paranoia) return
-        val obj=org.json.JSONObject().put("name",name).put("subject",subject)
-            .put("comment",comment).put("sage",sage).put("opMark",opMark)
-        prefs.edit().putString(key,obj.toString()).apply()
+    suspend fun persistDraftNow() {
+        val id = activeDraftId
+        if (paranoia || !draftReady || id == null || posted > 0) return
+        val record = draftStore.save(
+            board, thread, id, activeDraftTitle,
+            ComposeDraftContent(comment, subject, sage, opMark), files
+        )
+        draftRecords = draftStore.records(board, thread)
+        activeDraftTitle = record.name
+    }
+
+    suspend fun loadDraft(record: ComposeSavedDraft, mergeInitialText: Boolean = false) {
+        val loaded = draftStore.loadAttachments(record)
+        activeDraftId = record.id
+        activeDraftTitle = record.name
+        subject = record.subject
+        comment = if (mergeInitialText && initialText.isNotBlank() && !record.text.contains(initialText)) {
+            if (record.text.isBlank()) initialText else record.text + "\n" + initialText
+        } else record.text
+        sage = record.sage
+        opMark = record.opMark
+        files = loaded.attachments
+        draftRecords = draftStore.records(board, thread)
+        draftReady = true
+        if (loaded.missing > 0) message = "Не удалось восстановить вложений: " + loaded.missing + ". Добавьте их заново."
+    }
+
+    suspend fun createNewDraft(text: String = "") {
+        if (paranoia) {
+            activeDraftId = null
+            activeDraftTitle = "Черновик"
+            subject = ""
+            comment = text
+            sage = false
+            opMark = false
+            files = emptyList()
+            draftReady = true
+            return
+        }
+        val record = draftStore.create(board, thread, "Черновик")
+        activeDraftId = record.id
+        activeDraftTitle = record.name
+        subject = ""
+        comment = text
+        sage = false
+        opMark = false
+        files = emptyList()
+        draftRecords = draftStore.records(board, thread)
+        draftReady = true
     }
     suspend fun send(token:String, proof:Int?) {
         busy=true; message=null
         try {
             when(val result=api.submit(board,thread,name,if(sage) "sage" else "",subject,comment,opMark,token,proof,files)) {
                 is PostingResult.Posted -> {
-                    posted=result.number; prefs.edit().remove(key).remove(reviewKey).apply()
+                    posted = result.number
+                    draftReady = false
+                    val completedDraftId = activeDraftId
+                    activeDraftId = null
+                    if (completedDraftId != null) {
+                        runCatching { draftStore.delete(completedDraftId) }
+                    }
+                    draftRecords = runCatching { draftStore.records(board, thread) }.getOrDefault(draftRecords)
+                    prefs.edit().remove(key).remove(reviewKey).apply()
                     onPosted(result.number)
                 }
                 PostingResult.AcceptedWithoutNumber -> {
@@ -143,13 +205,40 @@ private fun TwoChanPostingDialog(
     }
 
     LaunchedEffect(Unit) {
-        if(!paranoia) {
-            runCatching { org.json.JSONObject(prefs.getString(key,"{}") ?: "{}") }.getOrNull()?.let { d ->
-                name=d.optString("name",name); subject=d.optString("subject",subject)
-                val saved=d.optString("comment")
-                if(saved.isNotBlank()) comment=if(initialText.isBlank() || saved.contains(initialText)) saved else saved+"\n"+initialText
-                sage=d.optBoolean("sage"); opMark=d.optBoolean("opMark")
+        if (!paranoia) {
+            try {
+                val records = draftStore.records(board, thread)
+                val preferred = activeDraftId?.let { id -> records.firstOrNull { it.id == id } } ?: records.firstOrNull()
+                if (preferred != null) {
+                    loadDraft(preferred, mergeInitialText = true)
+                } else {
+                    val legacy = runCatching { org.json.JSONObject(prefs.getString(key, "{}") ?: "{}") }.getOrNull()
+                    if (legacy != null && (legacy.optString("comment").isNotBlank() || legacy.optString("subject").isNotBlank())) {
+                        name = legacy.optString("name", name)
+                        val record = draftStore.create(board, thread, "Черновик")
+                        val migrated = draftStore.save(
+                            board, thread, record.id, record.name,
+                            ComposeDraftContent(
+                                legacy.optString("comment"), legacy.optString("subject"),
+                                legacy.optBoolean("sage"), legacy.optBoolean("opMark")
+                            ),
+                            emptyList()
+                        )
+                        prefs.edit().remove(key).apply()
+                        loadDraft(migrated, mergeInitialText = true)
+                    } else {
+                        createNewDraft(initialText)
+                    }
+                }
+            } catch (error: Exception) {
+                message = error.localizedMessage ?: "Не удалось загрузить черновики."
+                comment = initialText
+                draftReady = true
             }
+        } else {
+            activeDraftId = null
+            comment = initialText
+            draftReady = true
         }
         try {
             val start = api.beginCaptcha()
@@ -165,15 +254,47 @@ private fun TwoChanPostingDialog(
         }
     }
 
-    Dialog(onDismissRequest={ if(!busy) { persistDraft(); onDismiss() } }, properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=true)) {
+    LaunchedEffect(draftReady, activeDraftId, activeDraftTitle, subject, comment, sage, opMark, files, paranoia) {
+        if (!paranoia && draftReady && activeDraftId != null && posted == 0) {
+            delay(600)
+            runCatching { persistDraftNow() }
+                .onFailure { message = it.localizedMessage ?: "Не удалось сохранить черновик." }
+        }
+    }
+
+    Dialog(onDismissRequest = {
+        if (!busy) scope.launch {
+            val result = runCatching { persistDraftNow() }
+            if (result.isSuccess) onDismiss()
+            else message = result.exceptionOrNull()?.localizedMessage ?: "Не удалось сохранить черновик."
+        }
+    }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                     Text(if(thread==0) "Новый тред /$board/" else "Ответ в /$board/",style=MaterialTheme.typography.titleLarge)
-                    TextButton(onClick={persistDraft();onDismiss()},enabled=!busy) { Text("Закрыть") }
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        if (!paranoia) TextButton(
+                            onClick = {
+                                scope.launch {
+                                    runCatching { persistDraftNow() }.onFailure { message = it.localizedMessage }
+                                    draftRecords = draftStore.records(board, thread)
+                                    showDraftLibrary = true
+                                }
+                            },
+                            enabled = !busy && draftReady
+                        ) { Text("Черновики " + draftRecords.size) }
+                        TextButton(onClick = {
+                            scope.launch {
+                                val result = runCatching { persistDraftNow() }
+                                if (result.isSuccess) onDismiss()
+                                else message = result.exceptionOrNull()?.localizedMessage ?: "Не удалось сохранить черновик."
+                            }
+                        }, enabled = !busy) { Text("Закрыть") }
+                    }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    if(thread==0) OutlinedTextField(subject,{subject=it},Modifier.fillMaxWidth(),label={Text("Тема (необязательно")},singleLine=true)
+                    if(thread==0) OutlinedTextField(subject,{subject=it},Modifier.fillMaxWidth(),label={Text("Тема (необязательно)")},singleLine=true)
                     OutlinedTextField(comment,{comment=it},Modifier.fillMaxWidth().heightIn(min=160.dp),label={Text("Комментарий")})
                     Text(comment.length.toString()+" / 15000",style=MaterialTheme.typography.labelSmall)
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -181,7 +302,7 @@ private fun TwoChanPostingDialog(
                             OutlinedButton(onClick={comment += a+b},contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)) { Text(a.removePrefix("[").removeSuffix("]")) }
                         }
                     }
-                    OutlinedTextField(name,{name=it},Modifier.fillMaxWidth(),label={Text("Имя (необязательно")},singleLine=true)
+                    OutlinedTextField(name,{name=it},Modifier.fillMaxWidth(),label={Text("Имя (необязательно)")},singleLine=true)
                     if(thread>0) Row { Checkbox(opMark,{opMark=it}); Text("ОП треда",Modifier.padding(top=12.dp)) }
                     Row { Checkbox(sage,{sage=it}); Text("Sage",Modifier.padding(top=12.dp)) }
                     Text("Файлы (до 4, общий размер до 40 МБ)",style=MaterialTheme.typography.titleSmall)
@@ -207,10 +328,9 @@ private fun TwoChanPostingDialog(
                                             else captchaStep=next
                                         } catch(cancelled: CancellationException) {
                                             throw cancelled
-                                        } catch(cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch(e:Exception) { message=e.localizedMessage }
-                                        finally { busy=false }
+                                        } catch(e: Exception) {
+                                            message = e.localizedMessage ?: "Не удалось проверить CAPTCHA."
+                                        } finally { busy=false }
                                     }
                                 },enabled=!busy) { Image(bmp,null,Modifier.size(48.dp)) }
                             }
@@ -228,8 +348,8 @@ private fun TwoChanPostingDialog(
                     if(posted>0) Text("Пост опубликован: №$posted",color=MaterialTheme.colorScheme.primary)
                 }
                 Button(onClick={
-                    persistDraft()
                     scope.launch {
+                        runCatching { persistDraftNow() }.onFailure { message = it.localizedMessage }
                         if(uncertain) { message="Сначала подтвердите, что предыдущего поста нет."; return@launch }
                         if(comment.isBlank() && files.isEmpty()) { message="Добавьте текст или вложение."; return@launch }
                         val start=captcha
@@ -250,6 +370,114 @@ private fun TwoChanPostingDialog(
                 },Modifier.fillMaxWidth(),enabled=!busy && posted==0 && !uncertain) { Text(if(busy) "Отправка…" else "Отправить") }
             }
         }
+    }
+
+    if (showDraftLibrary) {
+        AlertDialog(
+            onDismissRequest = { showDraftLibrary = false },
+            title = { Text("Черновики · /" + board + "/") },
+            text = {
+                if (draftRecords.isEmpty()) {
+                    Text("Черновиков пока нет. Нажмите «Новый черновик», чтобы создать отдельный.")
+                } else {
+                    Column(
+                        Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        draftRecords.forEach { record ->
+                            ElevatedCard {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(record.name, style = MaterialTheme.typography.titleSmall)
+                                            Text(record.preview, style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                            Text(
+                                                android.text.format.DateUtils.getRelativeTimeSpanString(
+                                                    record.updatedAt, System.currentTimeMillis(),
+                                                    android.text.format.DateUtils.MINUTE_IN_MILLIS
+                                                ).toString() + if (record.attachments.isNotEmpty()) " · " + record.attachments.size + " влож." else "",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (record.id == activeDraftId) {
+                                            Text("Текущий", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                loadDraft(record)
+                                                showDraftLibrary = false
+                                            }
+                                        }) { Text("Открыть") }
+                                        TextButton(onClick = {
+                                            renameTarget = record
+                                            renameValue = record.name
+                                            showDraftLibrary = false
+                                        }) { Text("Переименовать") }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                if (activeDraftId == record.id) {
+                                                    draftReady = false
+                                                    activeDraftId = null
+                                                }
+                                                draftStore.delete(record.id)
+                                                draftRecords = draftStore.records(board, thread)
+                                                if (activeDraftId == null && !paranoia) {
+                                                    val next = draftRecords.firstOrNull()
+                                                    if (next != null) loadDraft(next) else createNewDraft()
+                                                }
+                                            }
+                                        }) { Text("Удалить") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            createNewDraft()
+                            showDraftLibrary = false
+                        } catch (error: Exception) {
+                            message = error.localizedMessage ?: "Не удалось создать черновик."
+                        }
+                    }
+                }, enabled = !paranoia && draftRecords.size < 50) { Text("Новый черновик") }
+            },
+            dismissButton = { TextButton(onClick = { showDraftLibrary = false }) { Text("Готово") } }
+        )
+    }
+
+    renameTarget?.let { record ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null; showDraftLibrary = true },
+            title = { Text("Переименовать черновик") },
+            text = {
+                OutlinedTextField(
+                    value = renameValue, onValueChange = { renameValue = it.take(40) },
+                    singleLine = true, label = { Text("Название") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        runCatching { draftStore.rename(record.id, renameValue) }
+                            .onFailure { message = it.localizedMessage }
+                        draftRecords = draftStore.records(board, thread)
+                        if (activeDraftId == record.id) activeDraftTitle = renameValue.trim().take(40).ifBlank { "Черновик" }
+                        renameTarget = null
+                        showDraftLibrary = true
+                    }
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { renameTarget = null; showDraftLibrary = true }) { Text("Отмена") } }
+        )
     }
 }
 

@@ -20,6 +20,7 @@ import app.chan24.android.data.AppNavigationStore
 import app.chan24.android.data.BoardLibraryStore
 import app.chan24.android.data.ThreadLibraryStore
 import app.chan24.android.data.PostingApi
+import app.chan24.android.data.ComposeDraftStore
 import app.chan24.android.data.OfflineArchiveStore
 import app.chan24.android.data.OfflineDownloadManager
 import android.webkit.CookieManager
@@ -292,6 +293,8 @@ private fun PostingSettingsContent() {
     val api = remember { PostingApi(context) }
     val prefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
     val draftPrefs = remember { context.getSharedPreferences("posting-drafts", android.content.Context.MODE_PRIVATE) }
+    val composeDraftStore = remember { ComposeDraftStore.getInstance(context) }
+    val composeDraftRevision by composeDraftStore.revision.collectAsStateWithLifecycle()
     val fourChanDraftPrefs = remember { context.getSharedPreferences("fourchan-drafts", android.content.Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     var postName by rememberSaveable { mutableStateOf(prefs.getString("postName", "") ?: "") }
@@ -302,6 +305,8 @@ private fun PostingSettingsContent() {
     var fourChanStatus by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var draftRevision by remember { mutableIntStateOf(0) }
+    var twoChanDraftCount by remember { mutableIntStateOf(0) }
+    var twoChanDraftBytes by remember { mutableStateOf(0L) }
     var pendingAction by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(draftPrefs, fourChanDraftPrefs) {
@@ -315,8 +320,9 @@ private fun PostingSettingsContent() {
             fourChanDraftPrefs.unregisterOnSharedPreferenceChangeListener(listener)
         }
     }
-    val twoChanDraftCount = remember(draftRevision) {
-        draftPrefs.all.keys.count { it.startsWith("draft:") }
+    LaunchedEffect(composeDraftRevision) {
+        twoChanDraftCount = composeDraftStore.count()
+        twoChanDraftBytes = composeDraftStore.totalAttachmentBytes()
     }
     val fourChanDraftCount = remember(draftRevision) {
         fourChanDraftPrefs.all.keys.count { it.startsWith("draft:") }
@@ -418,7 +424,11 @@ private fun PostingSettingsContent() {
             onClick = { api.logout(); status = "Локальная сессия 2ch очищена." },
             enabled = !busy
         ) { Text("Выйти из пасскода") }
-        Text("Сохранённые черновики: $twoChanDraftCount", style = MaterialTheme.typography.bodySmall)
+        Text(
+            "Черновики: " + twoChanDraftCount + " / 50 · " +
+                String.format(java.util.Locale.US, "%.1f МБ", twoChanDraftBytes / (1024.0 * 1024.0)),
+            style = MaterialTheme.typography.bodySmall
+        )
         TextButton(
             onClick = { pendingAction = "clearTwoChanDrafts" },
             enabled = twoChanDraftCount > 0
@@ -509,10 +519,20 @@ private fun PostingSettingsContent() {
                 TextButton(onClick = {
                     when (action) {
                         "clearTwoChanDrafts" -> {
-                            draftPrefs.edit().also { edit ->
-                                draftPrefs.all.keys.filter { it.startsWith("draft:") }.forEach { key -> edit.remove(key) }
-                            }.apply()
-                            status = "Черновики 2ch и их сохранённые данные удалены."
+                            scope.launch {
+                                runCatching {
+                                    composeDraftStore.clearAll()
+                                    draftPrefs.edit().also { edit ->
+                                        draftPrefs.all.keys.filter { it.startsWith("draft:") }.forEach { key -> edit.remove(key) }
+                                    }.apply()
+                                }.onSuccess {
+                                    twoChanDraftCount = 0
+                                    twoChanDraftBytes = 0L
+                                    status = "Черновики 2ch и их вложения удалены. Защитные отметки отправки сохранены."
+                                }.onFailure {
+                                    status = it.localizedMessage ?: "Не удалось удалить черновики."
+                                }
+                            }
                         }
                         "clearFourChanDrafts" -> {
                             fourChanDraftPrefs.edit().also { edit ->

@@ -26,7 +26,12 @@ sealed interface PostingCaptchaStart {
     data class Captcha(val id: String, val step: PostingCaptchaStep, val challenge: PostingChallenge?) : PostingCaptchaStart
     data class NoCaptcha(val challenge: PostingChallenge?) : PostingCaptchaStart
 }
-data class PostingAttachment(val name: String, val mime: String, val bytes: ByteArray)
+data class PostingAttachment(
+    val name: String,
+    val mime: String,
+    val bytes: ByteArray,
+    val id: String = java.util.UUID.randomUUID().toString()
+)
 sealed interface PostingResult {
     data class Posted(val number: Int) : PostingResult
     data object AcceptedWithoutNumber : PostingResult

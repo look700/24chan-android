@@ -11,7 +11,7 @@ The iOS application is the product specification. New Android features must be c
 
 | iOS area | Android status at audit base | Required parity work |
 |---|---|---|
-| Appearance and themes | Core theme engine and settings controls ported in the next batch; per-screen visual parity still needs regression work | Verify all six palettes, typography, spacing, surfaces, contrast and classic full-bleed layouts across every screen. | |
+| Appearance and themes | Core theme engine and settings controls ported; per-screen visual parity still needs regression work | Verify all six palettes, typography, spacing, surfaces, contrast and classic full-bleed layouts across every screen. |
 | Catalogs | Partial; grid toggle exists | Add persisted grid column count, initial sort/layout parity and verify that each control changes the actual catalog. |
 | Media and media library | Partial; thread-level controls are now wired for text-only mode, feed hiding, image expansion, file extension/size, inline MP4, mute/speed, date/time, reactions and thumbnail appearance | Complete reply-branch and gallery expansion behavior; verify every media type and setting on device. |
 | Navigation and panels | Partial | Match system/custom bottom navigation choice, auto-hide of bottom and top bars, reselect-to-root behavior, tab order/visibility and nested sections. |
@@ -21,7 +21,7 @@ The iOS application is the product specification. New Android features must be c
 | App protection | Missing | Implement Android biometric/device-credential lock and secure app-switcher/capture behavior where Android permits; do not expose nonfunctional toggles. |
 | Storage and cleanup | Partial | Offline archive manager exists. Port storage accounting, cache controls, read-mark reset and safe deletion semantics, retaining shared archive media. |
 | Backup | Missing | Implement versioned export/import with migration and conflict/error handling; exclude site sessions and sensitive transient state just as iOS does. |
-| Posting | Core 2ch and 4chan composers exist; parity incomplete | Complete draft library and attachment persistence/limits for 2ch, per-board 4chan names, session controls, privacy behavior, metadata stripping and all failure/uncertain-submission paths. |
+| Posting | Native 2ch and 4chan composers; 2ch now has multiple named drafts, durable attachment bytes, restore/rename/delete, atomic storage and iOS-aligned 50-draft / 200 MiB limits | Verify full composer lifecycle on device; finish 4chan draft parity and validate all CAPTCHA/session/uncertain-submission edge cases. |
 | Help and about | Missing/partial | Port FAQ, error log, licenses, build/version details and app disclaimer. |
 
 ## Media library placement and sections
@@ -40,7 +40,7 @@ The iOS index also deduplicates media by canonical URL and retains all source-th
 The Android app already has a native 2ch composer with emoji CAPTCHA/passcode flow, multipart posting, attachment validation, draft text fields and an uncertain-submission guard. It also opens the official 4chan site in an embedded WebView with file chooser, cookies, text draft restoration and a submission-review guard.
 
 Remaining differences to close:
-- iOS 2ch draft storage supports multiple named drafts and binary attachment persistence in a dedicated bounded store (up to 50 drafts / 200 MiB). Android currently stores a single JSON text draft per board/thread in preferences and does not restore selected attachment bytes.
+- The Android 2ch draft store now uses a no-backup private directory, atomic index and attachment writes, safe orphan cleanup, multiple named drafts, attachment restore, per-draft 4-file / 40 MiB limits, and global 50-draft / 200 MiB limits. Verify behavior through rotation, process death, low storage and corrupted-index scenarios on device.
 - The 4chan settings actions must affect only 4chan draft/name/session data and must not clear unrelated website data or remove submission-safety markers.
 - Verify Android metadata stripping, 2ch CAPTCHA retry/error handling, pass-session status, 4chan file chooser, cookies, and manual confirmation against iOS behavior.
 - Do not automatically retry an ambiguous POST. Preserve the review gate until the user checks the thread.
@@ -57,7 +57,7 @@ Remaining differences to close:
 
 1. Preserve and verify the current green CI baseline.
 2. Finish media-library placement/settings/rendering and offline archive UX parity.
-3. Finish posting parity, especially durable multi-draft attachment storage and safe 4chan session/draft management.
+3. Verify durable 2ch multi-draft attachment storage on device, then finish 4chan session/draft parity.
 4. Port filters and reading controls with real behavior.
 5. Implement shared themes and navigation/panel parity.
 6. Implement security, backup, storage-management completeness, help/about and final cross-screen regression tests.
