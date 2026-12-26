@@ -425,8 +425,11 @@ fun MediaLibraryScreen(
                                 source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · локальный оригинал",
                                 onOpen = {
-                                    selectedMedia = item.boardId to ThreadMediaItem(
-                                        item.postNumber, MediaAttachment(path = item.path, name = item.name, sizeKb = item.sizeKb)
+                                    selectedMedia = SelectedMedia(
+                                        boardId = item.boardId,
+                                        item = ThreadMediaItem(item.postNumber, MediaAttachment(path = item.path, name = item.name, sizeKb = item.sizeKb)),
+                                        threadNumber = item.threadNumber,
+                                        threadTitle = item.threadTitle
                                     )
                                 },
                                 trailing = {

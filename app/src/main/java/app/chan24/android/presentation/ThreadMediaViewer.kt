@@ -485,7 +485,7 @@ private fun Media3PlayerPage(
     var playbackError by remember(item.file.path) { mutableStateOf(false) }
     val exoPlayer = remember(uri, retry, active) {
         if (uri == null || !active) null else {
-            val httpFactory = OkHttpDataSource.Factory(repository.playbackCallFactory())
+            val httpFactory = OkHttpDataSource.Factory(repository.playbackCallFactory(boardId))
                 .setUserAgent("24chan-android/0.1.0")
             val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
             val mediaSourceFactory = DefaultMediaSourceFactory(context)

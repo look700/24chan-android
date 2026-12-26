@@ -75,7 +75,13 @@ class MediaRepository(context: Context) {
         return file.takeIf { it.isFile && it.length() in 1..MAX_ORIGINAL_BYTES.toLong() }
     }
 
-    fun playbackCallFactory(): okhttp3.Call.Factory = client
+    fun playbackCallFactory(boardId: String): okhttp3.Call.Factory =
+        client.newBuilder().addInterceptor { chain ->
+            val request = chain.request().newBuilder()
+                .header("Referer", mediaReferer(boardId))
+                .build()
+            chain.proceed(request)
+        }.build()
 
     fun isOriginalCached(boardId: String, path: String): Boolean {
         val url = MediaUrlResolver.resolve(boardId, path) ?: return false
@@ -137,7 +143,7 @@ class MediaRepository(context: Context) {
         }
 
         val created = scope.async(start = CoroutineStart.LAZY) {
-            fetchAndCache(key, url.toString(), maxBytes, requireImage = variant == "thumbnail")
+            fetchAndCache(key, url.toString(), maxBytes, requireImage = variant == "thumbnail", referer = mediaReferer(boardId))
         }
         val existing = inFlight.putIfAbsent(key, created)
         val request = existing ?: created
@@ -154,12 +160,14 @@ class MediaRepository(context: Context) {
         key: String,
         url: String,
         maxBytes: Int,
-        requireImage: Boolean
+        requireImage: Boolean,
+        referer: String
     ): ByteArray = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)
             .header("Accept", if (requireImage) "image/avif,image/webp,image/apng,image/*" else "*/*")
             .header("User-Agent", "24chan-android/0.1.0")
+            .header("Referer", referer)
             .get()
             .build()
 
@@ -191,6 +199,13 @@ class MediaRepository(context: Context) {
             bytes
         }
     }
+
+    private fun mediaReferer(boardId: String): String =
+        if (boardId.startsWith("4:")) {
+            "https://boards.4chan.org/${boardId.removePrefix("4:")}/"
+        } else {
+            "https://2ch.su/"
+        }
 
     private fun cacheFile(key: String): File {
         val digest = MessageDigest.getInstance("SHA-256")
