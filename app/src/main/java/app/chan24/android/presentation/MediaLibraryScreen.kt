@@ -51,30 +51,68 @@ fun MediaLibraryScreen(
     threadRepository: ThreadRepository,
     mediaRepository: MediaRepository,
     archiveStore: OfflineArchiveStore,
-    downloadManager: OfflineDownloadManager,
     onOpenThread: (String, Int, String) -> Unit
 ) {
+    val context = LocalContext.current
+    val settingsPrefs = remember { context.getSharedPreferences("media-library-settings", android.content.Context.MODE_PRIVATE) }
+    var settingsRevision by remember { mutableIntStateOf(0) }
+    DisposableEffect(settingsPrefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> settingsRevision++ }
+        settingsPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { settingsPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val visibleSections = buildList {
+        if (settingsPrefs.getBoolean("mediaLibraryShowSaved", true)) add("saved")
+        if (settingsPrefs.getBoolean("mediaLibraryShowDownloadedThreads", true)) add("downloaded")
+        if (settingsPrefs.getBoolean("mediaLibraryShowCache", true)) add("cache")
+    }.ifEmpty { listOf("saved") }
+    val rememberLastSection = settingsPrefs.getBoolean("mediaLibraryRememberLastSection", true)
+    val defaultSection = settingsPrefs.getString("mediaLibraryDefaultSection", "saved") ?: "saved"
+    val gridSize = settingsPrefs.getFloat("mediaLibraryGridSize", 112f).coerceIn(88f, 160f)
+    val showFileNames = settingsPrefs.getBoolean("mediaLibraryShowFileNames", true)
+    val showSourceInfo = settingsPrefs.getBoolean("mediaLibraryShowSourceInfo", true)
     val saved by store.entries.collectAsStateWithLifecycle()
     val archives by archiveStore.entries.collectAsStateWithLifecycle()
     val library by threadLibraryStore.state.collectAsStateWithLifecycle()
-    var section by rememberSaveable { mutableStateOf("saved") }
+    var section by rememberSaveable {
+        mutableStateOf(
+            (if (rememberLastSection) settingsPrefs.getString("mediaLibraryLastSection", defaultSection) else defaultSection)
+                ?.takeIf { it in visibleSections } ?: visibleSections.first()
+        )
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
-    var sort by rememberSaveable { mutableStateOf("newest") }
+    var sort by rememberSaveable { mutableStateOf(settingsPrefs.getString("mediaLibraryDefaultSort", "newest") ?: "newest") }
+    var appliedDefaultSort by remember { mutableStateOf(settingsPrefs.getString("mediaLibraryDefaultSort", "newest") ?: "newest") }
     var cachedMedia by remember { mutableStateOf<List<CachedMediaRow>>(emptyList()) }
     var archivedMedia by remember { mutableStateOf<List<CachedMediaRow>>(emptyList()) }
     var cacheScanning by remember { mutableStateOf(false) }
     var archiveScanning by remember { mutableStateOf(false) }
     var cacheRefresh by rememberSaveable { mutableIntStateOf(0) }
     var archiveRefresh by rememberSaveable { mutableIntStateOf(0) }
-    val context = LocalContext.current
     val favoritePreferences = remember { context.getSharedPreferences("media-library", android.content.Context.MODE_PRIVATE) }
     var favoriteIds by remember { mutableStateOf(favoritePreferences.getStringSet("favorites", mutableSetOf())?.toSet() ?: emptySet()) }
     var selectedMedia by remember { mutableStateOf<Pair<String, ThreadMediaItem>?>(null) }
     var pendingRemoval by remember { mutableStateOf<SavedMediaEntry?>(null) }
     val scope = rememberCoroutineScope()
 
-     LaunchedEffect(Unit) {
+     LaunchedEffect(settingsRevision) {
+        val allowed = buildList {
+            if (settingsPrefs.getBoolean("mediaLibraryShowSaved", true)) add("saved")
+            if (settingsPrefs.getBoolean("mediaLibraryShowDownloadedThreads", true)) add("downloaded")
+            if (settingsPrefs.getBoolean("mediaLibraryShowCache", true)) add("cache")
+        }.ifEmpty { listOf("saved") }
+        if (section !in allowed) section = allowed.first()
+        val currentDefaultSort = settingsPrefs.getString("mediaLibraryDefaultSort", "newest") ?: "newest"
+        if (currentDefaultSort != appliedDefaultSort) {
+            appliedDefaultSort = currentDefaultSort
+            sort = currentDefaultSort
+        }
+    }
+    LaunchedEffect(section, rememberLastSection) {
+        if (rememberLastSection) settingsPrefs.edit().putString("mediaLibraryLastSection", section).apply()
+    }
+    LaunchedEffect(Unit) {
         store.reconcile()
         archiveStore.reconcile()
     }
@@ -224,16 +262,6 @@ fun MediaLibraryScreen(
         }
     }
 
-    if (section == "archives") {
-        OfflineArchiveManagementScreen(
-            archiveStore = archiveStore,
-            downloadManager = downloadManager,
-            onBack = { section = "saved" },
-            onOpenThread = onOpenThread
-        )
-        return
-    }
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -268,14 +296,17 @@ fun MediaLibraryScreen(
         }
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            PrimaryTabRow(selectedTabIndex = when (section) { "downloaded" -> 1; "cache" -> 2; else -> 0 }) {
-                Tab(section == "saved", { section = "saved" }, text = { Text("Скачанные") })
-                Tab(section == "downloaded", { section = "downloaded" }, text = { Text("Медиа архивов") })
-                Tab(section == "cache", { section = "cache" }, text = { Text("Кэш") })
-                Tab(false, { section = "archives" }, text = { Text("Архивы") })
+            PrimaryTabRow(selectedTabIndex = visibleSections.indexOf(section).coerceAtLeast(0)) {
+                visibleSections.forEach { value ->
+                    val title = when (value) {
+                        "saved" -> "Скачанные"
+                        "downloaded" -> "Скачанные треды"
+                        else -> "Кэш"
+                    }
+                    Tab(section == value, { section = value }, text = { Text(title) })
+                }
             }
-            if (section != "archives") {
-                OutlinedTextField(
+            OutlinedTextField(
                     value = query, onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                     singleLine = true, label = { Text("Поиск по имени, доске или треду") }
@@ -303,7 +334,6 @@ fun MediaLibraryScreen(
                             }
                         }
                     }
-                }
             }
             when (section) {
                 "saved" -> if (visibleSaved.isEmpty()) {
@@ -313,6 +343,9 @@ fun MediaLibraryScreen(
                         items(visibleSaved, key = { it.id }) { item ->
                             MediaLibraryRow(
                                 name = item.name,
+                                showName = showFileNames,
+                                showSourceInfo = showSourceInfo,
+                                cardMinHeight = gridSize.dp,
                                 source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()}",
                                 onOpen = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) },
@@ -341,6 +374,9 @@ fun MediaLibraryScreen(
                         items(visibleArchived, key = { it.id }) { item ->
                             MediaLibraryRow(
                                 name = item.name,
+                                showName = showFileNames,
+                                showSourceInfo = showSourceInfo,
+                                cardMinHeight = gridSize.dp,
                                 source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · офлайн-оригинал",
                                 onOpen = {
@@ -373,6 +409,9 @@ fun MediaLibraryScreen(
                         items(visibleCache, key = { it.id }) { item ->
                             MediaLibraryRow(
                                 name = item.name,
+                                showName = showFileNames,
+                                showSourceInfo = showSourceInfo,
+                                cardMinHeight = gridSize.dp,
                                 source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · локальный оригинал",
                                 onOpen = {
@@ -423,16 +462,19 @@ fun MediaLibraryScreen(
 @Composable
 private fun MediaLibraryRow(
     name: String,
+    showName: Boolean = true,
+    showSourceInfo: Boolean = true,
+    cardMinHeight: androidx.compose.ui.unit.Dp = 0.dp,
     source: String,
     details: String,
     onOpen: () -> Unit,
     trailing: @Composable (() -> Unit)? = null
 ) {
     ElevatedCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = cardMinHeight).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(name, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                Text(source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (showName) Text(name, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                if (showSourceInfo) Text(source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(details, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             trailing?.invoke()

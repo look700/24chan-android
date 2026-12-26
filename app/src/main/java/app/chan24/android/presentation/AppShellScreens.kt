@@ -125,12 +125,17 @@ fun SettingsCategoryScreen(
     val boardState by boardLibraryStore.state.collectAsStateWithLifecycle()
     var revision by remember { mutableIntStateOf(0) }
     var showOfflineArchives by rememberSaveable(category) { mutableStateOf(false) }
-    BackHandler(enabled = showOfflineArchives) { showOfflineArchives = false }
+    var showMediaLibrarySettings by rememberSaveable(category) { mutableStateOf(false) }
+    var playbackSpeed by rememberSaveable { mutableFloatStateOf(prefs.getFloat("playbackSpeed", 1f)) }
+    var speedMenu by remember { mutableStateOf(false) }
+    BackHandler(enabled = showOfflineArchives || showMediaLibrarySettings) {
+        if (showMediaLibrarySettings) showMediaLibrarySettings = false else showOfflineArchives = false
+    }
     fun bool(key: String, default: Boolean) = prefs.getBoolean(key, default)
     fun setBool(key: String, value: Boolean) { prefs.edit().putBoolean(key, value).apply(); revision++ }
     val entry = settingsEntries.firstOrNull { it.id == category } ?: settingsEntries.last()
     Scaffold(topBar = {
-        if (!showOfflineArchives) {
+        if (!showOfflineArchives && !showMediaLibrarySettings) {
             TopAppBar(title = { Text(entry.title) }, navigationIcon = {
                 TextButton(onClick = onBack) { Text("Назад") }
             })
@@ -143,11 +148,37 @@ fun SettingsCategoryScreen(
                     PreferenceInfo("Количество колонок и сортировка будут подключены к каталогу отдельным этапом; здесь сохраняется базовый переключатель.")
                 }
                 "media" -> {
-                    PreferenceToggle("Режим только текста (без медиа)", bool("disableMedia", false), { setBool("disableMedia", it) })
-                    PreferenceToggle("Показывать расширение файла", bool("showMediaExt", false), { setBool("showMediaExt", it) })
-                    PreferenceToggle("Показывать размер файла", bool("showMediaSize", false), { setBool("showMediaSize", it) })
-                    PreferenceToggle("Раскрывать изображения в тредах", bool("expandThreads", false), { setBool("expandThreads", it) })
-                    PreferenceInfo("Галерея, сохранённые медиа и очередь загрузок будут подключены к этим настройкам при реализации медиатеки.")
+                    if (showMediaLibrarySettings) {
+                        MediaLibrarySettingsContent(onBack = { showMediaLibrarySettings = false })
+                    } else {
+                        PreferenceToggle("Раскрывать картинки в тредах", bool("expandThreads", false), { setBool("expandThreads", it) })
+                        PreferenceToggle("Раскрывать картинки в ветках ответов", bool("expandPosts", false), { setBool("expandPosts", it) })
+                        PreferenceToggle("Раскрывать картинки в галерее", bool("expandGallery", false), { setBool("expandGallery", it) })
+                        PreferenceToggle("Показывать расширение файла", bool("showMediaExt", false), { setBool("showMediaExt", it) })
+                        PreferenceToggle("Показывать размер файла", bool("showMediaSize", false), { setBool("showMediaSize", it) })
+                        PreferenceToggle("Играть mp4 прямо в ленте", bool("videoInline", false), { setBool("videoInline", it) })
+                        PreferenceToggle("Запускать видео без звука", bool("muteVideosByDefault", false), { setBool("muteVideosByDefault", it) })
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Скорость видео по умолчанию", Modifier.weight(1f))
+                            Box {
+                                TextButton(onClick = { speedMenu = true }) { Text(playbackSpeed.toString() + "×") }
+                                DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { speed ->
+                                        DropdownMenuItem(text = { Text(speed.toString() + "×") }, onClick = {
+                                            playbackSpeed = speed
+                                            prefs.edit().putFloat("playbackSpeed", speed).apply()
+                                            speedMenu = false
+                                        })
+                                    }
+                                }
+                            }
+                        }
+                        PreferenceToggle("Режим только текста (без медиа)", bool("disableMedia", false), { setBool("disableMedia", it) })
+                        Button(onClick = { showMediaLibrarySettings = true }, modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text("Настройки медиатеки")
+                        }
+                        PreferenceInfo("Параметры выше относятся к медиа в тредах и галерее. Настройки открытия, разделов, сортировки и карточек находятся отдельно в настройках медиатеки.")
+                    }
                 }
                 "reading" -> {
                     PreferenceToggle("Автообновление каталога", bool("autoRefreshCatalog", false), { setBool("autoRefreshCatalog", it) })
@@ -247,131 +278,13 @@ private fun PreferenceInfo(message: String) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun MediaLibraryScreen(
-    store: app.chan24.android.data.SavedMediaStore
-) {
-    val entries by store.entries.collectAsStateWithLifecycle()
-    var section by rememberSaveable { mutableStateOf("saved") }
-    var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf("all") }
-    var sort by rememberSaveable { mutableStateOf("newest") }
-    var pendingRemoval by remember { mutableStateOf<app.chan24.android.data.SavedMediaEntry?>(null) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { store.reconcile() }
-    val visible = remember(entries, query, filter, sort) {
-        entries.filter { entry ->
-            val matchesQuery = query.isBlank() ||
-                entry.name.contains(query, true) ||
-                entry.boardId.contains(query, true) ||
-                entry.threadTitle.contains(query, true) ||
-                entry.postNumber.toString().contains(query)
-            val matchesType = when (filter) {
-                "images" -> entry.kind == app.chan24.android.domain.MediaKind.IMAGE || entry.kind == app.chan24.android.domain.MediaKind.GIF
-                "video" -> entry.kind == app.chan24.android.domain.MediaKind.VIDEO || entry.kind == app.chan24.android.domain.MediaKind.VLC
-                "audio" -> entry.kind == app.chan24.android.domain.MediaKind.AUDIO
-                "other" -> entry.kind == app.chan24.android.domain.MediaKind.OTHER
-                else -> true
-            }
-            matchesQuery && matchesType
-        }.let { values ->
-            when (sort) {
-                "oldest" -> values.sortedBy { it.savedAt }
-                "largest" -> values.sortedByDescending { it.sizeKb }
-                "name" -> values.sortedBy { it.name.lowercase() }
-                else -> values.sortedByDescending { it.savedAt }
-            }
-        }
-    }
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("Медиатека", fontWeight = FontWeight.SemiBold) })
-    }) { insets ->
-        Column(Modifier.fillMaxSize().padding(insets)) {
-            PrimaryTabRow(selectedTabIndex = when (section) { "downloads" -> 1; "cache" -> 2; else -> 0 }) {
-                Tab(section == "saved", { section = "saved" }, text = { Text("Сохранённое") })
-                Tab(section == "downloads", { section = "downloads" }, text = { Text("Архивы") })
-                Tab(section == "cache", { section = "cache" }, text = { Text("Кэш") })
-            }
-            if (section == "saved") {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    singleLine = true, label = { Text("Поиск по имени, доске или треду") }
-                )
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("all" to "Все", "images" to "Фото", "video" to "Видео", "audio" to "Аудио", "other" to "Другие").forEach { (key, title) ->
-                        FilterChip(selected = filter == key, onClick = { filter = key }, label = { Text(title) })
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-                    var expanded by remember { mutableStateOf(false) }
-                    Box {
-                        TextButton(onClick = { expanded = true }) { Text("Сортировка: " + when(sort) {
-                            "oldest" -> "старые"; "largest" -> "размер"; "name" -> "имя"; else -> "новые"
-                        }) }
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            listOf("newest" to "Сначала новые", "oldest" to "Сначала старые", "largest" to "Сначала большие", "name" to "По имени").forEach { (key, title) ->
-                                DropdownMenuItem(text = { Text(title) }, onClick = { sort = key; expanded = false })
-                            }
-                        }
-                    }
-                }
-                if (visible.isEmpty()) {
-                    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text(if (entries.isEmpty()) "Пока нет сохранённых файлов. Сохраняйте вложения прямо из постов." else "Ничего не найдено.")
-                    }
-                } else {
-                    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(visible, key = { it.id }) { item ->
-                            Card(Modifier.fillMaxWidth()) {
-                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                                        Text("${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
-                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("${item.sizeKb} КБ · ${item.kind.name.lowercase()}",
-                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    TextButton(onClick = { pendingRemoval = item }) { Text("Удалить") }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Text(if (section == "downloads")
-                        "Здесь будут медиа из офлайн-архивов тредов. Сохранённые вручную файлы уже доступны во вкладке «Сохранённое»."
-                    else "Здесь будут доступны реальные оригиналы из временного кэша. Миниатюры не считаются скачанными файлами.")
-                }
-            }
-        }
-    }
-    pendingRemoval?.let { item ->
-        AlertDialog(
-            onDismissRequest = { pendingRemoval = null },
-            title = { Text("Удалить файл?") },
-            text = { Text(item.name + " будет удалён из медиатеки и локального хранилища.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val selected = item
-                    pendingRemoval = null
-                    scope.launch { store.remove(selected) }
-                }) { Text("Удалить") }
-            },
-            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Отмена") } }
-        )
-    }
-}
-
-
 @Composable
 private fun PostingSettingsContent() {
     val context = LocalContext.current
     val api = remember { PostingApi(context) }
     val prefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
     val draftPrefs = remember { context.getSharedPreferences("posting-drafts", android.content.Context.MODE_PRIVATE) }
+    val fourChanDraftPrefs = remember { context.getSharedPreferences("fourchan-drafts", android.content.Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     var postName by rememberSaveable { mutableStateOf(prefs.getString("postName", "") ?: "") }
     var fourChanName by rememberSaveable { mutableStateOf(prefs.getString("fourChanPostName", "") ?: "") }
@@ -380,81 +293,265 @@ private fun PostingSettingsContent() {
     var status by remember { mutableStateOf("Статус сессии не проверен.") }
     var fourChanStatus by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val twoChanDraftCount = draftPrefs.all.keys.count { it.startsWith("draft:") }
-    val fourChanDraftPrefs = remember { context.getSharedPreferences("fourchan-drafts", android.content.Context.MODE_PRIVATE) }
-    val fourChanDraftCount = fourChanDraftPrefs.all.size
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    var draftRevision by remember { mutableIntStateOf(0) }
+    var pendingAction by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(draftPrefs, fourChanDraftPrefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            draftRevision++
+        }
+        draftPrefs.registerOnSharedPreferenceChangeListener(listener)
+        fourChanDraftPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose {
+            draftPrefs.unregisterOnSharedPreferenceChangeListener(listener)
+            fourChanDraftPrefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+    val twoChanDraftCount = remember(draftRevision) {
+        draftPrefs.all.keys.count { it.startsWith("draft:") }
+    }
+    val fourChanDraftCount = remember(draftRevision) {
+        fourChanDraftPrefs.all.keys.count { it.startsWith("draft:") }
+    }
+    val fourChanBoardNameCount = remember(draftRevision, prefs.all) {
+        prefs.all.keys.count { it.startsWith("fourChanBoardName:") }
+    }
+
+    LaunchedEffect(Unit) {
+        val origins = listOf("https://boards.4chan.org", "https://sys.4chan.org", "https://4chan.org",
+            "https://boards.4channel.org", "https://sys.4channel.org", "https://4channel.org")
+        val found = origins.any { !CookieManager.getInstance().getCookie(it).isNullOrBlank() }
+        fourChanStatus = if (found) {
+            "Локальные cookies 4chan сохранены. Это не подтверждает активность 4chan Pass."
+        } else {
+            "Локальные cookies 4chan не найдены."
+        }
+    }
+
+    Column(
+        Modifier.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         Text("2ch", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(
-            value = postName, onValueChange = { postName = it; prefs.edit().putString("postName", it).apply() },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Имя по умолчанию") }, singleLine = true
+            value = postName,
+            onValueChange = { postName = it; prefs.edit().putString("postName", it).apply() },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Имя по умолчанию") },
+            singleLine = true
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Удалять EXIF и геотеги из картинок", Modifier.weight(1f))
-            Switch(checked = stripMetadata, onCheckedChange = {
-                stripMetadata = it; prefs.edit().putBoolean("stripMetadata", it).apply()
-            })
+            Switch(
+                checked = stripMetadata,
+                onCheckedChange = {
+                    stripMetadata = it
+                    prefs.edit().putBoolean("stripMetadata", it).apply()
+                }
+            )
         }
-        Text("Пасскод создаёт серверную сессию. Сам код не сохраняется — хранится только cookie сайта.")
-        OutlinedTextField(
-            value = passcode, onValueChange = { passcode = it },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Пасскод 2ch") }, singleLine = true
+        Text(
+            "С пасскодом CAPTCHA не требуется. Сам пасскод не сохраняется: приложение хранит только серверную cookie-сессию.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Button(onClick = {
-            scope.launch {
-                busy = true
-                status = try { api.passLogin(passcode); passcode = ""; "Пасскод принят сервером. Сессия создана." }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (e: Exception) { e.localizedMessage ?: "Не удалось войти." }
-                busy = false
-            }
-        }, enabled = !busy && passcode.isNotBlank()) { Text("Войти по пасскоду") }
-        OutlinedButton(onClick = {
-            scope.launch {
-                busy = true
-                status = try { if (api.passSessionActive()) "Сервер подтвердил активную сессию без CAPTCHA." else "Сессия не действует; потребуется CAPTCHA или повторный вход." }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (e: Exception) { e.localizedMessage ?: "Не удалось проверить сессию." }
-                busy = false
-            }
-        }, enabled = !busy) { Text("Проверить сессию") }
-        TextButton(onClick = { api.logout(); status = "Локальная сессия 2ch очищена." }, enabled = !busy) { Text("Выйти из пасскода") }
-        Text("Сохранённые черновики: " + twoChanDraftCount, style = MaterialTheme.typography.bodySmall)
-        TextButton(onClick = {
-            val edit = draftPrefs.edit()
-            draftPrefs.all.keys.filter { it.startsWith("draft:") }.forEach { edit.remove(it) }
-            edit.apply()
-            status = "Черновики 2ch удалены."
-        }, enabled = twoChanDraftCount > 0) { Text("Удалить все черновики Двача") }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = passcode,
+            onValueChange = { passcode = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Пасскод 2ch") },
+            singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
+            )
+        )
+        Button(
+            onClick = {
+                scope.launch {
+                    busy = true
+                    status = try {
+                        api.passLogin(passcode)
+                        passcode = ""
+                        "Пасскод принят сервером. Сессия создана."
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (e: Exception) {
+                        e.localizedMessage ?: "Не удалось войти."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            enabled = !busy && passcode.isNotBlank()
+        ) { Text(if (busy) "Вхожу…" else "Войти по пасскоду") }
+        OutlinedButton(
+            onClick = {
+                scope.launch {
+                    busy = true
+                    status = try {
+                        if (api.passSessionActive()) {
+                            "Сервер подтвердил активную сессию без CAPTCHA."
+                        } else {
+                            "Сессия не действует; потребуется CAPTCHA или повторный вход."
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (e: Exception) {
+                        e.localizedMessage ?: "Не удалось проверить сессию."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            enabled = !busy
+        ) { Text("Проверить сессию") }
+        TextButton(
+            onClick = { api.logout(); status = "Локальная сессия 2ch очищена." },
+            enabled = !busy
+        ) { Text("Выйти из пасскода") }
+        Text("Сохранённые черновики: $twoChanDraftCount", style = MaterialTheme.typography.bodySmall)
+        TextButton(
+            onClick = { pendingAction = "clearTwoChanDrafts" },
+            enabled = twoChanDraftCount > 0
+        ) { Text("Удалить все черновики Двача") }
+        Text(
+            "Черновики 2ch хранятся отдельно от настроек. Режим паранойи отключает автосохранение. Незавершённая отправка сохраняет защитную отметку, чтобы не допустить случайного дубля.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
         HorizontalDivider()
         Text("4chan", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(
-            value = fourChanName, onValueChange = { fourChanName = it; prefs.edit().putString("fourChanPostName", it).apply() },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Имя по умолчанию для 4chan") }, singleLine = true
+            value = fourChanName,
+            onValueChange = {
+                fourChanName = it
+                prefs.edit().putString("fourChanPostName", it).apply()
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Имя по умолчанию для 4chan") },
+            singleLine = true
         )
-        Text("Форма, CAPTCHA и вложения работают через сайт внутри приложения. Cookies сохраняются между открытиями.")
-        Text("Черновики 4chan: " + fourChanDraftCount, style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = {
-            busy = true
-            CookieManager.getInstance().removeAllCookies {
-                CookieManager.getInstance().flush()
-                WebStorage.getInstance().deleteAllData()
-                fourChanStatus = "Cookies и локальные данные WebView очищены."
-                busy = false
-            }
-        }, enabled = !busy) { Text("Очистить сессию 4chan") }
-        OutlinedButton(onClick = {
-            val cookies = CookieManager.getInstance().getCookie("https://boards.4chan.org")
-            fourChanStatus = if (cookies.isNullOrBlank()) "Локальные cookies 4chan не найдены." else "Локальные cookies 4chan сохранены. Это не гарантирует активность 4chan Pass."
-        }, enabled = !busy) { Text("Проверить состояние сессии") }
-        TextButton(onClick = {
-            fourChanDraftPrefs.edit().clear().apply()
-            fourChanStatus = "Черновики 4chan удалены."
-        }, enabled = fourChanDraftCount > 0) { Text("Удалить черновики 4chan") }
-        fourChanStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Text("Для нового треда 4chan требует изображение. Сайт может потребовать ожидание после CAPTCHA. Режим паранойи должен отключать сохранение черновиков; файлы и CAPTCHA в черновики не включаются.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "Имя, введённое на конкретной доске, запоминается отдельно от общего значения по умолчанию. Форма, CAPTCHA и вложения работают через официальный сайт внутри приложения; cookies сохраняются между открытиями.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text("Черновики 4chan: $fourChanDraftCount", style = MaterialTheme.typography.bodySmall)
+        Text("Запомненные имена досок: $fourChanBoardNameCount", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(
+            onClick = { pendingAction = "clearFourChanSession" },
+            enabled = !busy
+        ) { Text("Очистить сессию 4chan") }
+        OutlinedButton(
+            onClick = {
+                val hosts = listOf(
+                    "https://boards.4chan.org", "https://sys.4chan.org", "https://4chan.org",
+                    "https://boards.4channel.org", "https://sys.4channel.org", "https://4channel.org"
+                )
+                val cookieManager = CookieManager.getInstance()
+                val found = hosts.any { !cookieManager.getCookie(it).isNullOrBlank() }
+                fourChanStatus = when {
+                    found -> "Локальные cookies 4chan сохранены. Это не подтверждает активность 4chan Pass."
+                    else -> "Локальные cookies 4chan не найдены."
+                }
+            },
+            enabled = !busy
+        ) { Text("Проверить состояние сессии") }
+        OutlinedButton(
+            onClick = { pendingAction = "clearFourChanDrafts" },
+            enabled = fourChanDraftCount > 0
+        ) { Text("Удалить черновики 4chan") }
+        OutlinedButton(
+            onClick = { pendingAction = "clearFourChanBoardNames" },
+            enabled = fourChanBoardNameCount > 0
+        ) { Text("Сбросить имена для досок") }
+        fourChanStatus?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            "Для нового треда 4chan требует изображение. Сайт может потребовать ожидание после CAPTCHA. Статус показывает наличие локальных cookies, а не подтверждает активность 4chan Pass. Режим паранойи отключает сохранение черновиков.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
+
+    val action = pendingAction
+    if (action != null) {
+        val title = when (action) {
+            "clearTwoChanDrafts" -> "Удалить черновики Двача?"
+            "clearFourChanDrafts" -> "Удалить черновики 4chan?"
+            "clearFourChanBoardNames" -> "Сбросить имена досок?"
+            else -> "Очистить сессию 4chan?"
+        }
+        val message = when (action) {
+            "clearTwoChanDrafts" -> "Будут удалены только черновики 2ch. Черновики 4chan, список своих постов, избранное и история не затрагиваются."
+            "clearFourChanDrafts" -> "Будут удалены только текстовые черновики 4chan. Cookies, защитные отметки незавершённых отправок, черновики 2ch и имена досок останутся."
+            "clearFourChanBoardNames" -> "Будут сброшены только имена, запомненные отдельно для досок 4chan. Общее имя по умолчанию останется прежним."
+            else -> "Будут удалены cookies и локальные данные доменов 4chan.org и 4channel.org. Данные 2ch и другие настройки не затрагиваются."
+        }
+        AlertDialog(
+            onDismissRequest = { pendingAction = null },
+            title = { Text(title) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = {
+                    when (action) {
+                        "clearTwoChanDrafts" -> {
+                            draftPrefs.edit().also { edit ->
+                                draftPrefs.all.keys.filter { it.startsWith("draft:") }.forEach { key -> edit.remove(key) }
+                            }.apply()
+                            status = "Черновики 2ch и их сохранённые данные удалены."
+                        }
+                        "clearFourChanDrafts" -> {
+                            fourChanDraftPrefs.edit().also { edit ->
+                                fourChanDraftPrefs.all.keys.filter { it.startsWith("draft:") }.forEach { key -> edit.remove(key) }
+                            }.apply()
+                            fourChanStatus = "Черновики 4chan удалены. Защитные отметки отправки и сессия не затронуты."
+                        }
+                        "clearFourChanBoardNames" -> {
+                            prefs.edit().also { edit ->
+                                prefs.all.keys.filter { it.startsWith("fourChanBoardName:") }.forEach { key -> edit.remove(key) }
+                            }.apply()
+                            fourChanStatus = "Имена для досок 4chan сброшены. Общее имя по умолчанию не изменено."
+                        }
+                        else -> {
+                            clearFourChanWebsiteData()
+                            fourChanStatus = "Локальные cookies и данные сайта 4chan очищены."
+                        }
+                    }
+                    pendingAction = null
+                    draftRevision++
+                }) { Text("Подтвердить") }
+            },
+            dismissButton = { TextButton(onClick = { pendingAction = null }) { Text("Отмена") } }
+        )
+    }
+}
+
+private fun clearFourChanWebsiteData() {
+    val manager = CookieManager.getInstance()
+    val origins = listOf(
+        "https://boards.4chan.org", "https://sys.4chan.org", "https://4chan.org",
+        "https://boards.4channel.org", "https://sys.4channel.org", "https://4channel.org"
+    )
+    val cookieNames = origins.flatMap { origin ->
+        manager.getCookie(origin).orEmpty().split(";").mapNotNull { pair ->
+            pair.trim().substringBefore("=").takeIf { it.isNotBlank() }
+        }
+    }.toSet()
+    val domains = listOf(".4chan.org", ".4channel.org")
+    for (origin in origins) {
+        for (name in cookieNames) {
+            manager.setCookie(origin, "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; Secure")
+            for (domain in domains) {
+                manager.setCookie(origin, "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; Domain=$domain; Secure")
+            }
+        }
+        WebStorage.getInstance().deleteOrigin(origin)
+    }
+    manager.flush()
 }

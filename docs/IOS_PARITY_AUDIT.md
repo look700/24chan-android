@@ -1,0 +1,65 @@
+# 24chan Android — iOS parity audit
+
+Last checked: 2026-12-26  
+Reference: `look700/24chan-ios` (`main`), with Android source checked at the audit base commit `82facb9`.
+
+## Parity rule
+
+The iOS application is the product specification. New Android features must be checked against the corresponding iOS implementation before design or coding. Android may use native Android architecture and controls, but must preserve the same user-visible purpose, settings, states, workflows, persistence rules, safety checks, and edge cases. Do not invent extra user-facing sections or move operational screens into Settings when iOS places them elsewhere.
+
+## Settings inventory
+
+| iOS area | Android status at audit base | Required parity work |
+|---|---|---|
+| Appearance and themes | Missing; system Material palette only | Port all six established iOS themes, typography, spacing, surfaces, contrast and per-theme controls through one shared theme engine. |
+| Catalogs | Partial; grid toggle exists | Add persisted grid column count, initial sort/layout parity and verify that each control changes the actual catalog. |
+| Media and media library | Partial | Add all iOS media controls (thread/reply/gallery expansion, extension/size labels, inline video, mute default, playback speed, text-only mode); separate media-library preferences from playback settings and make every preference effective. |
+| Navigation and panels | Partial | Match system/custom bottom navigation choice, auto-hide of bottom and top bars, reselect-to-root behavior, tab order/visibility and nested sections. |
+| Reading | Partial | Add reading density; verify hide-media, catalog/post auto-refresh cadence and top-bar scroll behavior against iOS. |
+| Content filters | Partial; NSFW board toggle exists | Port hidden words, content rules, exceptions, hidden/collapsed thread management and reset actions. |
+| Privacy and behavior | Partial | Port slow-connection behavior, paranoia policy, history disable/cleanup and animation disable. Ensure each policy is enforced by all affected stores and network/UI paths. |
+| App protection | Missing | Implement Android biometric/device-credential lock and secure app-switcher/capture behavior where Android permits; do not expose nonfunctional toggles. |
+| Storage and cleanup | Partial | Offline archive manager exists. Port storage accounting, cache controls, read-mark reset and safe deletion semantics, retaining shared archive media. |
+| Backup | Missing | Implement versioned export/import with migration and conflict/error handling; exclude site sessions and sensitive transient state just as iOS does. |
+| Posting | Core 2ch and 4chan composers exist; parity incomplete | Complete draft library and attachment persistence/limits for 2ch, per-board 4chan names, session controls, privacy behavior, metadata stripping and all failure/uncertain-submission paths. |
+| Help and about | Missing/partial | Port FAQ, error log, licenses, build/version details and app disclaimer. |
+
+## Media library placement and sections
+
+The iOS media library has exactly three sections:
+1. `Скачанные` — separately saved media copies.
+2. `Скачанные треды` — media belonging to persistent offline thread archives.
+3. `Кэш` — media with an actual local cached original, excluding thumbnails and archive-only files.
+
+Offline thread archive management is a storage-management workflow, not a fourth media-library tab. Keep it in the storage area. Settings for media-library opening, visible sections, default sorting and card presentation belong in the dedicated media-library settings screen; media playback and thread/gallery behavior remain in the main media settings category.
+
+The iOS index also deduplicates media by canonical URL and retains all source-thread relationships. Android currently indexes many items per source and has narrower cache discovery; this must be brought into parity. The Android cache index must not treat a thumbnail as an original.
+
+## Posting parity
+
+The Android app already has a native 2ch composer with emoji CAPTCHA/passcode flow, multipart posting, attachment validation, draft text fields and an uncertain-submission guard. It also opens the official 4chan site in an embedded WebView with file chooser, cookies, text draft restoration and a submission-review guard.
+
+Remaining differences to close:
+- iOS 2ch draft storage supports multiple named drafts and binary attachment persistence in a dedicated bounded store (up to 50 drafts / 200 MiB). Android currently stores a single JSON text draft per board/thread in preferences and does not restore selected attachment bytes.
+- The 4chan settings actions must affect only 4chan draft/name/session data and must not clear unrelated website data or remove submission-safety markers.
+- Verify Android metadata stripping, 2ch CAPTCHA retry/error handling, pass-session status, 4chan file chooser, cookies, and manual confirmation against iOS behavior.
+- Do not automatically retry an ambiguous POST. Preserve the review gate until the user checks the thread.
+
+## Other observed implementation gaps
+
+- Media library currently uses a simple list rather than the iOS card/grid presentation; card sizing and file/source visibility preferences need to control actual rendering.
+- Media-library cached/downloaded items are currently scoped more narrowly than iOS (which indexes saved-library threads, archives, bookmarks, collections, history and open threads, with archive/cache sources separated).
+- The Android fullscreen viewer has image zoom/paging and Media3 playback integration, but gesture parity, local saved-file viewer navigation, drag-to-dismiss and GIF animation need device verification.
+- Thread reader still needs the iOS reverse-reference/reply-count and replies-sheet workflow, plus full contextual actions and media expansion behavior.
+- The current theme and settings infrastructure must be shared across all screens; avoid isolated per-screen styling.
+
+## Work order
+
+1. Preserve and verify the current green CI baseline.
+2. Finish media-library placement/settings/rendering and offline archive UX parity.
+3. Finish posting parity, especially durable multi-draft attachment storage and safe 4chan session/draft management.
+4. Port filters and reading controls with real behavior.
+5. Implement shared themes and navigation/panel parity.
+6. Implement security, backup, storage-management completeness, help/about and final cross-screen regression tests.
+
+This audit is a working checklist, not a claim that the listed incomplete features have been implemented.
