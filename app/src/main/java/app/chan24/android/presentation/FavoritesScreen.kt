@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.data.BoardLibraryStore
 import app.chan24.android.data.CombinedCatalogStore
+import app.chan24.android.data.MediaRepository
 import app.chan24.android.domain.CatalogRepository
 import app.chan24.android.domain.Board
 import app.chan24.android.domain.BoardService
