@@ -1,51 +1,47 @@
 # 24chan for Android
 
-Native Android client for 2ch.su and 4chan.
+Native Android client for 2ch.su and 4chan, implemented independently with Kotlin and Jetpack Compose.
 
-**Status: early development.** The native Kotlin/Jetpack Compose app now supports both board catalogs, thread catalogs, cache-first thread reading, post parsing/rendering, in-thread search, quote navigation, and safe image thumbnail loading with bounded caches. Unit tests, Android lint, and debug APK assembly pass in CI. The project is not yet release-ready.
+**Status: active development; not release-ready.** The current working branch is `feature/thread-reader-foundation`. Its latest verified CI run executes unit tests, Android lint, debug APK assembly, and artifact upload successfully.
 
-The iOS application at [look700/24chan-ios](https://github.com/look700/24chan-ios) is the behavioral and feature reference, not a source-code template. Android is implemented independently using native platform APIs.
+The iOS application at [look700/24chan-ios](https://github.com/look700/24chan-ios) is the behavioral and feature reference. Android may use native platform APIs and interaction patterns, but must preserve the same product scope, user-visible behavior, settings, states, workflows, persistence rules, and safety constraints. Do not introduce user-facing features or sections that do not exist in iOS.
 
 ## Current implementation
 
-- Kotlin and Jetpack Compose application shell.
-- Separate domain, data, and presentation package boundaries.
-- 2ch.su board catalog with the mobile API and legacy endpoint fallback.
-- 4chan board catalog from the public API.
-- Distinct namespaced 4chan board IDs (for example, `4:g`) to avoid collisions with 2ch.
-- Search by board ID, title, and category; source filters for Dvach and 4chan.
-- Persistent board favorites, pins, recent-board list, and optional hiding of 18+ boards/favorites from the general list.
-- Thread bookmarks with folders, history, bookmark activity/unread counts, and persistent read/scroll progress.
-- Explicit loading, empty, retry, and error states.
-- Cancellable HTTP GET requests, strict HTTPS host allowlist, no cookies, no automatic redirects, bounded retries, and response-size limits.
-- Parser and media URL security regression tests; Android CI for unit tests, lint, and debug APK assembly.
-- Thread reader with 2ch/4chan parsing, incremental updates, cache-first loading, search, rich post markup, spoiler reveal, quote navigation, and read-position restoration.
-- Validated media URL resolution plus bounded memory/disk thumbnail and original-image caching, in-flight request coalescing, downsampled decoding, and a fullscreen image viewer with zoom, pan, retry, and paging.
-- Persistent offline thread archives with original-media storage, size estimate, per-file progress, pause/resume between files, cancellation, retries, interrupted-job recovery, safe shared-media cleanup, and offline reader fallback.
-- Animated GIF rendering through Coil and video/audio playback through Media3 using the same validated, redirect-disabled OkHttp client as the media repository.
-- Media library with saved originals, downloaded-thread media, actual original cache, archive management, type filters, search, sorting, and persistent media favorites.
-- Detailed iOS-to-Android parity checklist covering browsing, organization, reading, media, downloads, posting, appearance, privacy, settings, and recovery.
+- Native Kotlin / Jetpack Compose app shell with six primary destinations and configurable tab visibility/order.
+- Separate domain, data, and presentation boundaries; screen-scoped ViewModels and cancellable network work.
+- 2ch.su and 4chan board catalogs, category grouping, search, source filtering, adult-board visibility controls, persistent favorites, pins, recents, and combined catalogs.
+- Thread catalogs with sorting, search, saved searches, quick filters, list/grid presentation, media previews, visited state, and refresh.
+- Thread reader for both services with cache-first loading, incremental/conditional refresh, rich post parsing, spoiler reveal, search, quote navigation, reverse references, reply counts, branch/replies sheet, and read/scroll progress.
+- Persistent bookmarks, folders, history, board organization, filters, combined catalogs, own-post tracking, and saved catalog searches.
+- Content filters for hidden words and structured board-scoped rules, including bounded regular expressions and post exceptions.
+- Validated media URL resolution, bounded thumbnail/original caching, request coalescing, fullscreen image viewing, and a thread media gallery.
+- Saved-media library, offline thread archives, download queue controls, interrupted-download recovery, and safe shared-media cleanup.
+- 2ch posting flow with CAPTCHA/passcode support, named drafts, durable attachment storage, and ambiguous-submission protection; 4chan uses its official form in an allowlisted WebView with draft persistence and submission review safeguards.
+- Six appearance styles (Dvach Classic, 4chan Classic, Modern, AMOLED, Terminal, Paper) with shared theme settings; screen-by-screen visual parity remains in progress.
+- Searchable settings, media-library settings, privacy/network controls, and versioned JSON backup/restore for an allowlisted set of non-sensitive app data.
 
-## Planned product scope
+A feature is not considered complete merely because a control is visible. Its behavior, persistence, lifecycle handling, error states, and relevant tests must match the iOS reference.
 
-- Thread catalog with sorting, search, list/grid presentation, previews, and media thumbnails.
-- Thread reader with quote navigation, reply backlinks, refresh, search, and read tracking.
-- Bookmarks and folders, activity indicators, history, hidden threads, and content filters.
-- Animated GIF, video, audio, and WebM playback; a dedicated full media gallery and drag-to-dismiss viewer gestures.
-- Archive export, granular storage dashboard, and additional offline-media recovery controls.
-- 2ch.su thread/reply posting and 4chan posting flows, including CAPTCHA and drafts.
-- Six appearance styles: Dvach Classic, 4chan Classic, Modern, AMOLED, Terminal, and Paper.
-- Searchable settings, typography/media/navigation preferences, privacy controls, and backup/restore.
+## Known gaps
+
+- App lock, privacy cover on backgrounding, and capture/recording protection where Android permits it.
+- Complete paranoia-mode behavior across history, read marks, caches, playback state, and all persistence paths.
+- Full media parity: GIF animation, inline video/audio controls and lifecycle behavior, broader format support (including VLC-class formats), complete export/share flows, and remaining gallery/viewer gestures.
+- Remaining catalog, navigation, bookmark, collection, own-post/reply, and thread-reader parity details documented in the checklist.
+- Complete storage accounting and cleanup controls, plus robust backup migration/restore integration and iOS thread collections.
+- Translation, FAQ/help, local diagnostics/error log, complete About/build information, launcher icon, and release preparation.
+- UI/accessibility/performance/lifecycle tests, dependency/license review, release signing, and reproducible Gradle wrapper verification.
 
 ## Engineering principles
 
-- Preserve user-visible behavior while adapting interaction patterns to Android.
+- Preserve iOS product behavior; adapt only implementation details required by Android.
 - Never automatically replay a post submission after an ambiguous transport failure.
 - Validate URLs, redirects, headers, filenames, archive paths, and imported backup data at trust boundaries.
 - Keep disposable caches separate from user-owned downloads and persistent offline archives.
-- Prefer preserving data over destructive cleanup when ownership cannot be verified.
-- Cover parsing, sorting, filters, persistence migrations, posting, and recovery with automated tests.
+- Prefer preserving user data over destructive cleanup when ownership or integrity cannot be verified.
 - Keep Android changes isolated from the iOS repository.
+- Batch related changes, run the focused tests, lint, and debug APK build, and report only verified results.
 
 ## Build baseline
 
@@ -55,4 +51,6 @@ The iOS application at [look700/24chan-ios](https://github.com/look700/24chan-io
 - Compile/target SDK 36; minimum SDK 26
 - Jetpack Compose BOM 2026.06.01
 
-See [Android architecture](docs/ANDROID_ARCHITECTURE.md) and [the feature-parity checklist](docs/FEATURE_PARITY.md) for implementation boundaries and remaining work.
+CI currently runs `gradle :app:testDebugUnitTest`, `gradle :app:lintDebug`, and `gradle :app:assembleDebug`, then uploads a short-lived debug APK artifact.
+
+See [Android architecture](docs/ANDROID_ARCHITECTURE.md), [the feature-parity checklist](docs/FEATURE_PARITY.md), and [the full iOS source inventory](docs/IOS_SOURCE_INVENTORY.md) for detailed status and remaining work.
