@@ -146,6 +146,7 @@ fun CombinedCatalogScreen(
                 repository = repository,
                 mediaRepository = mediaRepository,
                 revision = revision,
+                onRefresh = { revision++ },
                 modifier = Modifier.fillMaxSize().padding(insets),
                 onOpenThread = onOpenThread
             )
@@ -194,6 +195,7 @@ private fun CombinedCatalogFeed(
     repository: CatalogRepository,
     mediaRepository: MediaRepository,
     revision: Int,
+    onRefresh: () -> Unit,
     modifier: Modifier,
     onOpenThread: (Board, CatalogThread) -> Unit
 ) {
@@ -339,7 +341,7 @@ private fun CombinedCatalogFeed(
         }
         PullToRefreshBox(
             isRefreshing = loading,
-            onRefresh = { revision++ },
+            onRefresh = onRefresh,
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
             when {
