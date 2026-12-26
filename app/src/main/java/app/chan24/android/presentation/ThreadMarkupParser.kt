@@ -16,8 +16,8 @@ import androidx.compose.ui.text.style.TextDecoration
  */
 internal object ThreadMarkupParser {
     private data class OpenTag(val name: String, val spoiler: Boolean = false, val link: Boolean = false)
-    private val linkRegex = Regex(""">>(\\d+)|https?://[^\\s<>\"']+""")
-    private val hrefRegex = Regex("""\\bhref\\s*=\\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+    private val linkRegex = Regex(""">>(\d+)|https?://[^\s<>"']+""")
+    private val hrefRegex = Regex("""\bhref\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val tagRegex = Regex("""<(/?)([a-zA-Z0-9]+)([^>]*)>""")
     private val entityRegex = Regex("""&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|nbsp|hellip|mdash|ndash);""", RegexOption.IGNORE_CASE)
     private val classRegex = Regex("""\bclass\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
