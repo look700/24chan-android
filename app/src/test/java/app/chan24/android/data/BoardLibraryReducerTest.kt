@@ -79,6 +79,20 @@ class BoardLibraryReducerTest {
         assertEquals(listOf("b"), state.favorites)
     }
 
+    @Test fun favoriteSectionsCannotAllBeHiddenAndVisibilityPersistsInState() {
+        var state = BoardLibraryState()
+        state = BoardLibraryReducer.setFavoriteSectionVisible(state, "catalog", false)
+        state = BoardLibraryReducer.setFavoriteSectionVisible(state, "groups", false)
+        assertEquals(true, state.showFavoritesBoards)
+        assertEquals(false, state.showFavoritesCatalog)
+        assertEquals(false, state.showFavoriteGroups)
+        assertEquals(state, BoardLibraryReducer.setFavoriteSectionVisible(state, "boards", false))
+        state = BoardLibraryReducer.setFavoriteSectionVisible(state, "catalog", true)
+        state = BoardLibraryReducer.setFavoriteSectionVisible(state, "boards", false)
+        assertEquals(false, state.showFavoritesBoards)
+        assertEquals(true, state.showFavoritesCatalog)
+    }
+
     @Test fun removingFavoriteAlsoRemovesItsGroupAssignment() {
         var state = BoardLibraryReducer.toggleFavorite(BoardLibraryState(), "b")
         state = BoardLibraryReducer.createFavoriteGroup(state, "Group")!!

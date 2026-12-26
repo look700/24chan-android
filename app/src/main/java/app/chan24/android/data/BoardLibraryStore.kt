@@ -16,7 +16,10 @@ data class BoardLibraryState(
     val showPinned: Boolean = true,
     val showRecent: Boolean = true,
     val favoriteGroupNames: List<String> = emptyList(),
-    val favoriteBoardGroups: Map<String, String> = emptyMap()
+    val favoriteBoardGroups: Map<String, String> = emptyMap(),
+    val showFavoritesBoards: Boolean = true,
+    val showFavoritesCatalog: Boolean = true,
+    val showFavoriteGroups: Boolean = true
 )
 
 internal object BoardLibraryReducer {
@@ -71,6 +74,23 @@ internal object BoardLibraryReducer {
         return state.copy(pinned = updated)
     }
 
+
+    fun setFavoriteSectionVisible(state: BoardLibraryState, section: String, visible: Boolean): BoardLibraryState {
+        val current = when (section) {
+            "boards" -> state.showFavoritesBoards
+            "catalog" -> state.showFavoritesCatalog
+            "groups" -> state.showFavoriteGroups
+            else -> return state
+        }
+        if (current == visible) return state
+        val visibleCount = listOf(state.showFavoritesBoards, state.showFavoritesCatalog, state.showFavoriteGroups).count { it }
+        if (!visible && visibleCount <= 1) return state
+        return when (section) {
+            "boards" -> state.copy(showFavoritesBoards = visible)
+            "catalog" -> state.copy(showFavoritesCatalog = visible)
+            else -> state.copy(showFavoriteGroups = visible)
+        }
+    }
 
     fun createFavoriteGroup(state: BoardLibraryState, rawName: String): BoardLibraryState? {
         val name = normalizeGroupName(rawName) ?: return null
@@ -146,6 +166,8 @@ class BoardLibraryStore(context: Context) {
     }
     fun deleteFavoriteGroup(name: String) = update { BoardLibraryReducer.deleteFavoriteGroup(it, name) }
     fun assignFavoriteBoard(boardId: String, groupName: String?) = update { BoardLibraryReducer.assignFavoriteBoard(it, boardId, groupName) }
+    fun setFavoriteSectionVisible(section: String, visible: Boolean) =
+        update { BoardLibraryReducer.setFavoriteSectionVisible(it, section, visible) }
 
     private fun update(transform: (BoardLibraryState) -> BoardLibraryState) {
         synchronized(lock) {
@@ -162,6 +184,9 @@ class BoardLibraryStore(context: Context) {
                 .putBoolean(KEY_SHOW_RECENT, next.showRecent)
                 .putString(KEY_FAVORITE_GROUPS, JSONArray(next.favoriteGroupNames).toString())
                 .putString(KEY_FAVORITE_GROUP_ASSIGNMENTS, JSONObject(next.favoriteBoardGroups).toString())
+                .putBoolean(KEY_SHOW_FAVORITES_BOARDS, next.showFavoritesBoards)
+                .putBoolean(KEY_SHOW_FAVORITES_CATALOG, next.showFavoritesCatalog)
+                .putBoolean(KEY_SHOW_FAVORITE_GROUPS, next.showFavoriteGroups)
                 .apply()
         }
     }
@@ -175,7 +200,10 @@ class BoardLibraryStore(context: Context) {
         showPinned = preferences.getBoolean(KEY_SHOW_PINNED, true),
         showRecent = preferences.getBoolean(KEY_SHOW_RECENT, true),
         favoriteGroupNames = decodeGroupNames(preferences.getString(KEY_FAVORITE_GROUPS, null)),
-        favoriteBoardGroups = decodeGroupAssignments(preferences.getString(KEY_FAVORITE_GROUP_ASSIGNMENTS, null))
+        favoriteBoardGroups = decodeGroupAssignments(preferences.getString(KEY_FAVORITE_GROUP_ASSIGNMENTS, null)),
+        showFavoritesBoards = preferences.getBoolean(KEY_SHOW_FAVORITES_BOARDS, true),
+        showFavoritesCatalog = preferences.getBoolean(KEY_SHOW_FAVORITES_CATALOG, true),
+        showFavoriteGroups = preferences.getBoolean(KEY_SHOW_FAVORITE_GROUPS, true)
     )
 
     private fun encode(values: List<String>): String = JSONArray().apply {
@@ -233,5 +261,8 @@ class BoardLibraryStore(context: Context) {
         const val KEY_SHOW_RECENT = "show_recent"
         const val KEY_FAVORITE_GROUPS = "favorite_groups"
         const val KEY_FAVORITE_GROUP_ASSIGNMENTS = "favorite_group_assignments"
+        const val KEY_SHOW_FAVORITES_BOARDS = "show_favorites_boards"
+        const val KEY_SHOW_FAVORITES_CATALOG = "show_favorites_catalog"
+        const val KEY_SHOW_FAVORITE_GROUPS = "show_favorite_groups"
     }
 }

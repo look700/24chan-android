@@ -11,6 +11,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 data class BoardCatalogUiState(
     val boards: List<Board> = emptyList(),
@@ -26,6 +28,58 @@ class BoardCatalogViewModel(private val repository: BoardRepository) : ViewModel
     private var loadJob: Job? = null
     private var requestId = 0L
     private var selectedService = BoardService.TWO_CHAN
+
+    /** Loads both board sources together for screens that combine 2ch and 4chan. */
+    fun refreshAll() {
+        val request = ++requestId
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(isLoading = true, errorMessage = null)
+            try {
+                val cached = repository.cachedBoards()
+                if (request != requestId) return@launch
+                mutableState.value = mutableState.value.copy(
+                    boards = cached.boards,
+                    isLoading = true,
+                    isUsingFallback = cached.usingFallbackTwoChan
+                )
+                val results = coroutineScope {
+                    BoardService.entries.map { service ->
+                        async {
+                            try {
+                                service to repository.refreshBoards(service)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                service to null
+                            }
+                        }
+                    }.map { it.await() }
+                }
+                if (request != requestId) return@launch
+                val freshByService = results.filter { it.second != null }.associate { it.first to it.second.orEmpty() }
+                val merged = buildList {
+                    addAll(freshByService[BoardService.TWO_CHAN] ?: cached.boards.filter { it.service == BoardService.TWO_CHAN })
+                    addAll(freshByService[BoardService.FOUR_CHAN] ?: cached.boards.filter { it.service == BoardService.FOUR_CHAN })
+                }.distinctBy(Board::id)
+                val failed = results.filter { it.second == null }.map { it.first }
+                mutableState.value = BoardCatalogUiState(
+                    boards = merged,
+                    service = selectedService,
+                    isLoading = false,
+                    errorMessage = if (merged.isEmpty()) "Не удалось загрузить каталоги досок." else null,
+                    isUsingFallback = cached.usingFallbackTwoChan && BoardService.TWO_CHAN in failed
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (request == requestId) mutableState.value = mutableState.value.copy(
+                    isLoading = false,
+                    errorMessage = error.message ?: "Не удалось загрузить каталоги досок"
+                )
+            }
+        }
+    }
 
     fun refresh(service: BoardService = selectedService) {
         selectedService = service

@@ -409,6 +409,15 @@ private fun NavigationSettingsContent(store: AppNavigationStore, boardLibrarySto
         PreferenceToggle("Закреплённые доски", boardState.showPinned, boardLibraryStore::setShowPinned)
         PreferenceToggle("Избранные доски", !boardState.hideFavorites, { boardLibraryStore.setHideFavorites(!it) })
         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        Text("Разделы «Избранное»", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
+            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        PreferenceToggle("Доски", boardState.showFavoritesBoards, { boardLibraryStore.setFavoriteSectionVisible("boards", it) },
+            enabled = boardState.showFavoritesBoards || boardState.showFavoritesCatalog || boardState.showFavoriteGroups && (boardState.showFavoritesCatalog || boardState.showFavoriteGroups))
+        PreferenceToggle("Каталог тредов", boardState.showFavoritesCatalog, { boardLibraryStore.setFavoriteSectionVisible("catalog", it) },
+            enabled = boardState.showFavoritesCatalog || boardState.showFavoritesBoards || boardState.showFavoriteGroups)
+        PreferenceToggle("Группы досок", boardState.showFavoriteGroups, { boardLibraryStore.setFavoriteSectionVisible("groups", it) },
+            enabled = boardState.showFavoriteGroups || boardState.showFavoritesBoards || boardState.showFavoritesCatalog)
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
 
         PreferenceToggle("Автоматически скрывать нижнюю панель в открытом треде",
             state.autoHideBottomBar, store::setAutoHideBottomBar)
@@ -438,9 +447,14 @@ private fun NavigationSettingsContent(store: AppNavigationStore, boardLibrarySto
 }
 
 @Composable
-private fun PreferenceToggle(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun PreferenceToggle(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true
+) {
     ListItem(headlineContent = { Text(title) }, trailingContent = {
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     })
 }
 

@@ -47,6 +47,16 @@ fun FavoritesScreen(
     var renameGroup by remember { mutableStateOf<String?>(null) }
     var groupName by rememberSaveable { mutableStateOf("") }
     var pickerSearch by rememberSaveable { mutableStateOf("") }
+    val visibleSections = buildList {
+        if (library.showFavoritesBoards) add(FavoriteSection.BOARDS)
+        if (library.showFavoritesCatalog) add(FavoriteSection.CATALOG)
+        if (library.showFavoriteGroups) add(FavoriteSection.GROUPS)
+    }
+
+    LaunchedEffect(Unit) { viewModel.refreshAll() }
+    LaunchedEffect(visibleSections) {
+        if (section !in visibleSections) section = visibleSections.firstOrNull() ?: FavoriteSection.BOARDS
+    }
 
     LaunchedEffect(openCatalogRequest) {
         if (openCatalogRequest > 0) {
@@ -108,9 +118,9 @@ fun FavoritesScreen(
         )
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            if (selectedGroup == null) {
-                PrimaryTabRow(selectedTabIndex = section.ordinal) {
-                    FavoriteSection.entries.forEach { item ->
+            if (selectedGroup == null && visibleSections.size > 1) {
+                PrimaryTabRow(selectedTabIndex = visibleSections.indexOf(section).coerceAtLeast(0)) {
+                    visibleSections.forEach { item ->
                         Tab(selected = section == item, onClick = { section = item; search = "" },
                             text = { Text(item.title, maxLines = 1) })
                     }
