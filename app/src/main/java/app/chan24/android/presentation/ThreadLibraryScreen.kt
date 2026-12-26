@@ -69,7 +69,7 @@ fun ThreadLibraryScreen(
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            app.chan24.android.data.AppLog.add("Закладки", "${bookmark.boardId}/${bookmark.number} · " + (error.message ?: error.javaClass.simpleName))
+                            app.chan24.android.data.AppLog.add("Закладки", "${bookmark.boardId}/${bookmark.number} · ошибка проверки (${error.javaClass.simpleName})")
                         }
                     }
                 }

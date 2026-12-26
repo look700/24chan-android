@@ -61,6 +61,15 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     val archiveError by offlineDownloadManager.preparationError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val settings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    var privacyRevision by remember { mutableIntStateOf(0) }
+    DisposableEffect(settings) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "paranoia") privacyRevision++
+        }
+        settings.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { settings.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val paranoia = remember(privacyRevision) { settings.getBoolean("paranoia", false) }
     val contentFilterStore = remember { ContentFilterStore.getInstance(context) }
     val contentFilters by contentFilterStore.state.collectAsStateWithLifecycle()
     val savedSearchStore = remember { SavedCatalogSearchStore.getInstance(context) }
@@ -83,11 +92,11 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     var searchVisible by rememberSaveable(boardId) { mutableStateOf(false) }
     val catalogColumns = settings.getInt("catalogColumns", 2).coerceIn(2, 4)
     var composeVisible by rememberSaveable(boardId) { mutableStateOf(false) }
-    val threads = remember(state.threads, state.sort, search, contentFilters, boardId, quickFilter, sortAscending, library.readProgress) {
+    val threads = remember(state.threads, state.sort, search, contentFilters, boardId, quickFilter, sortAscending, library.readProgress, paranoia) {
         val evaluator = ContentFilterEvaluator(boardId, contentFilters)
         viewModel.visibleThreads(search, sortAscending)
             .filter { thread ->
-                val visited = "$boardId/${thread.id}" in library.readProgress
+                val visited = !paranoia && "$boardId/${thread.id}" in library.readProgress
                 when (quickFilter) {
                     1 -> !visited
                     2 -> thread.attachments.isNotEmpty()
@@ -230,7 +239,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                             val threadKey = "$boardId/${thread.id}"
                             val isCollapsed = threadKey in contentFilters.collapsedThreads
                             val bookmarked = library.bookmarks.any { it.boardId == boardId && it.number == thread.id }
-                            val visited = threadKey in library.readProgress
+                            val visited = !paranoia && threadKey in library.readProgress
                             val downloaded = offlineDownloadManager.isArchived(boardId, thread.id)
                             val downloading = archiveJobs.any { it.boardId == boardId && it.threadNumber == thread.id }
                             val preparing = threadKey in preparingArchives

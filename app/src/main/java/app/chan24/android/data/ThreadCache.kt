@@ -34,15 +34,25 @@ internal class ThreadCache(context: Context) {
         val temporary = File(directory, destination.name + ".tmp")
         try {
             FileOutputStream(temporary).use { stream -> stream.write(bytes); stream.fd.sync() }
+            if (paranoia()) { temporary.delete(); return@withContext }
             if (!temporary.renameTo(destination)) {
                 destination.delete()
                 if (!temporary.renameTo(destination)) throw java.io.IOException("Не удалось атомарно сохранить кэш треда")
+            }
+            if (paranoia()) {
+                destination.delete()
+                preferences.edit().remove("lm:${key(boardId, number)}").remove("full:${key(boardId, number)}").apply()
+                return@withContext
             }
             preferences.edit().apply {
                 if (lastModified != null) putString("lm:${key(boardId, number)}", lastModified)
                 else if (boardId.startsWith("4:")) remove("lm:${key(boardId, number)}")
                 if (fullRefreshAt != null) putLong("full:${key(boardId, number)}", fullRefreshAt)
             }.apply()
+            if (paranoia()) {
+                destination.delete()
+                preferences.edit().remove("lm:${key(boardId, number)}").remove("full:${key(boardId, number)}").apply()
+            }
         } finally { temporary.delete() }
     }
 

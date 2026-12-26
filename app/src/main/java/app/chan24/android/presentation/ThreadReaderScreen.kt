@@ -96,6 +96,7 @@ fun ThreadReaderScreen(
     val videoInline = remember(preferenceRevision) { appPrefs.getBoolean("videoInline", false) }
     val autoRefresh = remember(preferenceRevision) { appPrefs.getBoolean("autoRefresh", true) }
     val slowConnection = remember(preferenceRevision) { appPrefs.getBoolean("slowConnection", false) }
+    val paranoia = remember(preferenceRevision) { appPrefs.getBoolean("paranoia", false) }
     val hideTopBar = remember(preferenceRevision) { appPrefs.getBoolean("hideTopBar", true) }
     val readingDensity = remember(preferenceRevision) { appPrefs.getInt("readingDensity", 1).coerceIn(0, 2) }
     val clipboard = LocalClipboardManager.current
@@ -197,10 +198,10 @@ fun ThreadReaderScreen(
         }
     }
 
-    LaunchedEffect(state.posts.isNotEmpty(), restoredScroll, initialTargetPost) {
+    LaunchedEffect(state.posts.isNotEmpty(), restoredScroll, initialTargetPost, paranoia) {
         if (state.posts.isNotEmpty() && !restoredScroll) {
             val targetPost = initialTargetPost.takeIf { it > 0 }
-                ?: library.scrollPositions[progressKey] ?: library.readProgress[progressKey]
+                ?: if (paranoia) null else library.scrollPositions[progressKey] ?: library.readProgress[progressKey]
             val index = targetPost?.let { target -> state.posts.indexOfFirst { it.number >= target } } ?: -1
             if (index >= 0) listState.scrollToItem(index)
             restoredScroll = true
@@ -277,7 +278,7 @@ fun ThreadReaderScreen(
                                 })
                             }
                         }
-                        val lastReadNumber = library.readProgress[progressKey] ?: 0
+                        val lastReadNumber = if (paranoia) 0 else library.readProgress[progressKey] ?: 0
                         if (lastReadNumber > 0) DropdownMenuItem(text = { Text("К последнему прочитанному · №$lastReadNumber") }, onClick = {
                             val index = state.posts.indexOfFirst { it.number >= lastReadNumber }
                             if (index >= 0) scope.launch { listState.animateScrollToItem(index) }

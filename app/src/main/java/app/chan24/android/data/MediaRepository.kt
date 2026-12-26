@@ -198,6 +198,7 @@ class MediaRepository(context: Context) {
     }
 
     private fun readDisk(key: String): ByteArray? {
+        if (appSettings.getBoolean("paranoia", false)) return null
         val file = cacheFile(key)
         if (!file.isFile || file.length() !in 1..MAX_ORIGINAL_BYTES.toLong()) return null
         return runCatching { file.readBytes().also { file.setLastModified(System.currentTimeMillis()) } }
@@ -210,11 +211,14 @@ class MediaRepository(context: Context) {
         val temporary = File(cacheDirectory, destination.name + ".tmp")
         runCatching {
             temporary.outputStream().buffered().use { it.write(bytes) }
+            if (appSettings.getBoolean("paranoia", false)) { temporary.delete(); return@runCatching }
             if (!temporary.renameTo(destination)) {
                 destination.delete()
                 if (!temporary.renameTo(destination)) throw IOException("Не удалось сохранить кэш миниатюры")
             }
+            if (appSettings.getBoolean("paranoia", false)) { destination.delete(); return@runCatching }
             evictDiskCache()
+            if (appSettings.getBoolean("paranoia", false)) destination.delete()
         }.onFailure { temporary.delete() }
     }
 
