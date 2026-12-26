@@ -86,9 +86,10 @@ class MainActivity : FragmentActivity() {
             val deleted = runCatching {
                 val threadCacheDeleted = java.io.File(filesDir, "thread-http-cache").listFiles()?.all { it.deleteRecursively() } ?: true
                 val boardCacheDeleted = java.io.File(filesDir, "board-http-cache").listFiles()?.all { it.deleteRecursively() } ?: true
+                val catalogCacheDeleted = java.io.File(filesDir, "catalog-data-cache").listFiles()?.all { it.deleteRecursively() } ?: true
                 val mediaCacheDeleted = java.io.File(cacheDir, "media-thumbnails").listFiles()?.all { it.deleteRecursively() } ?: true
                 val metadataCleared = getSharedPreferences("thread-http-cache-metadata", MODE_PRIVATE).edit().clear().commit()
-                threadCacheDeleted && boardCacheDeleted && mediaCacheDeleted && metadataCleared
+                threadCacheDeleted && boardCacheDeleted && catalogCacheDeleted && mediaCacheDeleted && metadataCleared
             }.getOrDefault(false)
             if (deleted && logCleared) appPrefs.edit().putBoolean("paranoia_cleanup_pending", false).commit()
         }.start()

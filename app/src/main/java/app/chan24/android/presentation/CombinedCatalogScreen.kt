@@ -45,6 +45,7 @@ fun CombinedCatalogScreen(
     boardsLoading: Boolean,
     repository: CatalogRepository,
     mediaRepository: MediaRepository,
+    onRefreshBoards: () -> Unit,
     onOpenThread: (Board, CatalogThread) -> Unit
 ) {
     val library by store.state.collectAsStateWithLifecycle()
@@ -74,6 +75,9 @@ fun CombinedCatalogScreen(
             },
             actions = {
                 if (selectedCatalog == null) {
+                    IconButton(onClick = onRefreshBoards, enabled = !boardsLoading) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить список досок")
+                    }
                     TextButton(onClick = { showingCreate = true }, enabled = boards.isNotEmpty()) { Text("＋") }
                 } else {
                     IconButton(onClick = { revision++ }) {
@@ -279,7 +283,7 @@ private fun CombinedCatalogFeed(
         }
     }
 
-    LaunchedEffect(catalog.id, catalog.boardIds, revision, autoRefresh, slowConnection) {
+    LaunchedEffect(catalog.id, catalog.boardIds, boardById, revision, autoRefresh, slowConnection) {
         reloadCatalogs()
         if (autoRefresh && !slowConnection) {
             while (isActive) {
@@ -398,9 +402,11 @@ private fun CatalogEditorDialog(
     var search by rememberSaveable { mutableStateOf("") }
     val selected = remember { mutableStateListOf<String>().apply { addAll(initialBoardIds) } }
     val candidates = remember(boards, search) {
-        boards.filter { search.isBlank() || it.id.contains(search, true) ||
-            it.name.contains(search, true) || it.category.contains(search, true) }
+        val query = search.trim()
+        boards.filter { query.isBlank() || it.id.contains(query, true) ||
+            it.name.contains(query, true) || it.category.contains(query, true) }
     }
+    val groupedCandidates = remember(candidates) { candidates.groupBy(Board::category).toSortedMap() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -413,20 +419,26 @@ private fun CatalogEditorDialog(
                 Text("Выбрано досок: ${selected.size}", style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(vertical = 6.dp))
                 LazyColumn {
-                    items(candidates, key = Board::id) { board ->
-                        val checked = board.id in selected
-                        Row(Modifier.fillMaxWidth().clickable {
-                            if (checked) selected.remove(board.id) else selected.add(board.id)
-                        }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(boardDisplayId(board.id), style = MaterialTheme.typography.bodyMedium)
-                                Text(board.name, style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    groupedCandidates.forEach { (category, categoryBoards) ->
+                        item(key = "category:$category") {
+                            Text(category, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
+                        items(categoryBoards, key = Board::id) { board ->
+                            val checked = board.id in selected
+                            Row(Modifier.fillMaxWidth().clickable {
+                                if (checked) selected.remove(board.id) else selected.add(board.id)
+                            }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(boardDisplayId(board.id), style = MaterialTheme.typography.bodyMedium)
+                                    Text(board.name, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Checkbox(checked, onCheckedChange = {
+                                    if (it) { if (board.id !in selected) selected.add(board.id) }
+                                    else selected.remove(board.id)
+                                })
                             }
-                            Checkbox(checked, onCheckedChange = {
-                                if (it) { if (board.id !in selected) selected.add(board.id) }
-                                else selected.remove(board.id)
-                            })
                         }
                     }
                 }

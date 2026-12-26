@@ -174,6 +174,12 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     trailingIcon = { if (search.isNotBlank()) IconButton(onClick = { search = "" }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") } }
                 )
             }
+            if (state.isOffline) {
+                Text("Нет связи. Показана сохранённая копия каталога.",
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.bodySmall)
+            }
             when {
                 state.isLoading && state.threads.isEmpty() -> Box(
                     Modifier.fillMaxWidth().padding(40.dp), contentAlignment = androidx.compose.ui.Alignment.Center

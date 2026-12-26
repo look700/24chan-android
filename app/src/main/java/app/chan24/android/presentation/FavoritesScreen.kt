@@ -45,7 +45,6 @@ fun FavoritesScreen(
     var search by rememberSaveable { mutableStateOf("") }
     var showBoardPicker by remember { mutableStateOf(false) }
     var showGroupDialog by remember { mutableStateOf(false) }
-    var renameGroup by remember { mutableStateOf<String?>(null) }
     var groupName by rememberSaveable { mutableStateOf("") }
     var pickerSearch by rememberSaveable { mutableStateOf("") }
     val visibleSections = buildList {
@@ -133,10 +132,10 @@ fun FavoritesScreen(
                     if (groupBoards.isEmpty()) FavoriteEmptyState("Группа пуста", "Добавьте в неё доски из избранного.")
                     else LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(groupBoards, key = Board::id) { board ->
-                            FavoriteBoardRow(board, library.favoriteBoardGroups[board.id], library.favoriteGroupNames,
+                            FavoriteBoardRow(board,
                                 onOpen = { onOpenBoard(board) },
-                                onRemove = { store.assignFavoriteBoard(board.id, null) },
-                                onAssign = { store.assignFavoriteBoard(board.id, it) })
+                                actionLabel = "Убрать из группы",
+                                onAction = { store.assignFavoriteBoard(board.id, null) })
                         }
                     }
                 }
@@ -150,10 +149,10 @@ fun FavoritesScreen(
                     ) else LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(visibleBoards, key = Board::id) { board ->
-                            FavoriteBoardRow(board, library.favoriteBoardGroups[board.id], library.favoriteGroupNames,
+                            FavoriteBoardRow(board,
                                 onOpen = { onOpenBoard(board) },
-                                onRemove = { store.toggleFavorite(board.id) },
-                                onAssign = { store.assignFavoriteBoard(board.id, it) })
+                                actionLabel = "★",
+                                onAction = { store.toggleFavorite(board.id) })
                         }
                     }
                 }
@@ -174,10 +173,7 @@ fun FavoritesScreen(
                                     Box {
                                         IconButton(onClick = { menu = true }) { Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия") }
                                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                            DropdownMenuItem(text = { Text("Переименовать") }, onClick = {
-                                                renameGroup = name; groupName = name; showGroupDialog = true; menu = false
-                                            })
-                                            DropdownMenuItem(text = { Text("Удалить") }, onClick = {
+                                            DropdownMenuItem(text = { Text("Удалить группу", color = MaterialTheme.colorScheme.error) }, onClick = {
                                                 store.deleteFavoriteGroup(name); menu = false
                                             })
                                         }
@@ -193,6 +189,7 @@ fun FavoritesScreen(
                     boardsLoading = boardState.isLoading,
                     repository = catalogRepository,
                     mediaRepository = mediaRepository,
+                    onRefreshBoards = viewModel::refreshAll,
                     onOpenThread = onOpenThread
                 )
             }
@@ -221,7 +218,10 @@ fun FavoritesScreen(
                             val assigned = library.favoriteBoardGroups[board.id] == selectedGroup
                             Row(Modifier.fillMaxWidth().clickable {
                                 if (selectedGroup == null) store.toggleFavorite(board.id)
-                                else if (isFavorite) store.assignFavoriteBoard(board.id, if (assigned) null else selectedGroup)
+                                else if (isFavorite) {
+                                    store.assignFavoriteBoard(board.id, selectedGroup)
+                                    showBoardPicker = false
+                                }
                             }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(boardLabel(board), style = MaterialTheme.typography.bodyMedium)
@@ -232,7 +232,10 @@ fun FavoritesScreen(
                                     checked = if (selectedGroup == null) isFavorite else assigned,
                                     onCheckedChange = {
                                         if (selectedGroup == null) store.toggleFavorite(board.id)
-                                        else if (isFavorite) store.assignFavoriteBoard(board.id, if (it) selectedGroup else null)
+                                        else if (isFavorite && it) {
+                                            store.assignFavoriteBoard(board.id, selectedGroup)
+                                            showBoardPicker = false
+                                        }
                                     }
                                 )
                             }
@@ -247,15 +250,14 @@ fun FavoritesScreen(
     if (showGroupDialog) {
         AlertDialog(
             onDismissRequest = { showGroupDialog = false },
-            title = { Text(if (renameGroup == null) "Новая группа" else "Переименовать группу") },
+            title = { Text("Новая группа") },
             text = {
                 OutlinedTextField(groupName, { groupName = it }, singleLine = true,
                     label = { Text("Название группы") })
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (renameGroup == null) store.createFavoriteGroup(groupName)
-                    else store.renameFavoriteGroup(renameGroup!!, groupName)
+                    store.createFavoriteGroup(groupName)
                     showGroupDialog = false
                 }) { Text("Сохранить") }
             },
@@ -267,30 +269,17 @@ fun FavoritesScreen(
 @Composable
 private fun FavoriteBoardRow(
     board: Board,
-    assignedGroup: String?,
-    groups: List<String>,
     onOpen: () -> Unit,
-    onRemove: () -> Unit,
-    onAssign: (String?) -> Unit
+    actionLabel: String,
+    onAction: () -> Unit
 ) {
-    var menu by remember(board.id) { mutableStateOf(false) }
     ElevatedCard(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(onClick = onOpen)) {
                 Text(boardLabel(board), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(board.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (assignedGroup != null) Text(assignedGroup, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
             }
-            Box {
-                TextButton(onClick = { menu = true }) { Text("Папка") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Без группы") }, onClick = { onAssign(null); menu = false })
-                    groups.forEach { group ->
-                        DropdownMenuItem(text = { Text(group) }, onClick = { onAssign(group); menu = false })
-                    }
-                }
-            }
-            TextButton(onClick = onRemove) { Text("★") }
+            TextButton(onClick = onAction) { Text(actionLabel) }
         }
     }
 }
