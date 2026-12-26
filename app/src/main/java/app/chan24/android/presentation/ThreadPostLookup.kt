@@ -62,3 +62,31 @@ object ThreadPostSearch {
             }
     }
 }
+
+
+object PostWebLinkBuilder {
+    fun url(boardId: String, threadNumber: Int, postNumber: Int): String? {
+        if (threadNumber <= 0 || postNumber <= 0) return null
+        return if (boardId.startsWith("4:")) {
+            val board = boardId.removePrefix("4:")
+            if (!board.matches(Regex("[a-z0-9]+"))) null
+            else "https://boards.4chan.org/$board/thread/$threadNumber#p$postNumber"
+        } else {
+            if (!boardId.matches(Regex("[a-z0-9_]{1,32}"))) null
+            else "https://2ch.su/$boardId/res/$threadNumber.html#$postNumber"
+        }
+    }
+}
+
+fun replyCountLabel(count: Int): String {
+    val safe = count.coerceAtLeast(0)
+    val lastTwo = safe % 100
+    val last = safe % 10
+    val noun = when {
+        lastTwo in 11..14 -> "ответов"
+        last == 1 -> "ответ"
+        last in 2..4 -> "ответа"
+        else -> "ответов"
+    }
+    return "$safe $noun"
+}

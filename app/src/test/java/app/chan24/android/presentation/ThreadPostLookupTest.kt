@@ -31,6 +31,31 @@ class ThreadPostLookupTest {
         assertTrue(BranchNavigationPath.updated(nested, initial, initial).isEmpty())
     }
 
+
+    @Test
+    fun postLinksUseTheCorrectBoardUrlAndRejectUnsafeIds() {
+        assertEquals(
+            "https://2ch.su/b/res/123.html#456",
+            PostWebLinkBuilder.url("b", 123, 456)
+        )
+        assertEquals(
+            "https://boards.4chan.org/g/thread/123#p456",
+            PostWebLinkBuilder.url("4:g", 123, 456)
+        )
+        assertEquals(null, PostWebLinkBuilder.url("4:../g", 123, 456))
+        assertEquals(null, PostWebLinkBuilder.url("b", 0, 456))
+    }
+
+    @Test
+    fun replyCountUsesRussianPluralForms() {
+        assertEquals("1 ответ", replyCountLabel(1))
+        assertEquals("2 ответа", replyCountLabel(2))
+        assertEquals("5 ответов", replyCountLabel(5))
+        assertEquals("11 ответов", replyCountLabel(11))
+        assertEquals("21 ответ", replyCountLabel(21))
+        assertEquals("24 ответа", replyCountLabel(24))
+    }
+
     @Test
     fun searchMatchesExactNumbersReferencesAndFileMetadata() {
         val post = ThreadPost(

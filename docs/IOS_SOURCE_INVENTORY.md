@@ -23,7 +23,7 @@ iOS — спецификация поведения и продукта. Android
 | AppearanceSettingsView.swift | AppearanceSettingsContent.kt | Частично: основные параметры есть; проверить каждый ключ, preview и реальное применение на всех экранах. |
 | Backup.swift | — | Нет: версионируемый экспорт/импорт с безопасным исключением сессий и кэшей не реализован. |
 | BoardsView.swift | BoardCatalogScreen.kt, BoardCatalogViewModel.kt, BoardLibraryStore.kt | Частично: каталоги и основные действия есть; остаются возрастной выбор, drag-reorder, полный порядок/секции и edge cases. |
-| Branch.swift | ThreadPostLookup.kt, ThreadReaderScreen.kt | Частично: обратные ссылки, ветки и навигация переносятся; требуется завершить и проверить на сборке. |
+| Branch.swift | ThreadPostLookup.kt, ThreadReaderScreen.kt | Частично: обратные ссылки, подсчёт ответов, ветка поста/ответов и защита навигации от циклов реализованы; остаётся проверить UI/жесты и недоступные ссылки. |
 | BuildStamp.swift | BuildConfig | Частично: версия Android-сборки есть, эквивалент iOS build stamp/времени сборки и диагностики не закончен. |
 | CatalogView.swift | ThreadCatalogScreen.kt, ThreadCatalogViewModel.kt, ThreadCatalogGridCard.kt, SavedCatalogSearchStore.kt | Частично: каталог, сетка, фильтры, направление сортировки, просмотренные треды и сохранённые поиски портируются; ещё нужны точные карточки, все контекстные действия, per-board state и регрессия автообновления. |
 | Chan24App.swift | MainActivity.kt, AppNavigationStore.kt | Частично: корневые вкладки и маршрутизация есть; iOS-поведение стека вкладок, reselect-to-root и восстановление состояния нужно довести. |
@@ -95,3 +95,58 @@ Android имеет тесты для парсеров, reducers отдельны
 7. Добавить тесты по соответствующим iOS test files и выполнить полную проверку на физическом Android-устройстве.
 
 Этот документ — инвентаризация, а не утверждение о завершённом переносе. Все элементы со статусом «Частично» или «Нет» остаются в плане.
+
+
+## Все остальные файлы iOS-репозитория
+
+Полный Git tree содержит 100 файлов: 63 Swift-исходника, 28 тестов и 9 файлов конфигурации/документации/ресурсов. Все 63 файла из Sources/ сопоставлены в таблице выше. Ниже — остальные 37.
+
+### iOS tests/ → Android tests/
+
+| iOS-тест | Android-покрытие | Статус |
+|---|---|---|
+| AppearanceTests.swift | — | Нет: тестов theme reducer/appearance metrics нет. |
+| AttachmentLimitsTests.swift | PostingValidationTest.kt | Частично: лимиты и типы проверяются, нужна точная политика ресайза/качества. |
+| BackupTests.swift | — | Нет: backup отсутствует. |
+| BoardThreadCatalogTests.swift | BoardParserTest.kt, CatalogParserTest.kt, ThreadParserTest.kt | Частично: основные парсеры есть, полное соответствие фикстурам iOS проверить. |
+| BookmarkFolderTests.swift | BoardLibraryReducerTest.kt, ThreadLibraryReducerTest.kt | Частично: базовые reducer-тесты есть, не все folder workflows покрыты. |
+| BookmarkMigrationTests.swift | — | Нет: migration tests отсутствуют. |
+| CatalogQuickFilterTests.swift | SavedCatalogSearchReducerTest.kt | Частично: сохранение поисков покрыто; сами фильтры и их persistence ещё не имеют отдельного reducer-теста. |
+| CatalogSortTests.swift | — | Нет: отдельные sorter tests отсутствуют. |
+| ComposeDraftStoreTests.swift | — | Нет: persistent named-draft store пока без unit tests. |
+| ComposeDraftTests.swift | — | Нет: восстановление/миграция/ошибки черновиков не покрыты. |
+| ContentFilterTests.swift | ContentFilterEvaluatorTest.kt | Частично: основные правила и regex покрыты, полный набор iOS fixtures ещё сверить. |
+| DiskCacheTests.swift | — | Нет: atomic cache, eviction и corruption tests отсутствуют. |
+| DownloadValidationTests.swift | MediaUrlResolverTest.kt, OfflineDownloadManagerTest.kt | Частично: URL policy и часть download state покрыты; archive path/MIME/redirect validation расширить. |
+| FavoriteBoardGroupTests.swift | BoardLibraryReducerTest.kt | Частично: базовые группы есть, reorder/migration scenarios не покрыты. |
+| FourChanDraftStoreTests.swift | — | Нет: тестов восстановления 4chan drafts нет. |
+| FourChanSubmissionTests.swift | FourChanPostRequestPolicyTest.kt, FourChanSubmissionConfirmationParserTest.kt | Частично: request policy и confirmation parser покрыты, live WebView scenarios не автоматизированы. |
+| HTMLTextTests.swift | ThreadMarkupParserTest.kt | Частично: common markup/entities/spoilers есть; расширить fixtures. |
+| ImageCacheTests.swift | — | Нет: memory/disk cache tests отсутствуют. |
+| MyPostReplyTrackingTests.swift | MyPostsReducerTest.kt | Частично: reducer покрывает часть сценариев; deep-link/reply discovery tests расширить. |
+| NetworkPolicyTests.swift | MediaUrlResolverTest.kt | Частично: URL allowlist покрыт; request throttling, retry, cancellation и headers tests отсутствуют. |
+| OfflineDownloadRecoveryTests.swift | OfflineDownloadManagerTest.kt | Частично: восстановление retryable jobs покрыто частично; process death и corruption tests нужны. |
+| PlaybackMemoryTests.swift | — | Нет: playback lifecycle/memory tests отсутствуют. |
+| PostingSubmissionTests.swift | PostingValidationTest.kt, FourChanSubmissionConfirmationParserTest.kt | Частично: validation/confirmation есть; 2ch result states и ambiguous network failure tests нужны. |
+| PrivacyModeTests.swift | — | Нет: paranoia mode tests отсутствуют. |
+| RefreshGenerationTests.swift | — | Нет: stale generation/cancellation race tests отсутствуют. |
+| SavedMediaStoreTests.swift | — | Нет: сохранение, dedupe, reconcile и deletion tests отсутствуют. |
+| SavedThreadLibraryTests.swift | ThreadLibraryReducerTest.kt | Частично: базовые reducer scenarios покрыты; persistence/migration tests нужны. |
+| ThreadCollectionTests.swift | — | Нет: Android CombinedCatalogReducerTest проверяет объединение досок, а не iOS коллекции сохранённых тредов; это разные функции. |
+| TranslationTests.swift | — | Нет: переводчик и сохранение markup не перенесены. |
+
+### Конфигурация, CI, документация и ресурсы
+
+| iOS-файл/ресурс | Android-аналог | Статус |
+|---|---|---|
+| project.yml | settings.gradle.kts, app/build.gradle.kts, gradle/libs.versions.toml | Есть: нативная Gradle-конфигурация Android; bundle/module ids отличаются согласно платформе. |
+| Podfile (MobileVLCKit 3.7.5) | Gradle dependencies / AndroidX Media3 | Частично: Media3 закрывает системные форматы, VLC-class formats (WebM/MKV и др.) ещё не перенесены. |
+| .github/workflows/build.yml | .github/workflows/android.yml | Есть: Android workflow выполняет unit tests, lint и debug APK assembly. |
+| README.md | README.md | Частично: Android-инструкции и known limitations нужно регулярно сверять с iOS возможностями. |
+| CHANGELOG.md | CHANGELOG.md / release notes | Проверить наличие и полноту Android changelog; не считать функциональным эквивалентом. |
+| Resources/Assets.xcassets/AppIcon.appiconset | app/src/main/res/mipmap-* | Нет: в Android resource tree пока нет отдельного набора launcher icon, требуется перенести исходный значок. |
+| Resources/Assets.xcassets/Contents.json | Android resource configuration | Платформенная разница: asset catalog iOS не переносится напрямую. |
+
+## Полнота аудита
+
+Проверено наличие и сопоставление всех 63 файлов Sources/, всех 28 iOS test files и всех 9 файлов конфигурации/документации/ресурсов вне Sources/. Это inventory pass: статусы «Частично» и «Нет» — конкретные оставшиеся задачи, а не заявка на полную функциональную эквивалентность.

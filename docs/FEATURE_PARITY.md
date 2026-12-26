@@ -9,7 +9,9 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - Android now exposes archive management from Settings → Storage as a separate screen; Settings remains a control/navigation surface, not a content list.
 - Android posting is newly connected to the thread/catalog entry points. 2ch uses the native API/CAPTCHA/passcode path; 4chan uses the site form in an allowlisted WebView. Both still need live-device/server verification and several iOS parity details remain open.
 - The full iOS Sources inventory has been mapped to Android implementations in docs/IOS_SOURCE_INVENTORY.md; entries marked partial/missing remain active work.
-- Android catalog now includes persistent saved searches, all/unread/with-media quick filters, reverse sorting and visited markers; CI/build verification is tracked separately.
+- Android catalog now includes persistent saved searches, all/unread/with-media quick filters, reverse sorting and visited markers.
+- Thread reader now builds reverse-reference lookup, opens a branch/replies sheet, prevents cyclic branch-stack growth, and searches exact post numbers / >>references / #references.
+- All 63 iOS Sources files, all 28 iOS test files, and the remaining project/config/resource files have been mapped in docs/IOS_SOURCE_INVENTORY.md.
 - Keep comparing each Android screen against the corresponding iOS view, model, store, service, and settings before declaring parity.
 
 ## 1. Foundation, networking, and resilience
@@ -85,14 +87,14 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [x] Restore last saved scroll position when reopening a thread.
 - [~] Restore last saved scroll position; explicit jump-to-last-read / first-unread / last-post controls remain.
 - [ ] Search match navigation (previous/next) and match counter.
-- [ ] Reply backlinks, reply counts, and navigation to posts that quote the current post.
-- [ ] Branch/reply-tree view and nested quote context.
+- [~] Reply backlinks, reply counts, and navigation to quoted posts are implemented through a reverse-reference index and branch sheet; full UI/gesture parity and edge-case regression remain.
+- [~] Branch/replies view and cycle-safe navigation are implemented; nested quote context and unavailable-reference detail remain.
 - [ ] Show/hide posts excluded by content filters without losing their state.
 - [ ] Post likes/dislikes and board-specific reaction support.
 - [ ] Render country/board flags and user icons, including safe image loading.
 - [ ] Translation view with text chunking and host/web presentation.
-- [ ] Selectable/copyable post text, copy post link, share link, open in browser.
-- [ ] Post context menu and actions: quote/reply, bookmark, hide, filter by author, save media.
+- [~] Selectable/copyable post text and copy post link are being ported; share link and open in browser remain.
+- [~] Reply/quote, copy, copy-link and unhide actions are being ported to the post menu; bookmark, hide, author-filter shortcuts and full media actions remain.
 - [ ] Thread-level actions: bookmark, add to collection, download/offline, gallery, share, hide.
 - [ ] Auto-refresh posts with configurable interval and slow-connection suspension.
 - [ ] Scroll-aware top bar behavior and configurable post density.
@@ -239,7 +241,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [ ] Restore with migrations and no destructive partial import.
 
 ## 14. Quality and release
-- [ ] Unit tests for every pure parser, sorter, filter, migration, and recovery policy.
+- [~] Parser/reducer/filter/media URL/offline manager/posting policy tests exist; parity with the 28 iOS test files remains incomplete. 
 - [ ] Repository tests with fake HTTP responses and cancellation.
 - [ ] Persistence migration and backup round-trip tests.
 - [ ] UI tests for navigation, search, selection, and key workflows.

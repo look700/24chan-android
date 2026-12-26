@@ -8,12 +8,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.asImageBitmap
@@ -89,6 +92,7 @@ fun ThreadReaderScreen(
     }
     var viewerIndex by rememberSaveable(state.boardId, state.threadNumber) { mutableIntStateOf(-1) }
     var composeVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
+    var composeInitialText by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf("") }
     val bookmarked = library.bookmarks.any { it.boardId == state.boardId && it.number == state.threadNumber }
     val ownPostNumbers = remember(myPosts.entries, state.boardId, state.threadNumber) {
         myPosts.entries.asSequence().filter { it.boardId == state.boardId && it.threadNumber == state.threadNumber }
@@ -193,7 +197,7 @@ fun ThreadReaderScreen(
             },
             navigationIcon = { TextButton(onClick = onBack) { Text("Назад") } },
             actions = {
-                TextButton(onClick = { composeVisible = true }) { Text("Ответить") }
+                TextButton(onClick = { composeInitialText = ""; composeVisible = true }) { Text("Ответить") }
                 TextButton(onClick = {
                     searchVisible = !searchVisible
                     if (!searchVisible) query = ""
@@ -273,6 +277,10 @@ fun ThreadReaderScreen(
                     PostCard(
                         post = post,
                         boardId = state.boardId,
+                        threadNumber = state.threadNumber,
+                        allowCopyLink = !state.isShowingCache,
+                        onReply = { composeInitialText = ""; composeVisible = true },
+                        onReplyWithQuote = { composeInitialText = ">>${post.number}\n"; composeVisible = true },
                         mediaRepository = mediaRepository,
                         mediaItems = mediaItems,
                         isOwnPost = post.number in ownPostNumbers,
@@ -387,6 +395,10 @@ fun ThreadReaderScreen(
                                 PostCard(
                                     post = post,
                                     boardId = state.boardId,
+                                    threadNumber = state.threadNumber,
+                                    allowCopyLink = !state.isShowingCache,
+                                    onReply = { composeInitialText = ""; composeVisible = true },
+                                    onReplyWithQuote = { composeInitialText = ">>${post.number}\n"; composeVisible = true },
                                     mediaRepository = mediaRepository,
                                     mediaItems = mediaItems,
                                     isOwnPost = post.number in ownPostNumbers,
@@ -436,7 +448,8 @@ fun ThreadReaderScreen(
         PostingComposeDialog(
             boardId = state.boardId,
             threadNumber = state.threadNumber,
-            onDismiss = { composeVisible = false },
+            initialText = composeInitialText,
+            onDismiss = { composeVisible = false; composeInitialText = "" },
             onPosted = { number -> viewModel.recordOwnPost(number); composeVisible = false; viewModel.refresh(true) }
         )
     }
@@ -447,6 +460,10 @@ fun ThreadReaderScreen(
 private fun PostCard(
     post: ThreadPost,
     boardId: String,
+    threadNumber: Int,
+    allowCopyLink: Boolean,
+    onReply: () -> Unit,
+    onReplyWithQuote: () -> Unit,
     mediaRepository: MediaRepository,
     mediaItems: List<ThreadMediaItem>,
     isOwnPost: Boolean,
@@ -467,6 +484,11 @@ private fun PostCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val metrics = LocalReaderMetrics.current
+    val clipboard = LocalClipboardManager.current
+    var postMenuExpanded by remember(post.number) { mutableStateOf(false) }
+    val postLink = remember(boardId, threadNumber, post.number) {
+        PostWebLinkBuilder.url(boardId, threadNumber, post.number)
+    }
     var spoilersRevealed by remember(post.number) { mutableStateOf(false) }
     val hasSpoilers = remember(post.html) {
         post.html.contains("spoiler", ignoreCase = true) ||
@@ -512,19 +534,53 @@ private fun PostCard(
                     ),
                     color = colors.onSurfaceVariant
                 )
+                Box {
+                    TextButton(onClick = { postMenuExpanded = true },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("⋮") }
+                    DropdownMenu(expanded = postMenuExpanded, onDismissRequest = { postMenuExpanded = false }) {
+                        DropdownMenuItem(text = { Text("Ответить") }, onClick = {
+                            postMenuExpanded = false
+                            onReply()
+                        })
+                        DropdownMenuItem(text = { Text("Ответить с цитатой") }, onClick = {
+                            postMenuExpanded = false
+                            onReplyWithQuote()
+                        })
+                        DropdownMenuItem(text = { Text("Копировать") }, onClick = {
+                            postMenuExpanded = false
+                            clipboard.setText(AnnotatedString(
+                                listOf(post.subject, post.plainText).filter { it.isNotBlank() }.joinToString("\n")
+                            ))
+                        })
+                        if (allowCopyLink && postLink != null) {
+                            DropdownMenuItem(text = { Text("Скопировать ссылку на пост") }, onClick = {
+                                postMenuExpanded = false
+                                clipboard.setText(AnnotatedString(postLink))
+                            })
+                        }
+                        if (filtered) {
+                            DropdownMenuItem(text = { Text("Не скрывать этот пост") }, onClick = {
+                                postMenuExpanded = false
+                                onAllowPost()
+                            })
+                        }
+                    }
+                }
             }
             if (post.subject.isNotBlank()) {
                 Text(post.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             if (richText.isNotEmpty()) {
-                Text(
-                    richText,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = metrics.postFontSize.sp,
-                        fontFamily = metrics.fontFamily,
-                        fontWeight = if (metrics.lightFont) FontWeight.Light else FontWeight.Normal
+                SelectionContainer {
+                    Text(
+                        richText,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = metrics.postFontSize.sp,
+                            fontFamily = metrics.fontFamily,
+                            fontWeight = if (metrics.lightFont) FontWeight.Light else FontWeight.Normal
+                        )
                     )
-                )
+                }
             }
             if (hasSpoilers) {
                 TextButton(onClick = { spoilersRevealed = !spoilersRevealed }) {
@@ -604,7 +660,7 @@ private fun PostCard(
                 TextButton(
                     onClick = onReplies,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                ) { Text("Ответы: $replyCount") }
+                ) { Text(replyCountLabel(replyCount)) }
             }
             if (post.posterId != null || post.countryName != null || post.capcode != null) {
                 Text(
