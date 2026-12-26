@@ -15,6 +15,15 @@ class BoardParserTest {
         assertTrue(fallback.any { it.id == "vg" && !it.isNsfw })
     }
 
+    @Test fun builtInFallbackMatchesTheIOSBoardDirectory() {
+        val ids = Board.fallback.map(Board::id).toSet()
+        assertTrue(ids.containsAll(setOf("em", "fiz", "fl", "ftb", "mlp", "kpop", "spc", "hry", "ra", "es", "gsg", "tes", "wr", "zog")))
+        assertEquals("Тематика", Board.fallback.first().category)
+        assertTrue(Board.fallback.indexOfFirst { it.id == "gg" } < Board.fallback.indexOfFirst { it.id == "a" })
+        assertEquals("Взрослым (18+)", Board.fallback.first { it.id == "gg" }.category)
+        assertEquals("Японская культура", Board.fallback.first { it.id == "a" }.category)
+    }
+
     @Test fun parsesTwoChanArrayAndFlexibleLikeFlag() {
         val payload = """[
           {"id":"b","name":"Бред","category":"Общее","enable_likes":1},
@@ -45,10 +54,25 @@ class BoardParserTest {
         assertEquals(BoardService.FOUR_CHAN, boards.first().service)
     }
 
+    @Test fun fourChanCategoriesFollowTheIOSOrder() {
+        val boards = BoardParser.parseFourChan("""{"boards":[
+          {"board":"r","title":"Adult","ws_board":0},
+          {"board":"v","title":"Games","ws_board":1},
+          {"board":"a","title":"Anime","ws_board":1}
+        ]}""")
+        assertEquals(listOf("Японская культура", "Игры", "Для взрослых (18+)"), boards.map(Board::category))
+    }
+
     @Test fun unsafeFourChanBoardIsMovedToAdultCategory() {
         val boards = BoardParser.parseFourChan("""{"boards":[{"board":"g","title":"Technology","ws_board":0}]}""")
         assertEquals("Для взрослых (18+)", boards.single().category)
         assertTrue(boards.single().isNsfw)
+    }
+
+    @Test fun decodesNumericAndNamedHtmlEntitiesInBoardMetadata() {
+        val board = BoardParser.parseFourChan("""{"boards":[{"board":"g","title":"A&nbsp;&#x27;B","meta_description":"One &hellip; two"}]}""").single()
+        assertEquals("A 'B", board.name)
+        assertEquals("One … two", board.info)
     }
 
     @Test fun stripsBasicHtmlFromBoardMetadata() {

@@ -25,7 +25,7 @@ internal object BoardParser {
             Board(id, item.string("name").clean().ifEmpty { "/$id/" }, category,
                 item.string("info").clean(), BoardService.TWO_CHAN,
                 category.contains("18+", true) || id in NSFW_TWO_CHAN, item["enable_likes"].asBoolean())
-        }.distinctBy { it.id }.sortedWith(compareBy(Board::category, Board::id))
+        }.distinctBy { it.id }.let { sortForService(it, BoardService.TWO_CHAN) }
     }
 
     fun parseFourChan(payload: String): List<Board> {
@@ -41,7 +41,16 @@ internal object BoardParser {
             Board("4:$id", item.string("title").clean().ifEmpty { "/$id/" }, category,
                 item.string("meta_description").clean(), BoardService.FOUR_CHAN,
                 !safe || category.contains("18+"))
-        }.distinctBy { it.id }.sortedWith(compareBy(Board::category, Board::id))
+        }.distinctBy { it.id }.let { sortForService(it, BoardService.FOUR_CHAN) }
+    }
+
+    internal fun sortForService(boards: List<Board>, service: BoardService): List<Board> = when (service) {
+        BoardService.TWO_CHAN -> boards.sortedWith(compareBy(Board::category, Board::id))
+        BoardService.FOUR_CHAN -> boards.sortedWith(
+            compareBy<Board> {
+                FOUR_CATEGORY_ORDER.indexOf(it.category).let { index -> if (index < 0) Int.MAX_VALUE else index }
+            }.thenBy(Board::id)
+        )
     }
 
     private fun JsonObject.string(key: String) = this[key]?.jsonPrimitive?.contentOrNull
@@ -49,11 +58,39 @@ internal object BoardParser {
         val value = (this as? JsonPrimitive)?.content ?: return default
         return when (value.lowercase()) { "1", "true" -> true; "0", "false" -> false; else -> default }
     }
-    private fun String?.clean() = this.orEmpty().replace(Regex("<[^>]*>"), " ")
-        .replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
-        .replace("&lt;", "<").replace("&gt;", ">").replace(Regex("\\s+"), " ").trim()
+    private val htmlBreakRegex = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
+    private val htmlParagraphEndRegex = Regex("</p>", RegexOption.IGNORE_CASE)
+    private val htmlTagRegex = Regex("<[^>]+>")
+    private val numericEntityRegex = Regex("&#([xX]?)([0-9a-fA-F]+);")
+
+    private fun String?.clean(): String {
+        val withoutMarkup = this.orEmpty()
+            .replace(htmlBreakRegex, "\n")
+            .replace(htmlParagraphEndRegex, "\n")
+            .replace(htmlTagRegex, "")
+        val decoded = numericEntityRegex.replace(withoutMarkup) { match ->
+            val radix = if (match.groupValues[1].equals("x", ignoreCase = true)) 16 else 10
+            val codePoint = match.groupValues[2].toIntOrNull(radix)
+            if (codePoint != null && codePoint in 0..0x10FFFF && codePoint !in 0xD800..0xDFFF) {
+                String(Character.toChars(codePoint))
+            } else match.value
+        }
+        val named = mapOf(
+            "&gt;" to ">", "&lt;" to "<", "&quot;" to "\u0022", "&apos;" to "'",
+            "&nbsp;" to " ", "&hellip;" to "…", "&mdash;" to "—", "&ndash;" to "–"
+        )
+        var result = decoded
+        named.forEach { (entity, value) -> result = result.replace(entity, value) }
+        return result.replace("&amp;", "&").replace('\u00A0', ' ')
+            .replace(Regex("[ \\t\\r\\u000B\\f]+"), " ")
+            .replace(Regex("\\n{3,}"), "\n\n").trim()
+    }
 
     private val NSFW_TWO_CHAN = setOf("b", "gg", "sex", "fag", "nf", "r", "rf", "soc", "media", "o", "man")
+    private val FOUR_CATEGORY_ORDER = listOf(
+        "Японская культура", "Игры", "Интересы", "Творчество", "Разное", "Разное (18+)", "Для взрослых (18+)"
+    )
+
     private val FOUR_CATEGORIES = mapOf(
         "a" to "Японская культура", "c" to "Японская культура", "w" to "Японская культура", "m" to "Японская культура",
         "cgl" to "Японская культура", "cm" to "Японская культура", "f" to "Японская культура", "n" to "Японская культура",

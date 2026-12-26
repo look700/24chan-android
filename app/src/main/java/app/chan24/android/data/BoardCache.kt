@@ -72,7 +72,7 @@ class BoardCache(context: Context) {
 
     private fun decode(raw: String, expected: BoardService): List<Board>? = runCatching {
         val array = JSONArray(raw)
-        buildList {
+        val boards = buildList {
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: continue
                 val id = item.optString("id")
@@ -89,7 +89,8 @@ class BoardCache(context: Context) {
                     supportsLikes = item.optBoolean("supportsLikes")
                 ))
             }
-        }.distinctBy(Board::id).takeIf { it.isNotEmpty() }
+        }.distinctBy(Board::id)
+        BoardParser.sortForService(boards, expected).takeIf { it.isNotEmpty() }
     }.getOrNull()
 
     private fun validId(id: String, service: BoardService): Boolean = when (service) {

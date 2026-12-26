@@ -148,7 +148,7 @@ fun BoardCatalogScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                if (state.service == BoardService.FOUR_CHAN && visible.isEmpty()) "Не удалось загрузить список досок 4chan. Повторите попытку."
+                                if (state.service == BoardService.FOUR_CHAN && state.boards.none { it.service == BoardService.FOUR_CHAN }) "Не удалось загрузить список досок 4chan. Повторите попытку."
                                 else if (state.service == BoardService.FOUR_CHAN) "Нет связи. Показан последний сохранённый список досок 4chan."
                                 else if (state.isUsingFallback) "Нет связи. Показан встроенный список досок."
                                 else "Нет связи. Показан последний сохранённый список досок.",

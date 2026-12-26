@@ -64,9 +64,12 @@ class BoardCatalogViewModel(private val repository: BoardRepository) : ViewModel
                 } catch (_: Exception) {
                     if (request == requestId) mutableState.value = mutableState.value.copy(
                         isLoading = false,
-                        errorMessage = if (cached.boards.any { it.service == service }) "Не удалось обновить список. Показаны сохранённые данные."
-                        else if (service == BoardService.FOUR_CHAN) "Не удалось загрузить список досок 4chan. Проверьте подключение и повторите попытку."
-                        else "Не удалось загрузить список досок 2ch.su. Показан встроенный список.",
+                        errorMessage = when {
+                            service == BoardService.TWO_CHAN && cached.usingFallbackTwoChan -> "Не удалось загрузить список досок 2ch.su. Показан встроенный список."
+                            cached.boards.any { it.service == service } -> "Не удалось обновить список. Показаны сохранённые данные."
+                            service == BoardService.FOUR_CHAN -> "Не удалось загрузить список досок 4chan. Проверьте подключение и повторите попытку."
+                            else -> "Не удалось загрузить список досок 2ch.su. Показан встроенный список."
+                        },
                         isUsingFallback = service == BoardService.TWO_CHAN && cached.usingFallbackTwoChan
                     )
                 }
