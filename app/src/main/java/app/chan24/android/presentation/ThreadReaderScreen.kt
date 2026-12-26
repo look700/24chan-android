@@ -591,6 +591,7 @@ fun ThreadReaderScreen(
             threadNumber = state.threadNumber,
             threadTitle = state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}",
             allowSave = !paranoia,
+            allowPrefetch = !paranoia,
             onDismiss = { viewerIndex = -1 },
             onOpenPost = { postNumber ->
                 scope.launch {

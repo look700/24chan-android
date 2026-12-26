@@ -47,6 +47,13 @@ class ThreadMarkupParserTest {
         assertEquals("https://example.org/x", url.url)
     }
 
+    @Test fun decodesEntitiesInExternalHref() {
+        val result = parse("""<a href="https://example.org/?a=1&amp;b=2">link</a>""")
+        val url = result.getLinkAnnotations(0, result.length).map { it.item }
+            .filterIsInstance<androidx.compose.ui.text.LinkAnnotation.Url>().single()
+        assertEquals("https://example.org/?a=1&b=2", url.url)
+    }
+
     @Test fun replyLinkInvokesCallback() {
         var clicked = 0
         val result = parse(">>77", onReply = { clicked = it })

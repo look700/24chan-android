@@ -62,6 +62,16 @@ fun MediaLibraryScreen(
 ) {
     val context = LocalContext.current
     val settingsPrefs = remember { context.getSharedPreferences("media-library-settings", android.content.Context.MODE_PRIVATE) }
+    val appSettings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    var privacyRevision by remember { mutableIntStateOf(0) }
+    DisposableEffect(appSettings) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "paranoia") privacyRevision++
+        }
+        appSettings.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { appSettings.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val paranoia = remember(privacyRevision) { appSettings.getBoolean("paranoia", false) }
     var settingsRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(settingsPrefs) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> settingsRevision++ }
@@ -470,7 +480,8 @@ fun MediaLibraryScreen(
                 savedMediaStore = store,
                 threadNumber = selected.threadNumber,
                 threadTitle = selected.threadTitle,
-                allowSave = false,
+                allowSave = !paranoia,
+                allowPrefetch = !paranoia,
                 onDismiss = { selectedMedia = null }
             )
         }

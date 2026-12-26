@@ -79,6 +79,7 @@ fun ThreadMediaViewer(
     threadNumber: Int,
     threadTitle: String,
     allowSave: Boolean = true,
+    allowPrefetch: Boolean = true,
     onDismiss: () -> Unit,
     onOpenPost: ((Int) -> Unit)? = null
 ) {
@@ -109,6 +110,7 @@ fun ThreadMediaViewer(
         Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
             Column(
                 Modifier.fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
                     .graphicsLayer {
                         translationY = dismissOffset
                         alpha = (1f - (abs(dismissOffset) / 760f).coerceIn(0f, 0.58f))
@@ -255,6 +257,7 @@ fun ThreadMediaViewer(
                         items[page],
                         repository,
                         active = pagerState.currentPage == page,
+                        allowPrefetch = allowPrefetch,
                         onZoomChanged = { zoomed ->
                             if (pagerState.currentPage == page) isZoomed = zoomed
                         }
@@ -283,10 +286,11 @@ private fun MediaViewerPage(
     item: ThreadMediaItem,
     repository: MediaRepository,
     active: Boolean,
+    allowPrefetch: Boolean,
     onZoomChanged: (Boolean) -> Unit
 ) {
     when (item.file.kind) {
-        MediaKind.IMAGE -> StaticImagePage(boardId, item, repository, onZoomChanged)
+        MediaKind.IMAGE -> StaticImagePage(boardId, item, repository, active, allowPrefetch, onZoomChanged)
         MediaKind.GIF -> AnimatedGifPage(boardId, item, repository, active)
         MediaKind.VIDEO, MediaKind.VLC, MediaKind.AUDIO -> Media3PlayerPage(boardId, item, repository, active = active)
         MediaKind.OTHER -> MediaUnavailablePage("Предпросмотр этого формата не поддерживается.")
@@ -298,6 +302,8 @@ private fun StaticImagePage(
     boardId: String,
     item: ThreadMediaItem,
     repository: MediaRepository,
+    active: Boolean,
+    allowPrefetch: Boolean,
     onZoomChanged: (Boolean) -> Unit
 ) {
     var retry by remember(item.file.path) { mutableIntStateOf(0) }
@@ -305,7 +311,14 @@ private fun StaticImagePage(
     var loading by remember(item.file.path) { mutableStateOf(true) }
     var failed by remember(item.file.path) { mutableStateOf(false) }
 
-    LaunchedEffect(boardId, item.file.path, retry) {
+    val shouldLoad = active || allowPrefetch
+    LaunchedEffect(boardId, item.file.path, retry, shouldLoad) {
+        if (!shouldLoad) {
+            bitmap = null
+            failed = false
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         failed = false
         bitmap = null

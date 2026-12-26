@@ -79,11 +79,12 @@ class MainActivity : FragmentActivity() {
 
     /** Paranoia mode on: drop regenerable disk caches and the event log. History, archives, bookmarks and saved media stay. */
     private fun clearLocalTraces() {
+        // Clear the visible log synchronously; disk cache deletion can happen off the UI thread.
+        AppLog.clear()
         Thread {
             runCatching { java.io.File(filesDir, "thread-http-cache").listFiles()?.forEach { it.deleteRecursively() } }
             runCatching { java.io.File(cacheDir, "media-thumbnails").listFiles()?.forEach { it.deleteRecursively() } }
             runCatching { getSharedPreferences("thread-http-cache-metadata", MODE_PRIVATE).edit().clear().apply() }
-            AppLog.clear()
         }.start()
     }
 

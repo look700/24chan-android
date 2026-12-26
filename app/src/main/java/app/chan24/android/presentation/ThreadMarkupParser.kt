@@ -139,7 +139,8 @@ internal object ThreadMarkupParser {
                 }
                 else -> {
                     val href = if (name == "a") hrefRegex.find(attributes)?.groupValues?.get(1) else null
-                    val externalUrl = href?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+                    val externalUrl = href?.let { decode(it) }
+                        ?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
                     val isSpoiler = name == "span" && "spoiler" in classes
                     if (externalUrl != null) {
                         pushLink(LinkAnnotation.Url(
