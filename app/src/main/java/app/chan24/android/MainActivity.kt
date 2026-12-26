@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
                             board != null -> {
                                 val title = if (board.service == BoardService.FOUR_CHAN)
                                     "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
-                                ThreadCatalogScreen(board.id, title, threadCatalogViewModel(board.id), threadLibraryStore, mediaRepository,
+                                ThreadCatalogScreen(board.id, title, threadCatalogViewModel(board.id), threadLibraryStore, boardLibraryStore, offlineDownloadManager, mediaRepository,
                                     onBack = { selectedBoard = null }, onOpenThread = { thread ->
                                         threadLibraryStore.visitThread(board.id, thread.id, thread.title, allowHistory = navigationState.historyEnabled)
                                         selectedThread = thread.id

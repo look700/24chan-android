@@ -4,6 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,7 +36,10 @@ fun ThreadCatalogGridCard(
     onOpen: () -> Unit,
     onBookmark: () -> Unit,
     onHide: () -> Unit,
-    onToggleCollapsed: () -> Unit
+    onToggleCollapsed: () -> Unit,
+    downloaded: Boolean,
+    downloadPending: Boolean,
+    onDownload: () -> Unit
 ) {
     var menuExpanded by remember(thread.id) { mutableStateOf(false) }
     ElevatedCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
@@ -92,11 +103,12 @@ fun ThreadCatalogGridCard(
                 )
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBookmark) { Text(if (bookmarked) "★" else "☆") }
-                TextButton(onClick = onToggleCollapsed) { Text(if (collapsed) "Развернуть" else "Свернуть") }
+                IconButton(onClick = onBookmark) { Icon(if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, contentDescription = if (bookmarked) "Убрать из закладок" else "Добавить в закладки") }
+                IconButton(onClick = onToggleCollapsed) { Icon(if (collapsed) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, contentDescription = if (collapsed) "Развернуть" else "Свернуть") }
+                IconButton(onClick = onDownload, enabled = !downloadPending) { Icon(if (downloaded) Icons.Filled.CheckCircle else Icons.Filled.Download, contentDescription = if (downloaded) "Обновить офлайн-копию" else "Скачать тред") }
                 Spacer(Modifier.weight(1f))
                 Box {
-                    TextButton(onClick = { menuExpanded = true }) { Text("⋮") }
+                    IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Действия с тредом") }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(text = { Text("Открыть тред") }, onClick = {
                             menuExpanded = false
@@ -106,6 +118,8 @@ fun ThreadCatalogGridCard(
                             menuExpanded = false
                             onHide()
                         })
+                        DropdownMenuItem(text = { Text(if (downloaded) "Обновить офлайн-копию" else "Скачать тред") },
+                            enabled = !downloadPending, onClick = { menuExpanded = false; onDownload() })
                     }
                 }
             }
@@ -114,7 +128,7 @@ fun ThreadCatalogGridCard(
 }
 
 @Composable
-private fun CatalogGridThumb(
+internal fun CatalogGridThumb(
     boardId: String,
     file: MediaAttachment,
     repository: MediaRepository,

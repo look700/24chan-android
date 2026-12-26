@@ -19,6 +19,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Reply
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -79,7 +82,7 @@ fun ThreadReaderScreen(
         onDispose { appPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     val disableMedia = remember(preferenceRevision) { appPrefs.getBoolean("disableMedia", false) }
-    val hideMediaInFeed = remember(preferenceRevision) { appPrefs.getBoolean("readingHideMedia", false) }
+    var hideMediaInFeed by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(appPrefs.getBoolean("readingHideMedia", false)) }
     val expandThreads = remember(preferenceRevision) { appPrefs.getBoolean("expandThreads", false) }
     val expandGallery = remember(preferenceRevision) { appPrefs.getBoolean("expandGallery", false) }
     val showMediaExt = remember(preferenceRevision) { appPrefs.getBoolean("showMediaExt", false) }
@@ -89,6 +92,7 @@ fun ThreadReaderScreen(
     val slowConnection = remember(preferenceRevision) { appPrefs.getBoolean("slowConnection", false) }
     val hideTopBar = remember(preferenceRevision) { appPrefs.getBoolean("hideTopBar", true) }
     val readingDensity = remember(preferenceRevision) { appPrefs.getInt("readingDensity", 1).coerceIn(0, 2) }
+    val clipboard = LocalClipboardManager.current
     val metrics = LocalReaderMetrics.current
     val threadSpacing = maxOf(4, metrics.threadPostSpacing + when (readingDensity) { 0 -> -3; 2 -> 4; else -> 0 })
     val archiveJob = archiveJobs.firstOrNull { it.boardId == state.boardId && it.threadNumber == state.threadNumber }
@@ -112,6 +116,10 @@ fun ThreadReaderScreen(
     var restoredScroll by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var searchVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var readerMenuExpanded by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
+    var infoDialogVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
+    var bulkSaveInProgress by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
+    var bulkSaveStatus by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf<String?>(null) }
+    var searchIndex by rememberSaveable(state.boardId, state.threadNumber) { mutableIntStateOf(0) }
     var query by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf("") }
     var showFilteredPosts by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var mediaOnly by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
@@ -172,6 +180,8 @@ fun ThreadReaderScreen(
         }
     }
 
+    LaunchedEffect(query) { searchIndex = 0 }
+
     LaunchedEffect(state.posts, query) {
         if (query.isNotBlank()) return@LaunchedEffect
         snapshotFlow {
@@ -197,39 +207,97 @@ fun ThreadReaderScreen(
     Scaffold(topBar = {
         TopAppBar(
             title = {
-                Column {
-                    Text(boardTitle, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (query.isBlank()) "Тред №${state.threadNumber} · ${state.posts.size} постов"
-                        else "Найдено: ${visiblePosts.size} из ${state.posts.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Box {
+                    TextButton(onClick = { readerMenuExpanded = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                        Column {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("⌄", style = MaterialTheme.typography.labelLarge)
+                            }
+                            Text(if (query.isBlank()) "${state.posts.size} постов" else "Найдено: ${visiblePosts.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    DropdownMenu(expanded = readerMenuExpanded, onDismissRequest = { readerMenuExpanded = false }) {
+                        DropdownMenuItem(text = { Text("Информация о треде") }, onClick = { infoDialogVisible = true; readerMenuExpanded = false })
+                        DropdownMenuItem(text = { Text("Галерея (${mediaItems.size})") }, enabled = mediaItems.isNotEmpty(), onClick = { galleryVisible = true; readerMenuExpanded = false })
+                        DropdownMenuItem(text = { Text(if (mediaOnly) "Показать весь тред" else "Только медиа") }, onClick = { mediaOnly = !mediaOnly; readerMenuExpanded = false })
+                        DropdownMenuItem(text = { Text(if (hideMediaInFeed) "Показывать медиа при чтении" else "Скрывать медиа при чтении") }, onClick = {
+                            hideMediaInFeed = !hideMediaInFeed
+                            appPrefs.edit().putBoolean("readingHideMedia", hideMediaInFeed).apply()
+                            readerMenuExpanded = false
+                        })
+                        DropdownMenuItem(text = { Text(if (showFilteredPosts) "Скрыть посты по фильтрам" else "Показывать скрытые фильтрами") }, onClick = { showFilteredPosts = !showFilteredPosts; readerMenuExpanded = false })
+                        DropdownMenuItem(text = { Text(if (bookmarked) "Убрать из закладок" else "Добавить в закладки") }, onClick = {
+                            libraryStore.toggleBookmark(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}")
+                            readerMenuExpanded = false
+                        })
+                        if (library.folders.isNotEmpty()) {
+                            DropdownMenuItem(text = { Text("Добавить в подборку", fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
+                            library.folders.forEach { folder ->
+                                DropdownMenuItem(text = { Text(folder.name) }, onClick = {
+                                    if (!bookmarked) libraryStore.toggleBookmark(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject ?: "Тред №${state.threadNumber}")
+                                    libraryStore.assignBookmarks(setOf(progressKey), folder.id)
+                                    readerMenuExpanded = false
+                                })
+                            }
+                        }
+                        val lastReadNumber = library.readProgress[progressKey] ?: 0
+                        if (lastReadNumber > 0) DropdownMenuItem(text = { Text("К последнему прочитанному · №$lastReadNumber") }, onClick = {
+                            val index = state.posts.indexOfFirst { it.number >= lastReadNumber }
+                            if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
+                            readerMenuExpanded = false
+                        })
+                        DropdownMenuItem(text = { Text("В начало") }, onClick = { if (state.posts.isNotEmpty()) scope.launch { listState.animateScrollToItem(0) }; readerMenuExpanded = false })
+                        DropdownMenuItem(text = { Text("К последнему посту") }, onClick = { if (state.posts.isNotEmpty()) scope.launch { listState.animateScrollToItem(state.posts.lastIndex) }; readerMenuExpanded = false })
+                        HorizontalDivider()
+                        DropdownMenuItem(text = { Text(when { archivePreparing -> "Подготовка офлайн-копии…"; archiveJob?.error != null -> "Повторить загрузку"; archiveJob != null -> "Офлайн-копия загружается…"; offlineDownloadManager.isArchived(state.boardId, state.threadNumber) -> "Обновить офлайн-копию"; else -> "Скачать тред" }) }, enabled = !archivePreparing && (archiveJob == null || archiveJob.error != null), onClick = {
+                            if (archiveJob?.error != null) offlineDownloadManager.retry(archiveJob.id)
+                            else offlineDownloadManager.request(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject ?: "Тред №${state.threadNumber}")
+                            readerMenuExpanded = false
+                        })
+                        DropdownMenuItem(text = { Text(if (bulkSaveInProgress) "Сохраняю медиа…" else "Сохранить медиа в медиатеку") }, enabled = mediaItems.isNotEmpty() && !bulkSaveInProgress, onClick = {
+                            readerMenuExpanded = false
+                            bulkSaveInProgress = true
+                            bulkSaveStatus = null
+                            scope.launch {
+                                var saved = 0
+                                var existing = 0
+                                var failed = 0
+                                val title = state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}"
+                                state.posts.forEach { post ->
+                                    post.files.forEach { file ->
+                                        runCatching { savedMediaStore.save(state.boardId, state.threadNumber, title, post.number, file, mediaRepository) }
+                                            .onSuccess { if (it) saved++ else existing++ }
+                                            .onFailure { failed++ }
+                                    }
+                                }
+                                bulkSaveStatus = "Сохранено: $saved · уже было: $existing · ошибок: $failed"
+                                bulkSaveInProgress = false
+                            }
+                        })
+                        DropdownMenuItem(text = { Text("Копировать ссылку на тред") }, onClick = {
+                            val url = PostWebLinkBuilder.url(state.boardId, state.threadNumber, state.threadNumber)
+                            if (url != null) clipboard.setText(AnnotatedString(url))
+                            readerMenuExpanded = false
+                        })
+                        DropdownMenuItem(text = { Text("Открыть в браузере") }, onClick = {
+                            val url = PostWebLinkBuilder.url(state.boardId, state.threadNumber, state.threadNumber)
+                            if (url != null) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            readerMenuExpanded = false
+                        })
+                        DropdownMenuItem(text = { Text("Поделиться ссылкой") }, onClick = {
+                            val url = PostWebLinkBuilder.url(state.boardId, state.threadNumber, state.threadNumber)
+                            if (url != null) runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, url) }, "Поделиться ссылкой")) }
+                            readerMenuExpanded = false
+                        })
+                    }
                 }
             },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
             actions = {
                 IconButton(onClick = { viewModel.refresh(true) }, enabled = !state.isLoading) { Icon(Icons.Filled.Refresh, contentDescription = "Обновить") }
-                IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) query = "" }) { Icon(Icons.Filled.Search, contentDescription = "Поиск") }
+                IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) query = "" }) { Icon(if (searchVisible) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "Поиск") }
                 IconButton(onClick = { composeInitialText = ""; composeVisible = true }) { Icon(Icons.Filled.Reply, contentDescription = "Ответить") }
-                Box {
-                    IconButton(onClick = { readerMenuExpanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Действия с тредом") }
-                    DropdownMenu(expanded = readerMenuExpanded, onDismissRequest = { readerMenuExpanded = false }) {
-                        DropdownMenuItem(text = { Text(if (bookmarked) "Убрать из закладок" else "Добавить в закладки") }, leadingIcon = { Icon(if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null) }, onClick = {
-                            libraryStore.toggleBookmark(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}")
-                            readerMenuExpanded = false
-                        })
-                        DropdownMenuItem(text = { Text(if (mediaOnly) "Показать все посты" else "Только посты с медиа") }, leadingIcon = { Icon(Icons.Filled.Image, null) }, onClick = { mediaOnly = !mediaOnly; readerMenuExpanded = false })
-                        if (hiddenPostIds.isNotEmpty()) DropdownMenuItem(text = { Text(if (showFilteredPosts) "Скрыть отфильтрованные" else "Показать скрытые посты (${hiddenPostIds.size})") }, leadingIcon = { Icon(Icons.Filled.FilterList, null) }, onClick = { showFilteredPosts = !showFilteredPosts; readerMenuExpanded = false })
-                        if (mediaItems.isNotEmpty()) DropdownMenuItem(text = { Text("Галерея (${mediaItems.size})") }, leadingIcon = { Icon(Icons.Filled.Image, null) }, onClick = { galleryVisible = true; readerMenuExpanded = false })
-                        HorizontalDivider()
-                        DropdownMenuItem(text = { Text(if (offlineDownloadManager.isArchived(state.boardId, state.threadNumber)) "Обновить офлайн-архив" else "Сохранить для офлайн-доступа") }, enabled = !state.isLoading && (archiveJob == null || archiveJob.error != null) && !archivePreparing, onClick = {
-                            if (archiveJob?.error != null) offlineDownloadManager.retry(archiveJob.id)
-                            else offlineDownloadManager.request(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}")
-                            readerMenuExpanded = false
-                        })
-                    }
-                }
             },
             scrollBehavior = topBarScrollBehavior
         )
@@ -242,12 +310,19 @@ fun ThreadReaderScreen(
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                     singleLine = true,
-                    label = { Text("Поиск по тексту, автору, файлам и номеру") },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("Очистить") }
-                    }
+                    placeholder = { Text("Поиск по тексту, автору, файлам и номеру") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") } }
                 )
             }
+            if (query.isNotBlank() && visiblePosts.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("${searchIndex.coerceIn(0, visiblePosts.lastIndex) + 1} из ${visiblePosts.size}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { searchIndex = (searchIndex - 1 + visiblePosts.size) % visiblePosts.size; scope.launch { listState.animateScrollToItem(searchIndex) } }) { Text("↑") }
+                    TextButton(onClick = { searchIndex = (searchIndex + 1) % visiblePosts.size; scope.launch { listState.animateScrollToItem(searchIndex) } }) { Text("↓") }
+                }
+            }
+            bulkSaveStatus?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
             if (state.isLoading && state.posts.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(40.dp)) { CircularProgressIndicator() }
             }
@@ -307,6 +382,12 @@ fun ThreadReaderScreen(
                 }
             }
         }
+    }
+    if (infoDialogVisible) {
+        AlertDialog(onDismissRequest = { infoDialogVisible = false },
+            title = { Text("Информация о треде") },
+            text = { Text("Доска: ${state.boardId}\nНомер треда: ${state.threadNumber}\nПостов: ${state.posts.size}\nВложений: ${mediaItems.size}\n${if (state.isShowingCache) "Показана локальная копия" else "Онлайн"}") },
+            confirmButton = { TextButton(onClick = { infoDialogVisible = false }) { Text("Закрыть") } })
     }
     val confirmation by offlineDownloadManager.confirmation.collectAsStateWithLifecycle()
     confirmation?.takeIf { it.boardId == state.boardId && it.threadNumber == state.threadNumber }?.let { pending ->

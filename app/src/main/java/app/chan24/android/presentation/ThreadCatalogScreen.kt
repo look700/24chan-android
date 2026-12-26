@@ -13,9 +13,19 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.domain.CatalogSort
 import app.chan24.android.data.ThreadLibraryStore
+import app.chan24.android.data.BoardLibraryStore
+import app.chan24.android.data.OfflineDownloadManager
+import app.chan24.android.domain.MediaAttachment
 import app.chan24.android.data.MediaRepository
 import app.chan24.android.data.ContentFilterStore
 import app.chan24.android.data.SavedCatalogSearchStore
@@ -34,9 +47,14 @@ import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, libraryStore: ThreadLibraryStore, mediaRepository: MediaRepository, onBack: () -> Unit, onOpenThread: (app.chan24.android.domain.CatalogThread) -> Unit, onPostCreated: (Int) -> Unit = {}) {
+fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, libraryStore: ThreadLibraryStore, boardLibraryStore: BoardLibraryStore, offlineDownloadManager: OfflineDownloadManager, mediaRepository: MediaRepository, onBack: () -> Unit, onOpenThread: (app.chan24.android.domain.CatalogThread) -> Unit, onPostCreated: (Int) -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
+    val boardLibrary by boardLibraryStore.state.collectAsStateWithLifecycle()
+    val archiveJobs by offlineDownloadManager.jobs.collectAsStateWithLifecycle()
+    val preparingArchives by offlineDownloadManager.preparing.collectAsStateWithLifecycle()
+    val archiveConfirmation by offlineDownloadManager.confirmation.collectAsStateWithLifecycle()
+    val archiveError by offlineDownloadManager.preparationError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val settings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
     val contentFilterStore = remember { ContentFilterStore.getInstance(context) }
@@ -78,68 +96,58 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     Scaffold(topBar = {
         TopAppBar(
             title = {
-                Column {
-                    Text(boardName, fontWeight = FontWeight.SemiBold)
-                    Text("Каталог тредов · ${threads.size}", style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box {
+                    TextButton(onClick = { optionsExpanded = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                        Column {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(boardName, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("⌄", style = MaterialTheme.typography.labelLarge)
+                            }
+                            Text("Каталог тредов · ${threads.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    DropdownMenu(expanded = optionsExpanded, onDismissRequest = { optionsExpanded = false }) {
+                        DropdownMenuItem(text = { Text("Сортировка", fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
+                        CatalogSort.entries.forEach { sort ->
+                            DropdownMenuItem(text = { Text((if (state.sort == sort) "✓ " else "") + sort.title) }, onClick = { viewModel.setSort(sort); optionsExpanded = false })
+                        }
+                        HorizontalDivider()
+                        DropdownMenuItem(text = { Text("Обратный порядок") }, trailingIcon = { if (sortAscending) Icon(Icons.Filled.Check, null) }, onClick = {
+                            sortAscending = !sortAscending
+                            settings.edit().putBoolean("catalogSortAscending", sortAscending).apply()
+                            optionsExpanded = false
+                        })
+                        DropdownMenuItem(text = { Text("Показать", fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
+                        listOf("Все треды", "Непрочитанные", "С медиа").forEachIndexed { index, title ->
+                            DropdownMenuItem(text = { Text((if (quickFilter == index) "✓ " else "") + title) }, onClick = {
+                                quickFilter = index
+                                settings.edit().putInt("catalogQuickFilter", index).apply()
+                                optionsExpanded = false
+                            })
+                        }
+                        HorizontalDivider()
+                        DropdownMenuItem(text = { Text(if (catalogGrid) "Режим списка" else "Режим сетки") }, onClick = {
+                            catalogGrid = !catalogGrid
+                            settings.edit().putBoolean("catalogGrid", catalogGrid).apply()
+                            optionsExpanded = false
+                        })
+                        DropdownMenuItem(text = { Text(if (boardId in boardLibrary.favorites) "Убрать доску из избранного" else "Доска в избранное") }, leadingIcon = { Icon(if (boardId in boardLibrary.favorites) Icons.Filled.Star else Icons.Filled.StarBorder, null) }, onClick = { boardLibraryStore.toggleFavorite(boardId); optionsExpanded = false })
+                        if (search.isNotBlank()) DropdownMenuItem(text = { Text("Сохранить поиск") }, onClick = { savedSearchStore.save(search, boardId); optionsExpanded = false })
+                        if (savedSearches.isNotEmpty()) {
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("Сохранённые поиски", fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
+                            savedSearches.forEach { saved -> DropdownMenuItem(text = { Text(saved.title, maxLines = 1) }, onClick = { search = saved.query; searchVisible = true; optionsExpanded = false }) }
+                            DropdownMenuItem(text = { Text("Удалить сохранённый поиск", fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
+                            savedSearches.forEach { saved -> DropdownMenuItem(text = { Text(saved.title, color = MaterialTheme.colorScheme.error, maxLines = 1) }, onClick = { savedSearchStore.delete(saved.id); optionsExpanded = false }) }
+                        }
+                    }
                 }
             },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
             actions = {
-                IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) search = "" }) { Icon(Icons.Filled.Search, contentDescription = "Поиск") }
-                IconButton(onClick = { composeVisible = true }) { Icon(Icons.Filled.Add, contentDescription = "Новый тред") }
-                TextButton(onClick = {
-                    catalogGrid = !catalogGrid
-                    settings.edit().putBoolean("catalogGrid", catalogGrid).apply()
-                }) { Text(if (catalogGrid) "Список" else "Сетка") }
-                Box {
-                    IconButton(onClick = { optionsExpanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Параметры каталога") }
-                    DropdownMenu(expanded = optionsExpanded, onDismissRequest = { optionsExpanded = false }) {
-                        listOf("Все треды", "Не открытые", "С медиа").forEachIndexed { index, title ->
-                            DropdownMenuItem(
-                                text = { Text((if (quickFilter == index) "✓ " else "") + title) },
-                                onClick = {
-                                    quickFilter = index
-                                    settings.edit().putInt("catalogQuickFilter", index).apply()
-                                }
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(if (sortAscending) "Сначала новые / обратный порядок" else "Обратный порядок") },
-                            onClick = {
-                                sortAscending = !sortAscending
-                                settings.edit().putBoolean("catalogSortAscending", sortAscending).apply()
-                            }
-                        )
-                        if (search.isNotBlank()) {
-                            DropdownMenuItem(
-                                text = { Text("Сохранить поиск") },
-                                onClick = {
-                                    savedSearchStore.save(search, boardId)
-                                    optionsExpanded = false
-                                }
-                            )
-                        }
-                        if (savedSearches.isNotEmpty()) {
-                            HorizontalDivider()
-                            DropdownMenuItem(text = { Text("Сохранённые поиски", fontWeight = FontWeight.SemiBold) },
-                                onClick = {}, enabled = false)
-                            savedSearches.forEach { saved ->
-                                DropdownMenuItem(
-                                    text = { Text(saved.title, maxLines = 1) },
-                                    onClick = { search = saved.query; optionsExpanded = false }
-                                )
-                            }
-                            savedSearches.forEach { saved ->
-                                DropdownMenuItem(
-                                    text = { Text("Удалить: " + saved.title, color = MaterialTheme.colorScheme.error, maxLines = 1) },
-                                    onClick = { savedSearchStore.delete(saved.id) }
-                                )
-                            }
-                        }
-                    }
-                }
                 IconButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Icon(Icons.Filled.Refresh, contentDescription = "Обновить") }
+                IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) search = "" }) { Icon(if (searchVisible) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "Поиск") }
+                IconButton(onClick = { composeVisible = true }) { Icon(Icons.Filled.Add, contentDescription = "Создать новый тред") }
             }
         )
     }) { insets ->
@@ -152,11 +160,6 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = { if (search.isNotBlank()) IconButton(onClick = { search = "" }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") } }
                 )
-            }
-            ScrollableTabRow(selectedTabIndex = state.sort.ordinal, edgePadding = 12.dp) {
-                CatalogSort.entries.forEach { sort ->
-                    Tab(state.sort == sort, onClick = { viewModel.setSort(sort) }, text = { Text(sort.title) })
-                }
             }
             when {
                 state.isLoading && state.threads.isEmpty() -> Box(
@@ -198,38 +201,62 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                     onOpen = { onOpenThread(thread) },
                                     onBookmark = { libraryStore.toggleBookmark(boardId, thread.id, thread.title) },
                                     onHide = { contentFilterStore.hideThread(boardId, thread.id) },
-                                    onToggleCollapsed = { contentFilterStore.toggleCollapsedThread(boardId, thread.id) }
+                                    onToggleCollapsed = { contentFilterStore.toggleCollapsedThread(boardId, thread.id) },
+                                    downloaded = offlineDownloadManager.isArchived(boardId, thread.id),
+                                    downloadPending = archiveJobs.any { it.boardId == boardId && it.threadNumber == thread.id } || "$boardId/${thread.id}" in preparingArchives,
+                                    onDownload = { offlineDownloadManager.request(boardId, thread.id, thread.title) }
                                 )
                             }
                         }
                     } else LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(threads, key = { it.id }) { thread ->
-                            val isCollapsed = (boardId + "/" + thread.id) in contentFilters.collapsedThreads
-                            val visited = "$boardId/${thread.id}" in library.readProgress
+                            val threadKey = "$boardId/${thread.id}"
+                            val isCollapsed = threadKey in contentFilters.collapsedThreads
+                            val bookmarked = library.bookmarks.any { it.boardId == boardId && it.number == thread.id }
+                            val visited = threadKey in library.readProgress
+                            val downloaded = offlineDownloadManager.isArchived(boardId, thread.id)
+                            val downloading = archiveJobs.any { it.boardId == boardId && it.threadNumber == thread.id }
+                            val preparing = threadKey in preparingArchives
                             var menuExpanded by remember(thread.id) { mutableStateOf(false) }
+                            val previews = remember(thread.attachments) {
+                                thread.attachments.filter { attachment -> attachment.name.substringAfterLast(".", "").lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "avif") }
+                                    .take(4).map { attachment -> MediaAttachment(path = attachment.url, thumbnail = attachment.thumbnailUrl, name = attachment.name, sizeKb = attachment.sizeKb, width = attachment.width, height = attachment.height) }
+                            }
                             ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)) {
-                                Column(Modifier.fillMaxWidth().clickable { onOpenThread(thread) }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Column(Modifier.fillMaxWidth().clickable { onOpenThread(thread) }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                         Text("№ ${thread.id}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                         Spacer(Modifier.width(8.dp))
                                         Text("${thread.postsCount} ответов · ${thread.filesCount} файлов", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Spacer(Modifier.weight(1f))
-                                        if (visited) Text("Просмотрен", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                                        if (visited) Text("✓", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                                     }
-                                    Text(thread.title.ifBlank { "Тред №${thread.id}" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 3)
-                                    if (!isCollapsed && thread.comment.isNotBlank()) Text(thread.comment, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4)
-                                    if (!isCollapsed && thread.attachments.isNotEmpty()) Text("Вложения: " + thread.attachments.take(3).joinToString { it.name } + if (thread.attachments.size > 3) " и ещё ${thread.attachments.size - 3}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1)
-                                    if (thread.views > 0 || isCollapsed) Text(buildString { if (thread.views > 0) append("${thread.views} просмотров"); if (isCollapsed) { if (isNotEmpty()) append(" · "); append("свёрнут") } }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, bottom = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                    val bookmarked = library.bookmarks.any { it.boardId == boardId && it.number == thread.id }
-                                    TextButton(onClick = { libraryStore.toggleBookmark(boardId, thread.id, thread.title) }) { Text(if (bookmarked) "В закладках" else "В закладки") }
-                                    Spacer(Modifier.weight(1f))
-                                    Box {
-                                        IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Действия с тредом") }
-                                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                            DropdownMenuItem(text = { Text("Скрыть тред") }, onClick = { contentFilterStore.hideThread(boardId, thread.id); menuExpanded = false })
-                                            DropdownMenuItem(text = { Text(if (isCollapsed) "Развернуть" else "Свернуть") }, onClick = { contentFilterStore.toggleCollapsedThread(boardId, thread.id); menuExpanded = false })
+                                    if (thread.subject.isNotBlank()) Text(thread.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 3)
+                                    if (!isCollapsed && previews.isNotEmpty()) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            previews.forEach { file -> CatalogGridThumb(boardId, file, mediaRepository, Modifier.weight(1f).height(86.dp)) }
+                                            repeat(4 - previews.size) { Spacer(Modifier.weight(1f).height(86.dp)) }
+                                        }
+                                    }
+                                    if (!isCollapsed && thread.comment.isNotBlank()) Text(thread.comment, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 5)
+                                    if (isCollapsed) Text("Тред свёрнут · нажмите, чтобы открыть", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Text("${thread.filesCount} файлов" + if (thread.views > 0) " · ${thread.views} просмотров" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Spacer(Modifier.weight(1f))
+                                        IconButton(onClick = { libraryStore.toggleBookmark(boardId, thread.id, thread.title) }) { Icon(if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, contentDescription = "Закладка", tint = if (bookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                                        IconButton(onClick = { contentFilterStore.toggleCollapsedThread(boardId, thread.id) }) { Icon(if (isCollapsed) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, contentDescription = if (isCollapsed) "Развернуть тред" else "Свернуть тред") }
+                                        IconButton(onClick = { if (!preparing && !downloading) offlineDownloadManager.request(boardId, thread.id, thread.title) }, enabled = !preparing && !downloading) {
+                                            Icon(when { preparing -> Icons.Filled.HourglassTop; downloading -> Icons.Filled.Download; downloaded -> Icons.Filled.CheckCircle; else -> Icons.Filled.Download }, contentDescription = if (downloaded) "Обновить офлайн-копию" else "Скачать тред", tint = if (downloaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Box {
+                                            IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Действия с тредом") }
+                                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                                DropdownMenuItem(text = { Text("Открыть тред") }, onClick = { menuExpanded = false; onOpenThread(thread) })
+                                                DropdownMenuItem(text = { Text(if (bookmarked) "Убрать из закладок" else "Добавить в закладки") }, onClick = { libraryStore.toggleBookmark(boardId, thread.id, thread.title); menuExpanded = false })
+                                                DropdownMenuItem(text = { Text(if (isCollapsed) "Развернуть тред" else "Свернуть тред") }, onClick = { contentFilterStore.toggleCollapsedThread(boardId, thread.id); menuExpanded = false })
+                                                DropdownMenuItem(text = { Text("Скрыть тред совсем", color = MaterialTheme.colorScheme.error) }, onClick = { contentFilterStore.hideThread(boardId, thread.id); menuExpanded = false })
+                                                DropdownMenuItem(text = { Text(if (downloaded) "Обновить офлайн-копию" else "Скачать тред") }, enabled = !preparing && !downloading, onClick = { offlineDownloadManager.request(boardId, thread.id, thread.title); menuExpanded = false })
+                                            }
                                         }
                                     }
                                 }
@@ -239,6 +266,17 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                 }
             }
         }
+    }
+    archiveConfirmation?.takeIf { it.boardId == boardId }?.let { pending ->
+        AlertDialog(onDismissRequest = { offlineDownloadManager.dismissConfirmation() },
+            title = { Text(if (pending.isUpdate) "Обновить офлайн-копию?" else "Скачать тред?") },
+            text = { Text("${pending.estimate.postCount} постов · ${pending.estimate.mediaCount} вложений\nПримерный размер: ${String.format("%.1f МБ", pending.estimate.estimatedBytes / 1048576.0)}") },
+            confirmButton = { TextButton(onClick = { offlineDownloadManager.confirm() }) { Text("Скачать") } },
+            dismissButton = { TextButton(onClick = { offlineDownloadManager.dismissConfirmation() }) { Text("Отмена") } })
+    }
+    archiveError?.let { error ->
+        AlertDialog(onDismissRequest = { offlineDownloadManager.dismissError() }, title = { Text("Не удалось подготовить загрузку") },
+            text = { Text(error) }, confirmButton = { TextButton(onClick = { offlineDownloadManager.dismissError() }) { Text("Закрыть") } })
     }
     if (composeVisible) {
         PostingComposeDialog(
