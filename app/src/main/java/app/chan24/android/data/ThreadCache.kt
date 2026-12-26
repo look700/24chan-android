@@ -11,10 +11,13 @@ internal data class CachedThread(val rawPayload: String, val lastModified: Strin
 internal class ThreadCache(context: Context) {
     private val directory = File(context.filesDir, "thread-http-cache").apply { mkdirs() }
     private val preferences = context.getSharedPreferences("thread-http-cache-metadata", Context.MODE_PRIVATE)
+    private val settings = context.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
+    private fun paranoia() = settings.getBoolean("paranoia", false)
     private fun key(boardId: String, number: Int) = "${boardId}_$number"
     private fun file(boardId: String, number: Int) = File(directory, key(boardId, number) + ".json")
 
     suspend fun read(boardId: String, number: Int): CachedThread? = withContext(Dispatchers.IO) {
+        if (paranoia()) return@withContext null
         val target = file(boardId, number)
         if (!target.isFile || target.length() !in 1L..MAX_CACHE_BYTES.toLong()) return@withContext null
         val raw = runCatching { target.readText(Charsets.UTF_8) }.getOrNull() ?: return@withContext null
@@ -24,6 +27,7 @@ internal class ThreadCache(context: Context) {
 
     suspend fun write(boardId: String, number: Int, rawPayload: String, lastModified: String? = null,
                       fullRefreshAt: Long? = null) = withContext(Dispatchers.IO) {
+        if (paranoia()) return@withContext
         val bytes = rawPayload.toByteArray(Charsets.UTF_8)
         require(bytes.isNotEmpty() && bytes.size <= MAX_CACHE_BYTES) { "Размер кэша треда недопустим" }
         val destination = file(boardId, number)

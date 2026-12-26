@@ -37,6 +37,7 @@ class MainActivity : FragmentActivity() {
     private var unlocking = false
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "privacyBlur") applyPrivacyShield()
+        if (key == "paranoia" && appPrefs.getBoolean("paranoia", false)) clearLocalTraces()
         if (key == "appLock" && !appPrefs.getBoolean("appLock", false)) locked = false
     }
 
@@ -74,6 +75,16 @@ class MainActivity : FragmentActivity() {
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
+    }
+
+    /** Paranoia mode on: drop regenerable disk caches and the event log. History, archives, bookmarks and saved media stay. */
+    private fun clearLocalTraces() {
+        Thread {
+            runCatching { java.io.File(filesDir, "thread-http-cache").listFiles()?.forEach { it.delete() } }
+            runCatching { java.io.File(cacheDir, "media-thumbnails").listFiles()?.forEach { it.delete() } }
+            runCatching { getSharedPreferences("thread-http-cache-metadata", MODE_PRIVATE).edit().clear().apply() }
+            AppLog.clear()
+        }.start()
     }
 
     private fun promptUnlock() {

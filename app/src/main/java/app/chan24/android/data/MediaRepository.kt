@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
  */
 class MediaRepository(context: Context) {
     private val cacheDirectory = File(context.cacheDir, "media-thumbnails").apply { mkdirs() }
+    private val appSettings = context.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
     private val archiveStore = OfflineArchiveStore.getInstance(context)
     private val savedMediaStore = SavedMediaStore.getInstance(context)
     private val client = OkHttpClient.Builder()
@@ -204,6 +205,7 @@ class MediaRepository(context: Context) {
     }
 
     private fun writeDisk(key: String, bytes: ByteArray) {
+        if (appSettings.getBoolean("paranoia", false)) return
         val destination = cacheFile(key)
         val temporary = File(cacheDirectory, destination.name + ".tmp")
         runCatching {

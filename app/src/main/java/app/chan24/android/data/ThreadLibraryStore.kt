@@ -177,6 +177,9 @@ internal object ThreadLibraryReducer {
 /** Persistent bookmark, folder, history, and reading-progress state. */
 class ThreadLibraryStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("thread-library", Context.MODE_PRIVATE)
+    private val settings = context.applicationContext.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
+    /** Paranoia mode: no history, visit marks, read marks or scroll positions are recorded. */
+    private fun paranoia() = settings.getBoolean("paranoia", false)
     private val lock = Any()
     private val mutableState = MutableStateFlow(readState())
     val state = mutableState.asStateFlow()
@@ -194,17 +197,24 @@ class ThreadLibraryStore(context: Context) {
         title: String,
         allowHistory: Boolean = true,
         allowReadTracking: Boolean = true
-    ) = update { current ->
+    ) {
+        if (paranoia()) return
+        update { current ->
         var next = ThreadLibraryReducer.addHistory(current, boardId, number, title, System.currentTimeMillis(), allowHistory)
         if (allowReadTracking) next = ThreadLibraryReducer.markVisited(next, boardId, number)
         next
+        }
     }
 
-    fun markRead(boardId: String, number: Int, postNumber: Int) =
+    fun markRead(boardId: String, number: Int, postNumber: Int) {
+        if (paranoia()) return
         update { ThreadLibraryReducer.markRead(it, boardId, number, postNumber) }
+    }
 
-    fun setScrollPosition(boardId: String, number: Int, postNumber: Int) =
+    fun setScrollPosition(boardId: String, number: Int, postNumber: Int) {
+        if (paranoia()) return
         update { ThreadLibraryReducer.setScrollPosition(it, boardId, number, postNumber) }
+    }
 
     fun updateBookmarkActivity(boardId: String, number: Int, posts: List<ThreadPost>) =
         update {
