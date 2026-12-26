@@ -1,10 +1,20 @@
 package app.chan24.android.data
 
 import app.chan24.android.domain.BoardService
+import app.chan24.android.domain.Board
 import org.junit.Assert.*
 import org.junit.Test
 
 class BoardParserTest {
+    @Test fun builtInFallbackIsNonEmptyTwoChanOnlyAndHasAdultFlags() {
+        val fallback = Board.fallback
+        assertTrue(fallback.isNotEmpty())
+        assertEquals(fallback.size, fallback.map { it.id }.distinct().size)
+        assertTrue(fallback.all { it.service == BoardService.TWO_CHAN })
+        assertTrue(fallback.any { it.id == "b" && it.isNsfw })
+        assertTrue(fallback.any { it.id == "vg" && !it.isNsfw })
+    }
+
     @Test fun parsesTwoChanArrayAndFlexibleLikeFlag() {
         val payload = """[
           {"id":"b","name":"Бред","category":"Общее","enable_likes":1},

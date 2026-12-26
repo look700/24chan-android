@@ -42,6 +42,10 @@ fun BoardCatalogScreen(
     var search by rememberSaveable { mutableStateOf("") }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
 
+    LaunchedEffect(source) {
+        viewModel.refresh(if (source == 1) BoardService.FOUR_CHAN else BoardService.TWO_CHAN)
+    }
+
     val visible = remember(state.boards, source, search, library.hideNsfw) {
         state.boards.filter { board ->
             val fromSelectedSource = if (source == 1) board.service == BoardService.FOUR_CHAN
@@ -62,7 +66,7 @@ fun BoardCatalogScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = viewModel::refresh, enabled = !state.isLoading) {
+                    IconButton(onClick = { viewModel.refresh() }, enabled = !state.isLoading) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Обновить список досок")
                     }
                 },
@@ -144,12 +148,15 @@ fun BoardCatalogScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Не удалось обновить список. Показаны доступные данные.",
+                                if (state.service == BoardService.FOUR_CHAN && visible.isEmpty()) "Не удалось загрузить список досок 4chan. Повторите попытку."
+                                else if (state.service == BoardService.FOUR_CHAN) "Нет связи. Показан последний сохранённый список досок 4chan."
+                                else if (state.isUsingFallback) "Нет связи. Показан встроенный список досок."
+                                else "Нет связи. Показан последний сохранённый список досок.",
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            TextButton(onClick = viewModel::refresh) { Text("Повторить") }
+                            TextButton(onClick = { viewModel.refresh() }) { Text("Повторить") }
                         }
                     }
                 }
@@ -190,7 +197,7 @@ fun BoardCatalogScreen(
                 if (state.isLoading && visible.isEmpty()) {
                     item(key = "board-loading") { LoadingState() }
                 } else if (state.errorMessage != null && visible.isEmpty()) {
-                    item(key = "board-error-empty") { ErrorState(state.errorMessage, viewModel::refresh) }
+                    item(key = "board-error-empty") { ErrorState(state.errorMessage, { viewModel.refresh() }) }
                 } else if (visible.isEmpty()) {
                     item(key = "board-empty") {
                         Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {

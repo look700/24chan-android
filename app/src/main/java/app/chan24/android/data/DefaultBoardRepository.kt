@@ -5,31 +5,38 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
-class DefaultBoardRepository(private val remote: BoardsRemoteDataSource) : BoardRepository {
-    override suspend fun loadBoards(): List<Board> = coroutineScope {
-        val two = async { loadSafely { remote.loadTwoChan() } }
-        val four = async { loadSafely { remote.loadFourChan() } }
-        val twoResult = two.await()
-        val fourResult = four.await()
-        val merged = buildList {
-            twoResult.getOrNull()?.let(::addAll)
-            fourResult.getOrNull()?.let(::addAll)
-        }
-        if (merged.isEmpty()) throw BoardSourcesUnavailableException(
-            twoResult.exceptionOrNull(), fourResult.exceptionOrNull()
+class DefaultBoardRepository(
+    private val remote: BoardsRemoteDataSource,
+    private val cache: BoardCache
+) : BoardRepository {
+    override suspend fun cachedBoards(): CachedBoardCatalog = coroutineScope {
+        val twoTask = async { cache.read(BoardService.TWO_CHAN) }
+        val fourTask = async { cache.read(BoardService.FOUR_CHAN) }
+        val two = twoTask.await()
+        val four = fourTask.await()
+        val fallback = two.isNullOrEmpty()
+        CachedBoardCatalog(
+            boards = buildList {
+                if (fallback) addAll(Board.fallback) else addAll(two.orEmpty())
+                addAll(four.orEmpty())
+            }.distinctBy(Board::id),
+            usingFallbackTwoChan = fallback
         )
-        merged.distinctBy { it.id }.sortedWith(compareBy(Board::service, Board::category, Board::id))
     }
 
-    private suspend fun loadSafely(block: suspend () -> List<Board>): Result<List<Board>> =
-        try {
-            Result.success(block())
+    override suspend fun refreshBoards(service: BoardService): List<Board> {
+        val boards = try {
+            when (service) {
+                BoardService.TWO_CHAN -> remote.loadTwoChan()
+                BoardService.FOUR_CHAN -> remote.loadFourChan()
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
-            Result.failure(error)
         }
+        if (boards.isEmpty() || boards.any { it.service != service }) {
+            throw IllegalStateException("Сервер вернул некорректный список досок")
+        }
+        cache.write(service, boards)
+        return boards
+    }
 }
-
-class BoardSourcesUnavailableException(val twoChanCause: Throwable?, val fourChanCause: Throwable?) :
-    Exception("Не удалось загрузить каталоги досок 2ch.su и 4chan")

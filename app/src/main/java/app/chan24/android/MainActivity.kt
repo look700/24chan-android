@@ -42,7 +42,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private val httpClient by lazy { HttpClient() }
-    private val boardRepository by lazy { DefaultBoardRepository(BoardsRemoteDataSource(httpClient)) }
+    private val boardRepository by lazy { DefaultBoardRepository(BoardsRemoteDataSource(httpClient), BoardCache(applicationContext)) }
     private val catalogRepository by lazy { DefaultCatalogRepository(CatalogRemoteDataSource(httpClient)) }
     private val threadRepository by lazy { DefaultThreadRepository(applicationContext, ThreadRemoteDataSource(httpClient)) }
     private val mediaRepository by lazy { MediaRepository(applicationContext) }
@@ -85,9 +85,10 @@ class MainActivity : FragmentActivity() {
         Thread {
             val deleted = runCatching {
                 val threadCacheDeleted = java.io.File(filesDir, "thread-http-cache").listFiles()?.all { it.deleteRecursively() } ?: true
+                val boardCacheDeleted = java.io.File(filesDir, "board-http-cache").listFiles()?.all { it.deleteRecursively() } ?: true
                 val mediaCacheDeleted = java.io.File(cacheDir, "media-thumbnails").listFiles()?.all { it.deleteRecursively() } ?: true
                 val metadataCleared = getSharedPreferences("thread-http-cache-metadata", MODE_PRIVATE).edit().clear().commit()
-                threadCacheDeleted && mediaCacheDeleted && metadataCleared
+                threadCacheDeleted && boardCacheDeleted && mediaCacheDeleted && metadataCleared
             }.getOrDefault(false)
             if (deleted && logCleared) appPrefs.edit().putBoolean("paranoia_cleanup_pending", false).commit()
         }.start()
