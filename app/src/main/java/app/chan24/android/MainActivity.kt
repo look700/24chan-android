@@ -273,7 +273,7 @@ class MainActivity : FragmentActivity() {
                                 AppTab.BOARDS -> BoardCatalogScreen(
                                     boardViewModel, boardLibraryStore,
                                     onBoardClick = { selected ->
-                                        boardLibraryStore.visit(selected.id)
+                                        boardLibraryStore.visit(selected.id, allowHistory = navigationState.historyEnabled)
                                         selectedBoard = selected
                                     },
                                     onOpenCombinedCatalog = { selectedTab = AppTab.FAVORITES; openCatalogRequest++ },

@@ -15,6 +15,8 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -182,7 +184,7 @@ fun BoardCatalogScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (state.errorMessage != null) {
+                    if (state.errorMessage != null && visible.isNotEmpty()) {
                         item(key = "board-error") {
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -328,7 +330,7 @@ private fun BoardRow(
                     revealedAction = 0
                 }) {
                     Icon(
-                        if (favorite) Icons.Filled.Star else Icons.Filled.Star,
+                        if (favorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
                         contentDescription = if (favorite) "Убрать из избранного" else "В избранное",
                         tint = MaterialTheme.colorScheme.tertiary
                     )
@@ -343,13 +345,19 @@ private fun BoardRow(
                     )
                 },
                 leadingContent = {
-                    Text(
-                        "/${board.id.removePrefix("4:")}/",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold
-                        ),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                    ) {
+                        Text(
+                            "/${board.id.removePrefix("4:")}/",
+                            modifier = Modifier.width(76.dp).padding(horizontal = 9.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 },
                 trailingContent = {
                     if (reorderable) {
@@ -404,9 +412,6 @@ private fun BoardRow(
                     } else if (favorite) {
                         Icon(Icons.Filled.Star, contentDescription = "В избранном",
                             tint = MaterialTheme.colorScheme.tertiary)
-                    } else if (pinned) {
-                        Icon(Icons.Filled.PushPin, contentDescription = "Закреплено",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 modifier = Modifier.weight(1f).combinedClickable(

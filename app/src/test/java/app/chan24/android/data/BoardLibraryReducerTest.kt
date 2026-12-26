@@ -47,6 +47,15 @@ class BoardLibraryReducerTest {
         assertNotEquals(state, BoardLibraryReducer.toggleFavorite(state, "4:g"))
     }
 
+    @Test fun recentBoardsKeepTwoChanAndFourChanIdsSeparate() {
+        var state = BoardLibraryState()
+        state = BoardLibraryReducer.visit(state, "b")
+        state = BoardLibraryReducer.visit(state, "4:b")
+        assertEquals(listOf("4:b", "b"), state.recent)
+        state = BoardLibraryReducer.visit(state, "b")
+        assertEquals(listOf("b", "4:b"), state.recent)
+    }
+
     @Test fun clearRecentDoesNotTouchOtherLibraryData() {
         val state = BoardLibraryState(favorites = listOf("b"), pinned = listOf("g"), recent = listOf("b"))
         val cleared = BoardLibraryReducer.clearRecent(state)
