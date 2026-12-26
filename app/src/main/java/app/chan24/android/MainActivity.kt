@@ -295,6 +295,7 @@ class MainActivity : FragmentActivity() {
                                     openCatalogRequest = openCatalogRequest,
                                     onCatalogRequestConsumed = { openCatalogRequest = 0 },
                                     reselectSignal = favoritesReselectionSignal,
+                                    onReselectionConsumed = { favoritesReselectionSignal = 0 },
                                     onOpenThread = { selected, thread ->
                                         boardLibraryStore.visit(selected.id, allowHistory = navigationState.historyEnabled)
                                         threadLibraryStore.visitThread(selected.id, thread.id, thread.title,

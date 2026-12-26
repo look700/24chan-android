@@ -38,7 +38,8 @@ fun FavoritesScreen(
     onOpenThread: (Board, app.chan24.android.domain.CatalogThread) -> Unit,
     openCatalogRequest: Int = 0,
     onCatalogRequestConsumed: () -> Unit = {},
-    reselectSignal: Int = 0
+    reselectSignal: Int = 0,
+    onReselectionConsumed: () -> Unit = {}
 ) {
     val boardState by viewModel.state.collectAsStateWithLifecycle()
     val library by store.state.collectAsStateWithLifecycle()
@@ -76,6 +77,7 @@ fun FavoritesScreen(
             selectedGroup = null
             showBoardPicker = false
             showGroupDialog = false
+            onReselectionConsumed()
         }
     }
 
