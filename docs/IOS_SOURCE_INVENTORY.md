@@ -37,7 +37,7 @@ iOS — спецификация поведения и продукта. Android
 | ContentFilters.swift | ContentFilterStore.kt, ContentFilterSettingsContent.kt | Частично: скрытые слова, правила, regex, board scope и исключения есть; сверить полный редактор правил и действия над постами/тредами. |
 | ControlledArchiveMediaDownload.swift | OfflineDownloadManager.kt и archive downloader | Частично: pause/resume/cancel и ограниченная загрузка есть; сравнить checkpoint, retry, temp staging и условия отмены. |
 | DiskCache.swift | ThreadCache.kt, MediaRepository.kt, OfflineArchiveStore.kt, SavedMediaStore.kt | Частично: разделение кэша и пользовательских файлов есть; остаются полный storage accounting, политика паранойи и повреждённые записи. |
-| Downloader.swift | — | Нет: единый системный экспорт/поделиться/сохранение в Photos/Files для всех типов медиа не реализован. |
+| Downloader.swift | ThreadGalleryScreen.kt / MediaStore | Частично: сохранение в app media library и Android MediaStore есть; системный share sheet и user-selected Files export для всех типов медиа не реализованы. |
 | FavoritesView.swift | FavoritesScreen.kt, BoardLibraryStore.kt, ThreadLibraryStore.kt | Частично: избранные доски и треды есть; проверить группы, каталог избранных, сортировку, activity и массовые действия. |
 | FourChan.swift | BoardsRemoteDataSource.kt, CatalogParser.kt, MediaUrlResolver.kt | Частично: каталоги и строгая проверка media URL есть; сравнить все особенности API и категорий. |
 | FourChanComposeView.swift | PostingComposeDialog.kt WebView flow | Частично: официальная форма сайта встроена; live-сценарии, file chooser, cookies, подтверждение и ошибки требуют проверки на устройстве. |
@@ -48,7 +48,7 @@ iOS — спецификация поведения и продукта. Android
 | HistoryView.swift | ThreadLibraryScreen.kt, MyPostsScreen.kt | Частично: история и мои посты разнесены по Android-разделам; проверить секции, сортировку, поиск и replies. |
 | MediaLibraryView.swift | MediaLibraryScreen.kt, SavedMediaStore.kt | Частично: три правильных раздела и базовый индекс есть; источник/дедупликация, фильтры досок, действия и viewer ещё не полностью совпадают. |
 | MediaPlaybackControls.swift | ThreadMediaViewer.kt, Media3 UI | Частично: основные playback controls есть; сравнить mute, speed, progress, buffering, error и lifecycle. |
-| MediaViewer.swift | ThreadMediaViewer.kt | Частично: fullscreen, paging, zoom/pan и retry есть; drag-to-dismiss, gesture arbitration и page lifecycle требуют доводки. |
+| MediaViewer.swift | ThreadMediaViewer.kt | Частично: fullscreen, paging, zoom/pan, GIF/Media3 playback и retry есть; drag-to-dismiss, gesture arbitration и page lifecycle требуют доводки. |
 | MediaZoomViews.swift | ThreadMediaViewer.kt | Частично: zoom/pan реализованы Compose-жестами; требуется проверка на реальном устройстве и сохранение позиции. |
 | Models.swift | domain/Board.kt, CatalogThread.kt, ThreadPost.kt | Частично: базовые модели есть; проверить все поля, миграции и совместимость форматов. |
 | MyPostsView.swift | MyPostsScreen.kt, MyPostsStore.kt | Частично: локальное отслеживание отправленных постов начато; поиск ответов, переходы и полные действия не закончены. |
@@ -72,8 +72,8 @@ iOS — спецификация поведения и продукта. Android
 | StorageManagementView.swift | OfflineArchiveManagementScreen.kt и storage settings | Частично: архивы доступны отдельно от медиатеки; общий dashboard объёмов и безопасная очистка категорий ещё отсутствуют. |
 | TabBarHider.swift | AppNavigationStore.kt, MainActivity.kt | Частично: порядок/видимость вкладок и автоскрытие частично реализованы; сравнить поведение при прокрутке, системную/пользовательскую панель и back stack. |
 | ThreadCollections.swift | — | Нет: коллекции сохранённых тредов iOS не эквивалентны Android объединённым каталогам досок; нужен отдельный перенос. |
-| ThreadGalleryView.swift | — | Нет: отдельная сеточная галерея треда с настройками и фильтрацией ещё не перенесена. |
-| ThreadView.swift | ThreadReaderScreen.kt, ThreadMediaViewer.kt | Частично: чтение, поиск, медиа, offline и posting entry points есть; контекстные действия, branch/replies, gallery, translation и часть scroll behavior остаются. |
+| ThreadGalleryView.swift | ThreadGalleryScreen.kt, MediaGalleryFilter.kt, ThreadReaderScreen.kt | Частично: сетка/список, типовые фильтры, выбор, сохранение в app media library и MediaStore реализованы; share/Files export и все edge cases ещё нет. |
+| ThreadView.swift | ThreadReaderScreen.kt, ThreadMediaViewer.kt, ThreadGalleryScreen.kt | Частично: чтение, поиск, медиа, branch/replies, контекстные действия и галерея есть; translation, share/Files export, часть scroll behavior и визуальная регрессия остаются. |
 | ThreadViewModel.swift | ThreadReaderViewModel.kt | Частично: cache-first, refresh, lifecycle cancellation и read progress есть; сверить generation guards, activity и download semantics. |
 | Translation.swift | — | Нет: перевод постов с сохранением ссылок/markup не перенесён. |
 | VLCPlayer.swift | — | Нет: WebM/MKV и другие VLC-класс форматы пока не имеют полного эквивалента. |

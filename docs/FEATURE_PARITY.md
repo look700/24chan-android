@@ -95,10 +95,10 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [ ] Translation view with text chunking and host/web presentation.
 - [~] Selectable/copyable post text and copy post link are being ported; share link and open in browser remain.
 - [~] Reply/quote, copy, copy-link and unhide actions are being ported to the post menu; bookmark, hide, author-filter shortcuts and full media actions remain.
-- [ ] Thread-level actions: bookmark, add to collection, download/offline, gallery, share, hide.
+- [~] Thread-level actions: bookmark, download/offline and gallery work; add to collection and share/hide shortcuts remain.
 - [ ] Auto-refresh posts with configurable interval and slow-connection suspension.
 - [ ] Scroll-aware top bar behavior and configurable post density.
-- [ ] Hide media in reading while keeping gallery access.
+- [x] Hide media in reading while keeping the thread gallery available.
 - [ ] Persist reading preferences and per-thread scroll state.
 
 ## 5. Bookmarks, folders, collections, and activity
@@ -146,27 +146,27 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [x] Downsample thumbnails before bitmap decoding.
 - [ ] Full-resolution image loading and disk/memory cache coordination.
 - [~] Image viewer with full-size bounded loading, zoom, pan, horizontal paging, and retry; drag-to-dismiss, gesture arbitration, and detailed lifecycle handling remain.
-- [ ] Thread gallery with grid, adjustable thumbnail size, and media-only navigation.
+- [~] Thread gallery has grid/list expansion, image/GIF/video/audio/other filters, selection, internal-media-library save and Android MediaStore export; media-only navigation and full share/Files export remain.
 - [ ] GIF animation.
 - [ ] Inline MP4/MOV playback option.
 - [ ] Native video controls: play/pause, seek, mute, speed, buffering, retry, playback position.
 - [ ] WebM and other VLC-class formats with capability detection and graceful fallback.
 - [ ] Audio playback and media-session/lifecycle handling.
 - [ ] Remember player mute/speed and per-media playback position.
-- [ ] Expand images inline in thread, reply branches, and gallery independently.
-- [ ] Toggle media visibility without disabling gallery.
+- [~] Inline thumbnails, branch post media and independent gallery expansion are wired; compare all per-surface size/blur settings.
+- [x] Toggle media visibility without disabling gallery.
 - [ ] Show/hide filename extension and file size.
 - [ ] Reverse image search and external media actions.
 - [~] Media library has exactly three iOS sections: «Скачанные», «Скачанные треды», «Кэш». Archive management is a separate screen from Settings → Storage, not a media tab; saved-media viewer/card parity remains incomplete.
 - [~] Search, type filters, favorites, and basic sorting/source information exist; iOS card grid, board filter, section visibility/default/last-section preferences, filename/source toggles, and grid sizing remain.
 - [x] Saved media records, source origins, save from posts, and missing-file reconciliation.
-- [ ] Save images/videos to device gallery and share/export files.
+- [~] Save supported images, GIFs, videos and audio to Android MediaStore; share sheet and user-selected Files export remain.
 
 ## 9. Downloads and offline archives
 - [x] User-initiated thread download with size estimate, confirmation, and preparation errors.
 - [~] Persistent thread snapshots plus original media downloads; optional thumbnail archive and full byte-level progress parity remain.
 - [x] Separate temporary HTTP/media caches from user-owned offline archives.
-- [~] Reader falls back to persistent archive snapshots when the regular thread cache is absent; full offline media/gallery coverage remains.
+- [~] Reader falls back to persistent archive snapshots when the regular thread cache is absent; offline gallery and offline original-media parity remain.
 - [~] Download queue with per-thread progress, pause, resume, cancel, retry, and current-file status; lifecycle behavior still needs device testing.
 - [~] Persist recovery records; interrupted jobs are restored as retryable rather than silently resumed. Automatic recovery/repair parity remains.
 - [ ] Validate filenames, paths, MIME types, sizes, redirects, and content ownership.

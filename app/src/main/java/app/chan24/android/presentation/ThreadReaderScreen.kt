@@ -71,6 +71,7 @@ fun ThreadReaderScreen(
     val disableMedia = remember(preferenceRevision) { appPrefs.getBoolean("disableMedia", false) }
     val hideMediaInFeed = remember(preferenceRevision) { appPrefs.getBoolean("readingHideMedia", false) }
     val expandThreads = remember(preferenceRevision) { appPrefs.getBoolean("expandThreads", false) }
+    val expandGallery = remember(preferenceRevision) { appPrefs.getBoolean("expandGallery", false) }
     val showMediaExt = remember(preferenceRevision) { appPrefs.getBoolean("showMediaExt", false) }
     val showMediaSize = remember(preferenceRevision) { appPrefs.getBoolean("showMediaSize", false) }
     val videoInline = remember(preferenceRevision) { appPrefs.getBoolean("videoInline", false) }
@@ -84,13 +85,13 @@ fun ThreadReaderScreen(
     val topBarScrollBehavior = if (hideTopBar) TopAppBarDefaults.enterAlwaysScrollBehavior() else null
     val archivePreparing = offlineDownloadManager.isPreparing(state.boardId, state.threadNumber)
     val progressKey = "${state.boardId}/${state.threadNumber}"
-    val mediaItems = remember(state.posts, disableMedia) {
-        if (disableMedia) emptyList() else state.posts.flatMap { post ->
-            post.files.filter { it.kind in setOf(MediaKind.IMAGE, MediaKind.GIF, MediaKind.VIDEO, MediaKind.VLC, MediaKind.AUDIO) }
-                .map { ThreadMediaItem(post.number, it) }
+    val mediaItems = remember(state.posts) {
+        state.posts.flatMap { post ->
+            post.files.map { ThreadMediaItem(post.number, it) }
         }
     }
     var viewerIndex by rememberSaveable(state.boardId, state.threadNumber) { mutableIntStateOf(-1) }
+    var galleryVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var composeVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var composeInitialText by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf("") }
     val bookmarked = library.bookmarks.any { it.boardId == state.boardId && it.number == state.threadNumber }
@@ -214,7 +215,7 @@ fun ThreadReaderScreen(
                     Text(if (mediaOnly) "Весь тред" else "Только медиа")
                 }
                 if (mediaItems.isNotEmpty()) {
-                    TextButton(onClick = { viewerIndex = 0 }) { Text("Медиа " + mediaItems.size) }
+                    TextButton(onClick = { galleryVisible = true }) { Text("Галерея " + mediaItems.size) }
                 }
                 TextButton(
                     onClick = {
@@ -435,6 +436,19 @@ fun ThreadReaderScreen(
             }
         }
     }
+    if (galleryVisible && mediaItems.isNotEmpty()) {
+        ThreadGalleryScreen(
+            mediaItems = mediaItems,
+            boardId = state.boardId,
+            threadNumber = state.threadNumber,
+            threadTitle = state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}",
+            expanded = expandGallery && !disableMedia,
+            repository = mediaRepository,
+            savedMediaStore = savedMediaStore,
+            onOpenMedia = { index -> galleryVisible = false; viewerIndex = index },
+            onDismiss = { galleryVisible = false }
+        )
+    }
     if (viewerIndex >= 0 && mediaItems.isNotEmpty()) {
         ThreadMediaViewer(
             items = mediaItems,
@@ -450,7 +464,12 @@ fun ThreadReaderScreen(
             threadNumber = state.threadNumber,
             initialText = composeInitialText,
             onDismiss = { composeVisible = false; composeInitialText = "" },
-            onPosted = { number -> viewModel.recordOwnPost(number); composeVisible = false; viewModel.refresh(true) }
+            onPosted = { number ->
+                viewModel.recordOwnPost(number)
+                composeVisible = false
+                composeInitialText = ""
+                viewModel.refresh(true)
+            }
         )
     }
 }
@@ -675,7 +694,7 @@ private fun PostCard(
 }
 
 @Composable
-private fun MediaThumbnail(
+internal fun MediaThumbnail(
     boardId: String,
     file: app.chan24.android.domain.MediaAttachment,
     repository: MediaRepository,
