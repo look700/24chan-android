@@ -579,6 +579,7 @@ private fun PostCard(
     val colors = MaterialTheme.colorScheme
     val metrics = LocalReaderMetrics.current
     val clipboard = LocalClipboardManager.current
+    val postContext = androidx.compose.ui.platform.LocalContext.current
     var postMenuExpanded by remember(post.number) { mutableStateOf(false) }
     val postLink = remember(boardId, threadNumber, post.number) {
         PostWebLinkBuilder.url(boardId, threadNumber, post.number)
@@ -646,6 +647,23 @@ private fun PostCard(
                                 listOf(post.subject, post.plainText).filter { it.isNotBlank() }.joinToString("\n")
                             ))
                         })
+                        if (boardId.startsWith("4:") && post.plainText.isNotBlank()) {
+                            DropdownMenuItem(text = { Text("Перевести") }, onClick = {
+                                postMenuExpanded = false
+                                val translateUrl = android.net.Uri.parse("https://translate.google.com/").buildUpon()
+                                    .appendQueryParameter("sl", "auto")
+                                    .appendQueryParameter("tl", "ru")
+                                    .appendQueryParameter("op", "translate")
+                                    .appendQueryParameter("text", post.plainText.take(1500))
+                                    .build()
+                                runCatching {
+                                    postContext.startActivity(
+                                        android.content.Intent(android.content.Intent.ACTION_VIEW, translateUrl)
+                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            })
+                        }
                         if (allowCopyLink && postLink != null) {
                             DropdownMenuItem(text = { Text("Скопировать ссылку на пост") }, onClick = {
                                 postMenuExpanded = false
