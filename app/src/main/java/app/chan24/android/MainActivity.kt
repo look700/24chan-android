@@ -54,6 +54,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        httpClient.setSlowConnection(
+            getSharedPreferences("app-settings", MODE_PRIVATE).getBoolean("slowConnection", false)
+        )
         setContent {
             val navigationState by navigationStore.state.collectAsStateWithLifecycle()
             val visibleTabs = navigationState.visibleTabs
@@ -142,6 +145,7 @@ class MainActivity : ComponentActivity() {
                             settingsCategory != null -> SettingsCategoryScreen(
                                 category = settingsCategory!!,
                                 onBack = { settingsCategory = null },
+                                httpClient = httpClient,
                                 navigationStore = navigationStore,
                                 boardLibraryStore = boardLibraryStore,
                                 threadLibraryStore = threadLibraryStore,
@@ -171,7 +175,7 @@ class MainActivity : ComponentActivity() {
                             board != null -> {
                                 val title = if (board.service == BoardService.FOUR_CHAN)
                                     "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
-                                ThreadCatalogScreen(board.id, title, threadCatalogViewModel(board.id), threadLibraryStore,
+                                ThreadCatalogScreen(board.id, title, threadCatalogViewModel(board.id), threadLibraryStore, mediaRepository,
                                     onBack = { selectedBoard = null }, onOpenThread = { thread ->
                                         threadLibraryStore.visitThread(board.id, thread.id, thread.title, allowHistory = navigationState.historyEnabled)
                                         selectedThread = thread.id

@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -14,13 +17,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.domain.CatalogSort
 import app.chan24.android.data.ThreadLibraryStore
+import app.chan24.android.data.MediaRepository
 import app.chan24.android.data.ContentFilterStore
 import app.chan24.android.data.ContentFilterEvaluator
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, libraryStore: ThreadLibraryStore, onBack: () -> Unit, onOpenThread: (app.chan24.android.domain.CatalogThread) -> Unit, onPostCreated: (Int) -> Unit = {}) {
+fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, libraryStore: ThreadLibraryStore, mediaRepository: MediaRepository, onBack: () -> Unit, onOpenThread: (app.chan24.android.domain.CatalogThread) -> Unit, onPostCreated: (Int) -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -38,6 +42,8 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
         }
     }
     var search by rememberSaveable(boardId) { mutableStateOf("") }
+    var catalogGrid by remember(boardId) { mutableStateOf(settings.getBoolean("catalogGrid", false)) }
+    val catalogColumns = settings.getInt("catalogColumns", 2).coerceIn(2, 4)
     var composeVisible by rememberSaveable(boardId) { mutableStateOf(false) }
     val threads = remember(state.threads, state.sort, search, contentFilters, boardId) {
         val evaluator = ContentFilterEvaluator(boardId, contentFilters)
@@ -56,6 +62,10 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
             navigationIcon = { TextButton(onClick = onBack) { Text("Назад") } },
             actions = {
                 TextButton(onClick = { composeVisible = true }) { Text("Новый тред") }
+                TextButton(onClick = {
+                    catalogGrid = !catalogGrid
+                    settings.edit().putBoolean("catalogGrid", catalogGrid).apply()
+                }) { Text(if (catalogGrid) "Список" else "Сетка") }
                 TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Text("Обновить") }
             }
         )
@@ -90,7 +100,31 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     state.errorMessage?.let {
                         Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error)
                     }
-                    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                    if (catalogGrid) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(catalogColumns),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            gridItems(threads, key = { it.id }) { thread ->
+                                val isCollapsed = (boardId + "/" + thread.id) in contentFilters.collapsedThreads
+                                val bookmarked = library.bookmarks.any { it.boardId == boardId && it.number == thread.id }
+                                ThreadCatalogGridCard(
+                                    boardId = boardId,
+                                    thread = thread,
+                                    mediaRepository = mediaRepository,
+                                    bookmarked = bookmarked,
+                                    collapsed = isCollapsed,
+                                    onOpen = { onOpenThread(thread) },
+                                    onBookmark = { libraryStore.toggleBookmark(boardId, thread.id, thread.title) },
+                                    onHide = { contentFilterStore.hideThread(boardId, thread.id) },
+                                    onToggleCollapsed = { contentFilterStore.toggleCollapsedThread(boardId, thread.id) }
+                                )
+                            }
+                        }
+                    } else LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(threads, key = { it.id }) { thread ->
                             val isCollapsed = (boardId + "/" + thread.id) in contentFilters.collapsedThreads
                             var menuExpanded by remember(thread.id) { mutableStateOf(false) }

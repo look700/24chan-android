@@ -21,7 +21,24 @@ class HttpClient(
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).cookieJar(CookieJar.NO_COOKIES).build()
-) {
+ ) {
+    @Volatile private var slowConnection = false
+
+    fun setSlowConnection(enabled: Boolean) {
+        slowConnection = enabled
+        client.dispatcher.maxRequests = if (enabled) 4 else 32
+        client.dispatcher.maxRequestsPerHost = if (enabled) 2 else 5
+    }
+
+    private fun activeClient(): OkHttpClient = if (slowConnection) {
+        client.newBuilder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(90, TimeUnit.SECONDS)
+            .callTimeout(120, TimeUnit.SECONDS)
+            .build()
+    } else client
+
     suspend fun get(url: String): String =
         getResponse(url).let { it.body ?: throw HttpStatusException(it.statusCode) }
 
@@ -93,7 +110,7 @@ class HttpClient(
     }
 
     private suspend fun execute(request: Request): Response = suspendCancellableCoroutine { continuation ->
-        val call = client.newCall(request)
+        val call = activeClient().newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, error: IOException) {
@@ -112,7 +129,8 @@ class HttpClient(
             (date.toInstant().toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(0) / 1000.0
         }.getOrNull()
     }
-    private fun backoff(attempt: Int) = min(0.5 * (1 shl attempt), 4.0)
+    private fun backoff(attempt: Int) =
+        if (slowConnection) min(1.0 * (1 shl attempt), 8.0) else min(0.5 * (1 shl attempt), 4.0)
 
     companion object {
         const val TWO_CHAN_HOST = "2ch.su"

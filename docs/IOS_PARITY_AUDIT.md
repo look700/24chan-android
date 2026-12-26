@@ -12,12 +12,12 @@ The iOS application is the product specification. New Android features must be c
 | iOS area | Android status at audit base | Required parity work |
 |---|---|---|
 | Appearance and themes | Core theme engine and settings controls ported; per-screen visual parity still needs regression work | Verify all six palettes, typography, spacing, surfaces, contrast and classic full-bleed layouts across every screen. |
-| Catalogs | Partial; grid toggle exists | Add persisted grid column count, initial sort/layout parity and verify that each control changes the actual catalog. |
-| Media and media library | Partial; thread-level controls are now wired for text-only mode, feed hiding, image expansion, file extension/size, inline MP4, mute/speed, date/time, reactions and thumbnail appearance | Complete reply-branch and gallery expansion behavior; verify every media type and setting on device. |
+| Catalogs | Grid/list toggle, persisted 2–4 column count, image-thumbnail previews, bookmark/hide/collapse actions are now wired to the actual catalog | Verify classic/modern card spacing, visited markers, download actions and per-style thumbnail sizing on device. |
+| Media and media library | Partial; thread-level controls are wired for text-only mode, feed hiding, image expansion, file extension/size, inline MP4, mute/speed, date/time, reactions and thumbnail appearance; media library now uses adaptive preview cards and dedicated settings | Complete reply-branch and gallery expansion behavior; verify every media type and setting on device. |
 | Navigation and panels | Partial | Match system/custom bottom navigation choice, auto-hide of bottom and top bars, reselect-to-root behavior, tab order/visibility and nested sections. |
 | Reading | Partial; density, top-bar auto-hide, 30-second catalog/post refresh, text-only mode and media hiding are now wired; slow-connection mode suspends automatic refresh | Verify scroll behavior and timing on device; add the remaining reading controls from iOS. |
 | Content filters | Functional core ported: hidden words, board-scoped rules, regex rules with safety limits, post exceptions, hidden/collapsed threads and reset actions; wired to board catalogs, combined feed and thread reader | Verify behavior against all iOS filter edge cases; add per-rule editing and collapsed-thread parity in combined feeds. |
-| Privacy and behavior | Partial; slow-connection mode suspends auto-refresh, history disable/cleanup and paranoia draft restrictions exist | Finish slow-network request policy, animation disable and audit every store for privacy-mode enforcement. |
+| Privacy and behavior | Partial; slow-connection mode suspends auto-refresh, limits request concurrency and increases API timeouts; history disable/cleanup, paranoia draft restrictions and global Compose animation suppression are wired | Verify all storage/cache/history/read-position paths under paranoia and test slow-network behavior on device. |
 | App protection | Missing | Implement Android biometric/device-credential lock and secure app-switcher/capture behavior where Android permits; do not expose nonfunctional toggles. |
 | Storage and cleanup | Partial | Offline archive manager exists. Port storage accounting, cache controls, read-mark reset and safe deletion semantics, retaining shared archive media. |
 | Backup | Missing | Implement versioned export/import with migration and conflict/error handling; exclude site sessions and sensitive transient state just as iOS does. |
@@ -48,11 +48,11 @@ Remaining differences to close:
 
 ## Other observed implementation gaps
 
-- Media library currently uses a simple list rather than the iOS card/grid presentation; card sizing currently changes row height, not a true adaptive grid. Convert it to the iOS-style media grid and preview cards.
+- Media library now uses an adaptive preview grid with configurable card size, file-name/source visibility and saved/cache/archive sections. Compare card proportions, preview loading and long-press/context actions with iOS on device.
 - Media-library cached/downloaded items are currently scoped more narrowly than iOS (which indexes saved-library threads, archives, bookmarks, collections, history and open threads, with archive/cache sources separated).
 - The Android fullscreen viewer has image zoom/paging and Media3 playback integration, but gesture parity, local saved-file viewer navigation, drag-to-dismiss and GIF animation need device verification.
 - Thread reader still needs the iOS reverse-reference/reply-count and replies-sheet workflow, plus full contextual actions and media expansion behavior.
-- The shared theme engine now exists, but several catalog/library/navigation screens still need their card spacing, post surfaces, borders, typography and full-bleed behavior brought onto the shared metrics.
+- The shared theme engine now exists and the catalog grid consumes media thumbnails, but catalog/library/navigation screens still need their card spacing, post surfaces, borders, typography, visited markers and full-bleed behavior brought onto the shared metrics.
 
 ## Work order
 

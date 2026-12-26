@@ -14,10 +14,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalMotionDurationScale
 
 enum class ReaderStyle(val title: String, val subtitle: String) {
     DVACH("Двач — классический", "Знакомое оформление 2ch.su"),
@@ -241,13 +243,24 @@ fun ReaderTheme(content: @Composable () -> Unit) {
         labelMedium = scaled(base.labelMedium),
         labelSmall = scaled(base.labelSmall)
     )
+    val disableAnimations = prefs.getBoolean("disableAnimations", false)
+    val inheritedMotionDurationScale = LocalMotionDurationScale.current
+    val disabledMotionDurationScale = remember {
+        object : MotionDurationScale {
+            override val scaleFactor: Float = 0f
+        }
+    }
+    val motionDurationScale = if (disableAnimations) disabledMotionDurationScale else inheritedMotionDurationScale
     val shapes = Shapes(
         extraSmall = RoundedCornerShape(radius),
         small = RoundedCornerShape(radius),
         medium = RoundedCornerShape(radius),
         large = RoundedCornerShape(radius)
     )
-    androidx.compose.runtime.CompositionLocalProvider(LocalReaderMetrics provides metrics) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalReaderMetrics provides metrics,
+        LocalMotionDurationScale provides motionDurationScale
+    ) {
         MaterialTheme(colorScheme = colors, typography = typography, shapes = shapes, content = content)
     }
 }

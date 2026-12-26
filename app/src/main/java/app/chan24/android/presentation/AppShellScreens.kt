@@ -21,6 +21,7 @@ import app.chan24.android.data.BoardLibraryStore
 import app.chan24.android.data.ThreadLibraryStore
 import app.chan24.android.data.PostingApi
 import app.chan24.android.data.ComposeDraftStore
+import app.chan24.android.data.HttpClient
 import app.chan24.android.data.OfflineArchiveStore
 import app.chan24.android.data.OfflineDownloadManager
 import android.webkit.CookieManager
@@ -112,6 +113,7 @@ private fun SettingsRow(entry: SettingsEntry, onClick: (String) -> Unit) {
 fun SettingsCategoryScreen(
     category: String,
     onBack: () -> Unit,
+    httpClient: HttpClient,
     navigationStore: AppNavigationStore,
     boardLibraryStore: BoardLibraryStore,
     threadLibraryStore: ThreadLibraryStore,
@@ -129,6 +131,7 @@ fun SettingsCategoryScreen(
     var showMediaLibrarySettings by rememberSaveable(category) { mutableStateOf(false) }
     var playbackSpeed by rememberSaveable { mutableFloatStateOf(prefs.getFloat("playbackSpeed", 1f)) }
     var readingDensity by rememberSaveable { mutableIntStateOf(prefs.getInt("readingDensity", 1).coerceIn(0, 2)) }
+    var catalogColumns by rememberSaveable { mutableIntStateOf(prefs.getInt("catalogColumns", 2).coerceIn(2, 4)) }
     var speedMenu by remember { mutableStateOf(false) }
     BackHandler(enabled = showOfflineArchives || showMediaLibrarySettings) {
         if (showMediaLibrarySettings) showMediaLibrarySettings = false else showOfflineArchives = false
@@ -147,7 +150,21 @@ fun SettingsCategoryScreen(
             when (category) {
                 "catalog" -> {
                     PreferenceToggle("Режим сетки по умолчанию", bool("catalogGrid", false), { setBool("catalogGrid", it) })
-                    PreferenceInfo("Количество колонок и сортировка будут подключены к каталогу отдельным этапом; здесь сохраняется базовый переключатель.")
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Колонок в сетке: " + catalogColumns, Modifier.weight(1f))
+                        IconButton(onClick = {
+                            catalogColumns = (catalogColumns - 1).coerceAtLeast(2)
+                            prefs.edit().putInt("catalogColumns", catalogColumns).apply()
+                        }, enabled = catalogColumns > 2) { Text("−") }
+                        IconButton(onClick = {
+                            catalogColumns = (catalogColumns + 1).coerceAtMost(4)
+                            prefs.edit().putInt("catalogColumns", catalogColumns).apply()
+                        }, enabled = catalogColumns < 4) { Text("+") }
+                    }
+                    PreferenceInfo("Режим сетки и число колонок применяются к каталогу тредов. Переключить список и сетку также можно прямо в каталоге.")
                 }
                 "media" -> {
                     if (showMediaLibrarySettings) {
@@ -203,13 +220,17 @@ fun SettingsCategoryScreen(
                 "navigation" -> NavigationSettingsContent(navigationStore)
                 "filters" -> ContentFilterSettingsContent(boardLibraryStore)
                 "privacy" -> {
-                    PreferenceToggle("Медленное соединение", bool("slowConnection", false), { setBool("slowConnection", it) })
+                    PreferenceToggle("Медленное соединение", bool("slowConnection", false), {
+                        setBool("slowConnection", it)
+                        httpClient.setSlowConnection(it)
+                    })
                     PreferenceToggle("Отключить историю", !navigationState.historyEnabled, { disabled ->
                         navigationStore.setHistoryEnabled(!disabled)
                         if (disabled) threadLibraryStore.clearHistory()
                     })
                     PreferenceToggle("Режим паранойи", bool("paranoia", false), { setBool("paranoia", it) })
-                    PreferenceInfo("Медленное соединение отключает автообновление каталога и постов, уменьшая фоновые запросы. Режим паранойи ограничивает локальное сохранение черновиков. При отключении истории вкладка скрывается и накопленная история очищается.")
+                    PreferenceToggle("Отключить анимации", bool("disableAnimations", false), { setBool("disableAnimations", it) })
+                    PreferenceInfo("Медленное соединение отключает автообновление и увеличивает сетевые таймауты. Режим паранойи ограничивает локальное сохранение черновиков. Отключение анимаций действует на переходы и анимированные элементы интерфейса. При отключении истории вкладка скрывается и накопленная история очищается.")
                 }
                 "appearance" -> AppearanceSettingsContent()
                 "security" -> PreferenceInfo("Биометрическая блокировка и защита содержимого при сворачивании приложения пока не подключены. Переключатель не показываем, чтобы не создавать ложное ощущение защиты.")
