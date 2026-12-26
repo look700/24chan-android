@@ -250,9 +250,8 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                     }
                                     if (thread.subject.isNotBlank()) Text(thread.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 3)
                                     if (!isCollapsed && previews.isNotEmpty()) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            previews.forEach { file -> CatalogGridThumb(boardId, file, mediaRepository, Modifier.weight(1f).height(86.dp)) }
-                                            repeat(4 - previews.size) { Spacer(Modifier.weight(1f).height(86.dp)) }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            previews.forEach { file -> CatalogGridThumb(boardId, file, mediaRepository, Modifier.size(86.dp)) }
                                         }
                                     }
                                     if (!isCollapsed && thread.comment.isNotBlank()) Text(thread.comment, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 5)
