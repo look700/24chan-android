@@ -109,8 +109,8 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [x] Track last activity, last post number, last checked time, and unread reply count for bookmarked threads.
 - [ ] Refresh bookmark activity with throttling and slow-connection support.
 - [ ] Sort bookmarks by manual order, unread replies, and latest activity.
-- [ ] Custom thread collections independent of folders.
-- [ ] Add/remove multiple threads to/from collections.
+- [x] Independent thread collections with persistent create/rename/delete, detail/search, open/remove, add from reader and bookmark picker; independent of bookmark folders.
+- [x] Add multiple bookmarks to a collection from bookmark selection; deduplicate collection members and remove individual members.
 - [x] Search bookmarks by board, title, and thread number.
 - [ ] Migrate legacy favorites into bookmarks without duplicates.
 - [ ] Validate and repair folder assignments and collection references.
@@ -174,9 +174,9 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [x] Shared-media ownership manifests; remove media only when no retained archive references it.
 - [x] Safe orphan cleanup preserves media if any retained archive manifest cannot be read.
 - [x] Filter offline archives by board and search.
-- [~] Multi-select archive deletion is present; full storage accounting and category-level cleanup controls remain.
+- [x] Multi-select archive deletion and cross-category storage accounting are present; disposable cache buckets can be cleared independently while archives and saved media remain protected.
 - [ ] Export archive/media to Files, Photos, and Android share targets.
-- [~] Archive list shows stored size and supports individual/all archive removal; cross-category storage dashboard remains.
+- [x] Archive list shows stored size and supports individual/all archive removal; Settings → Storage shows all cache/archive/media buckets and device free space.
 - [ ] Paranoia-mode policy for local persistence and cleanup.
 
 ## 10. Posting, sessions, and drafts
@@ -222,7 +222,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [ ] Slow-connection mode and request/refresh policy.
 - [ ] Animation and tab-navigation preferences.
 - [ ] Reorder/hide tabs, tab bar appearance, auto-hide, reselect-to-root.
-- [~] Separate downloaded-thread management and media-library navigation are available; storage usage totals and granular cache deletion remain.
+- [x] Separate downloaded-thread management and media-library navigation plus category-level storage accounting, free-space display, and selective disposable-cache cleanup are available.
 - [ ] FAQ/help screens.
 - [ ] Local error log and diagnostics export.
 - [ ] About/version/build information.
@@ -236,7 +236,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [ ] Strip EXIF and other supported image metadata before upload.
 - [ ] Secure handling and explicit clearing of 4chan session credentials.
 - [~] Backup import enforces a 10 MiB size cap, app/schema version, store/key allowlist, value count and type validation; domain-specific IDs are revalidated by each store on reload.
-- [~] Versioned Android JSON backup/restore covers settings, favorite boards, bookmarks/folders, history/read marks, filters, combined catalogs, saved searches and own posts; iOS thread collections are not yet ported.
+- [x] Versioned Android JSON backup/restore covers settings, favorite boards, bookmarks/folders, history/read marks, filters, combined catalogs, saved searches, own posts, and independent thread collections.
 - [x] Exclude credentials, passcodes, cookies/session data, drafts, saved-media files, offline archives and transient caches from backup.
 - [ ] Restore with migrations and no destructive partial import.
 
