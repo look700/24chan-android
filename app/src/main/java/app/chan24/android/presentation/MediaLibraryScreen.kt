@@ -330,14 +330,16 @@ fun MediaLibraryScreen(
         }
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            PrimaryTabRow(selectedTabIndex = visibleSections.indexOf(section).coerceAtLeast(0)) {
-                visibleSections.forEach { value ->
-                    val title = when (value) {
-                        "saved" -> "Скачанные"
-                        "downloaded" -> "Скачанные треды"
-                        else -> "Кэш"
+            if (visibleSections.size > 1) {
+                PrimaryTabRow(selectedTabIndex = visibleSections.indexOf(section).coerceAtLeast(0)) {
+                    visibleSections.forEach { value ->
+                        val title = when (value) {
+                            "saved" -> "Скачанные"
+                            "downloaded" -> "Скачанные треды"
+                            else -> "Кэш"
+                        }
+                        Tab(section == value, { section = value }, text = { Text(title) })
                     }
-                    Tab(section == value, { section = value }, text = { Text(title) })
                 }
             }
             OutlinedTextField(
@@ -421,6 +423,7 @@ fun MediaLibraryScreen(
                                 trailing = {
                                     Row {
                                         TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") }
+                                        TextButton(onClick = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) }) { Text("Тред") }
                                         TextButton(onClick = { pendingRemoval = item }) { Text("Удалить") }
                                     }
                                 }
@@ -563,7 +566,7 @@ private fun MediaLibraryTile(
                     .padding(bottom = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (thumbnail?.isFile == true && kind in setOf(MediaKind.IMAGE, MediaKind.GIF)) {
+                if (thumbnail != null && kind in setOf(MediaKind.IMAGE, MediaKind.GIF)) {
                     AsyncImage(
                         model = thumbnail,
                         contentDescription = name,
