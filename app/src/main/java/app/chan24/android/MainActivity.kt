@@ -324,7 +324,9 @@ class MainActivity : FragmentActivity() {
                                     initialSection = "BOOKMARKS",
                                     showSectionTabs = true,
                                     archiveStore = offlineArchiveStore,
-                                    downloadManager = offlineDownloadManager
+                                    downloadManager = offlineDownloadManager,
+                                    myPostsStore = myPostsStore,
+                                    onOpenMyPost = openMyPost
                                 )
                                 AppTab.HISTORY -> ThreadLibraryScreen(
                                     threadLibraryStore,
@@ -332,7 +334,9 @@ class MainActivity : FragmentActivity() {
                                     onBack = null,
                                     onOpenThread = openLibraryThread,
                                     initialSection = "HISTORY",
-                                    showSectionTabs = false
+                                    showSectionTabs = false,
+                                    myPostsStore = myPostsStore,
+                                    onOpenMyPost = openMyPost
                                 )
                                 AppTab.SETTINGS -> SettingsHomeScreen(
                                     onOpenCategory = { settingsCategory = it }
