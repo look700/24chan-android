@@ -30,6 +30,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.data.ThreadCollectionsStore
 import app.chan24.android.data.ThreadLibraryStore
 import app.chan24.android.data.ThreadCollection
+import java.text.DateFormat
+import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +52,7 @@ fun ThreadCollectionsScreen(
     var deleteTarget by remember { mutableStateOf<ThreadCollection?>(null) }
     var showPicker by remember { mutableStateOf(false) }
     var selectedBookmarkIds by remember { mutableStateOf(emptySet<String>()) }
+    var pickerSearch by rememberSaveable { mutableStateOf("") }
     var validationMessage by remember { mutableStateOf<String?>(null) }
 
     val selectedCollection = collections.firstOrNull { it.id == selectedCollectionId }
@@ -60,9 +63,13 @@ fun ThreadCollectionsScreen(
                 thread.boardId.contains(query, true) || thread.number.toString().contains(query)
         }
     }
-    val availableBookmarks = remember(library.bookmarks, selectedCollection) {
+    val availableBookmarks = remember(library.bookmarks, selectedCollection, pickerSearch) {
         val existing = selectedCollection?.threads?.mapTo(mutableSetOf()) { it.id }.orEmpty()
-        library.bookmarks.filterNot { it.id in existing }
+        val pickerQuery = pickerSearch.trim()
+        library.bookmarks.filterNot { it.id in existing }.filter { bookmark ->
+            pickerQuery.isEmpty() || bookmark.title.contains(pickerQuery, true) ||
+                bookmark.boardId.contains(pickerQuery, true) || bookmark.number.toString().contains(pickerQuery)
+        }
     }
 
     BackHandler(enabled = selectedCollectionId != null) {
@@ -96,7 +103,7 @@ fun ThreadCollectionsScreen(
                     if (selectedCollection == null) {
                         TextButton(onClick = { newName = ""; validationMessage = null; showCreate = true }) { Text("Создать") }
                     } else {
-                        TextButton(onClick = { selectedBookmarkIds = emptySet(); showPicker = true }) { Text("Добавить") }
+                        TextButton(onClick = { selectedBookmarkIds = emptySet(); pickerSearch = ""; showPicker = true }) { Text("Добавить") }
                     }
                 }
             )
@@ -119,7 +126,7 @@ fun ThreadCollectionsScreen(
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(collection.name, fontWeight = FontWeight.Medium)
-                                    Text("${collection.threads.size} тредов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${collection.threads.size} тредов · ${DateFormat.getDateInstance().format(Date(collection.createdAtEpochMillis))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 TextButton(onClick = { renameTarget = collection; renameValue = collection.name; validationMessage = null }) { Text("Переименовать") }
                                 TextButton(onClick = { deleteTarget = collection }) { Text("Удалить") }
@@ -211,21 +218,30 @@ fun ThreadCollectionsScreen(
             onDismissRequest = { showPicker = false },
             title = { Text("Добавить треды") },
             text = {
-                if (availableBookmarks.isEmpty()) {
-                    Text("Нет доступных закладок для добавления.")
-                } else {
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(availableBookmarks, key = { it.id }) { bookmark ->
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                Checkbox(
-                                    checked = bookmark.id in selectedBookmarkIds,
-                                    onCheckedChange = { checked ->
-                                        selectedBookmarkIds = if (checked) selectedBookmarkIds + bookmark.id else selectedBookmarkIds - bookmark.id
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = pickerSearch,
+                        onValueChange = { pickerSearch = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Поиск по закладкам") }
+                    )
+                    if (availableBookmarks.isEmpty()) {
+                        Text("Нет доступных закладок для добавления.")
+                    } else {
+                        LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                            items(availableBookmarks, key = { it.id }) { bookmark ->
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                    Checkbox(
+                                        checked = bookmark.id in selectedBookmarkIds,
+                                        onCheckedChange = { checked ->
+                                            selectedBookmarkIds = if (checked) selectedBookmarkIds + bookmark.id else selectedBookmarkIds - bookmark.id
+                                        }
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(bookmark.title.ifBlank { "Тред №${bookmark.number}" }, maxLines = 2)
+                                        Text("/${bookmark.boardId.removePrefix("4:")}/ · № ${bookmark.number}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(bookmark.title.ifBlank { "Тред №${bookmark.number}" }, maxLines = 2)
-                                    Text("/${bookmark.boardId.removePrefix("4:")}/ · № ${bookmark.number}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
