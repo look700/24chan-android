@@ -28,6 +28,7 @@ import app.chan24.android.data.ThreadLibraryStore
 import app.chan24.android.domain.MediaKind
 import app.chan24.android.domain.MediaAttachment
 import app.chan24.android.domain.ThreadRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -46,7 +47,8 @@ private data class MediaSourceReference(
     val threadTitle: String,
     val postNumber: Int,
     val timestamp: Long,
-    val priority: Int
+    val priority: Int,
+    val sourceLabel: String = ""
 ) {
     val id: String get() = "$boardId/$threadNumber/$postNumber"
 }
@@ -62,7 +64,8 @@ private data class CachedMediaRow(
     val sizeKb: Int,
     val kind: MediaKind,
     val timestamp: Long,
-    val sources: List<MediaSourceReference> = emptyList()
+    val sources: List<MediaSourceReference> = emptyList(),
+    val localFilePath: String? = null
 ) {
     val primarySource: MediaSourceReference
         get() = sources.minWithOrNull(compareBy<MediaSourceReference> { it.priority }
@@ -187,20 +190,22 @@ fun MediaLibraryScreen(
             for (batch in archives.chunked(3)) {
                 val results = coroutineScope {
                     batch.map { entry ->
-                        async {
+                        async(Dispatchers.IO) {
                             val snapshot = archiveStore.readThread(entry.boardId, entry.threadNumber)
                                 ?: return@async emptyList()
                             snapshot.posts.flatMap { post ->
                                 post.files.mapNotNull { file ->
-                                    if (!MediaLibraryStoragePolicy.includesDownloadedMedia(file.kind) ||
-                                        !archiveStore.hasMedia(entry.boardId, file.path)) return@mapNotNull null
+                                    if (!MediaLibraryStoragePolicy.includesDownloadedMedia(file.kind)) return@mapNotNull null
+                                    val localFile = archiveStore.localMediaFile(entry.boardId, file.path)
+                                        ?: return@mapNotNull null
                                     CachedMediaRow(
                                         id = mediaRepository.resolveMediaUrl(entry.boardId, file.path) ?: "${entry.boardId}/${file.path}",
                                         path = file.path, boardId = entry.boardId, threadNumber = entry.threadNumber,
                                         threadTitle = entry.title, postNumber = post.number,
                                         name = file.name, sizeKb = file.sizeKb, kind = file.kind,
                                         timestamp = post.timestamp,
-                                        sources = listOf(MediaSourceReference(entry.boardId, entry.threadNumber, entry.title, post.number, post.timestamp, 0))
+                                        sources = listOf(MediaSourceReference(entry.boardId, entry.threadNumber, entry.title, post.number, post.timestamp, 0, "Офлайн")),
+                                        localFilePath = localFile.absolutePath
                                     )
                                 }
                             }
@@ -233,15 +238,18 @@ fun MediaLibraryScreen(
             for (batch in threads.chunked(3)) {
                 val results = coroutineScope {
                     batch.map { (board, number, title) ->
-                        async {
+                        async(Dispatchers.IO) {
                             val snapshot = threadRepository.cachedThread(board, number) ?: return@async emptyList()
                             snapshot.posts.flatMap { post ->
                                 post.files.mapNotNull { file ->
+                                    val hasOriginalCache = mediaRepository.isOriginalCached(board, file.path)
+                                    val hasOfflineArchive = archiveStore.localMediaFile(board, file.path) != null
                                     if (!MediaLibraryStoragePolicy.includesCachedMedia(
                                             kind = file.kind,
-                                            hasOriginalCache = mediaRepository.isOriginalCached(board, file.path),
-                                            hasOfflineArchive = archiveStore.localMediaFile(board, file.path) != null
+                                            hasOriginalCache = hasOriginalCache,
+                                            hasOfflineArchive = hasOfflineArchive
                                         )) return@mapNotNull null
+                                    val localFile = mediaRepository.localOriginalFile(board, file.path)
                                     CachedMediaRow(
                                         id = mediaRepository.resolveMediaUrl(board, file.path) ?: "${board}/${file.path}",
                                         path = file.path,
@@ -259,8 +267,14 @@ fun MediaLibraryScreen(
                                                 archives.any { it.boardId == board && it.threadNumber == number } -> 0
                                                 library.bookmarks.any { it.boardId == board && it.number == number } -> 1
                                                 else -> 3
+                                            },
+                                            when {
+                                                archives.any { it.boardId == board && it.threadNumber == number } -> "Офлайн"
+                                                library.bookmarks.any { it.boardId == board && it.number == number } -> "Закладки"
+                                                else -> "История"
                                             }
-                                        ))
+                                        )),
+                                        localFilePath = localFile?.absolutePath
                                     )
                                 }
                             }
@@ -491,7 +505,7 @@ fun MediaLibraryScreen(
                     else -> LazyVerticalGrid(columns = GridCells.Adaptive(minSize = gridSize.dp), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(visibleArchived, key = { it.id }) { item ->
                             MediaLibraryTile(
-                                thumbnail = archiveStore.localMediaFile(item.boardId, item.path),
+                                thumbnail = item.localFilePath?.let(::File),
                                 kind = item.kind,
                                 name = item.name,
                                 showName = showFileNames,
@@ -532,7 +546,7 @@ fun MediaLibraryScreen(
                     else -> LazyVerticalGrid(columns = GridCells.Adaptive(minSize = gridSize.dp), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(visibleCache, key = { it.id }) { item ->
                             MediaLibraryTile(
-                                thumbnail = mediaRepository.localOriginalFile(item.boardId, item.path),
+                                thumbnail = item.localFilePath?.let(::File),
                                 kind = item.kind,
                                 name = item.name,
                                 showName = showFileNames,
