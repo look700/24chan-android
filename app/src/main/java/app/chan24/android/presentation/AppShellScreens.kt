@@ -461,6 +461,25 @@ private fun NavigationSettingsContent(
         }, enabled = !showDownloaded || showBookmarks)
         PreferenceInfo("Вкладка «Треды» должна содержать хотя бы один внутренний раздел. Если оставить только один, переключатель разделов автоматически скроется.")
         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        Text("Разделы «История»", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
+            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        val showHistory = remember(sectionRevision) { prefs.getBoolean("historyShowHistory", true) }
+        val showMyPosts = remember(sectionRevision) { prefs.getBoolean("historyShowMyPosts", true) }
+        val showReplies = remember(sectionRevision) { prefs.getBoolean("historyShowReplies", true) }
+        PreferenceToggle("История просмотров", showHistory, { enabled ->
+            prefs.edit().putBoolean("historyShowHistory", enabled).apply()
+            sectionRevision++
+        }, enabled = !showHistory || showMyPosts || showReplies)
+        PreferenceToggle("Мои посты", showMyPosts, { enabled ->
+            prefs.edit().putBoolean("historyShowMyPosts", enabled).apply()
+            sectionRevision++
+        }, enabled = !showMyPosts || showHistory || showReplies)
+        PreferenceToggle("Ответы", showReplies, { enabled ->
+            prefs.edit().putBoolean("historyShowReplies", enabled).apply()
+            sectionRevision++
+        }, enabled = !showReplies || showHistory || showMyPosts)
+        PreferenceInfo("Во вкладке «История» должен оставаться хотя бы один внутренний раздел. Отключение истории просмотров в настройках приватности отдельно управляет сбором просмотренных тредов.")
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
 
         PreferenceToggle("Автоматически скрывать нижнюю панель в открытом треде",
             state.autoHideBottomBar, store::setAutoHideBottomBar)
