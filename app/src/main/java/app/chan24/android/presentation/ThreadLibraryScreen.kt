@@ -135,7 +135,8 @@ fun ThreadLibraryScreen(
     LaunchedEffect(sortMode) {
         appSettings.edit().putInt("openThreadSort", sortMode).apply()
     }
-    LaunchedEffect(showBookmarksSection, showDownloadedSection) {
+    LaunchedEffect(showSectionTabs, showBookmarksSection, showDownloadedSection) {
+        if (!showSectionTabs) return@LaunchedEffect
         if (!showBookmarksSection && !showDownloadedSection) {
             appSettings.edit().putBoolean("threadsShowBookmarks", true).apply()
             section = ThreadLibrarySection.BOOKMARKS
@@ -243,11 +244,17 @@ fun ThreadLibraryScreen(
                                 }
                                 HorizontalDivider()
                                 DropdownMenuItem(text = { Text("Создать папку") }, onClick = {
-                                    showCreateFolder = true; folderError = null; folderMenuExpanded = false
+                                    newFolderName = ""
+                                    showCreateFolder = true
+                                    folderError = null
+                                    folderMenuExpanded = false
                                 })
                                 state.folders.forEach { folder ->
                                     DropdownMenuItem(text = { Text("Переименовать: ${folder.name}") }, onClick = {
-                                        folderToRename = folder; renamedFolderName = folder.name; folderMenuExpanded = false
+                                        folderToRename = folder
+                                        renamedFolderName = folder.name
+                                        folderError = null
+                                        folderMenuExpanded = false
                                     })
                                     DropdownMenuItem(text = { Text("Удалить папку: ${folder.name}") }, onClick = {
                                         pendingFolderDelete = folder.id; folderMenuExpanded = false
