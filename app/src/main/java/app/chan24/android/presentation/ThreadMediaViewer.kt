@@ -456,7 +456,7 @@ private fun StaticImagePage(
     var offsetY by remember(boardId, item.file.path) { mutableFloatStateOf(0f) }
     var viewportSize by remember(boardId, item.file.path) { mutableStateOf(IntSize.Zero) }
     val transformState = rememberTransformableState { zoom, pan, _ ->
-        val nextScale = (scale * zoom).coerceIn(1f, 5f)
+        val nextScale = (scale * zoom).coerceIn(1f, 6f)
         scale = nextScale
         val image = bitmap
         if (nextScale > 1f && viewportSize != IntSize.Zero && image != null) {
@@ -509,15 +509,16 @@ private fun StaticImagePage(
                     }
                     .transformable(transformState, canPan = { scale > 1.02f })
                     .pointerInput(boardId, item.file.path) {
-                        detectTapGestures(onDoubleTap = {
+                        detectTapGestures(onDoubleTap = { tap ->
                             if (scale > 1.02f) {
                                 scale = 1f
                                 offsetX = 0f
                                 offsetY = 0f
                             } else {
-                                scale = 2.5f
-                                offsetX = 0f
-                                offsetY = 0f
+                                // iOS: double-tap zooms to 3x around the tapped point.
+                                scale = 3f
+                                offsetX = (viewportSize.width / 2f - tap.x) * (scale - 1f)
+                                offsetY = (viewportSize.height / 2f - tap.y) * (scale - 1f)
                             }
                             onZoomChanged(scale > 1.02f)
                         })
@@ -626,6 +627,10 @@ private fun Media3PlayerPage(
     }
     var retry by remember(item.file.path) { mutableIntStateOf(0) }
     var playbackError by remember(item.file.path) { mutableStateOf(false) }
+    // Resume position for long videos (iOS PlaybackMemory: >= 60 s, off in paranoia mode).
+    val memory = remember { context.getSharedPreferences("playback-memory", android.content.Context.MODE_PRIVATE) }
+    val memoryKey = "$boardId/${item.file.path}"
+    val paranoiaMode = settings.getBoolean("paranoia", false)
     val exoPlayer = remember(uri, retry, active) {
         if (uri == null || !active) null else {
             val httpFactory = OkHttpDataSource.Factory(repository.playbackCallFactory(boardId))
@@ -633,11 +638,24 @@ private fun Media3PlayerPage(
             val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
             val mediaSourceFactory = DefaultMediaSourceFactory(context)
                 .setDataSourceFactory(dataSourceFactory)
-            ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build().apply {
+            ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory)
+                .setAudioAttributes(
+                    androidx.media3.common.AudioAttributes.Builder()
+                        .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                        .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
+                        .build(),
+                    true
+                )
+                .build().apply {
                 setMediaItem(MediaItem.fromUri(uri))
                 volume = if (effectiveMuted) 0f else 1f
                 setPlaybackParameters(PlaybackParameters(playbackSpeed))
-                playWhenReady = false
+                // iOS starts playback as soon as the video page becomes active.
+                if (!paranoiaMode) {
+                    val saved = memory.getLong(memoryKey, 0L)
+                    if (saved > 0L) seekTo(saved)
+                }
+                playWhenReady = !inline
                 prepare()
             }
         }
@@ -658,6 +676,15 @@ private fun Media3PlayerPage(
             }
             exoPlayer.addListener(listener)
             onDispose {
+                if (!paranoiaMode && item.file.kind != MediaKind.AUDIO) {
+                    val duration = exoPlayer.duration
+                    val position = exoPlayer.currentPosition
+                    if (duration >= 60_000L && position > 3_000L && position < duration - 5_000L) {
+                        memory.edit().putLong(memoryKey, position).apply()
+                    } else {
+                        memory.edit().remove(memoryKey).apply()
+                    }
+                }
                 exoPlayer.removeListener(listener)
                 exoPlayer.release()
             }
