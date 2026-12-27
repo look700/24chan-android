@@ -1,0 +1,44 @@
+# Handoff notes for the next agent
+
+Written 2026-12-27 after a session that worked alongside another agent (GPT) and the owner on branch
+`feature/thread-reader-foundation`. The reference is the iOS app https://github.com/look700/24chan-ios.
+
+## Rules that cost us time
+1. **Always refresh the iOS reference before comparing.** `git fetch && git reset --hard origin/HEAD` in the iOS clone.
+   The iOS app changes daily; a stale clone made us add swipe actions that iOS had already removed.
+   Check `git log` there first and port new commits (they are small: e.g. 0061063 thumbnails, 6ec6d11 collapse eye).
+2. **Compare against iOS code, not against the FAQ text or old docs.** The FAQ and `docs/FEATURE_PARITY.md` lag behind.
+   There are no swipe actions on threads in iOS (only context menus and card buttons); do not add any.
+3. **Work only on `feature/thread-reader-foundation`.** Always `git fetch origin feature/thread-reader-foundation && git rebase FETCH_HEAD`
+   before pushing. GPT and the owner push to the same branch; the local `origin/...` ref can be stale, trust `git ls-remote` / `gh run list`.
+4. **CI is the only compiler.** No Android SDK locally and package installs are refused. After each push poll
+   `gh run list -R look700/24chan-android --branch feature/thread-reader-foundation` and read failures with
+   `gh run view <id> --log-failed | grep "e: file"`. Push small commits so a failure is easy to attribute.
+5. Pushes sometimes return 403 for a few minutes after the owner changes GitHub App access. Retry later; do not look for workarounds.
+6. Kotlin pitfalls we hit repeatedly: missing icon imports (`androidx.compose.material.icons.filled.X`, `...automirrored.filled.X`),
+   missing `material3.pulltorefresh.PullToRefreshBox` import, and regex literals in Python-generated code (double escaping of `\d`).
+   Fully-qualified `Icons.Filled.X` still needs the extension import.
+7. Nothing has been run on a device. Treat every UI change as unverified until the owner confirms it on a phone.
+
+## Owner preferences
+- Russian-speaking, Windows PC and iPhone, no Mac. Replies in Russian, short: what changed and what to check next.
+- Anonymity matters: no analytics or trackers, paranoia mode must really leave no traces.
+- Installs the debug APK from the CI artifact `24chan-android-debug` (kept 7 days).
+- Ask before anything destructive or off-branch. Do not delete user data (history, bookmarks, archives) without being asked.
+
+## What this session added (all green in CI)
+Reverse image search (Google/Yandex) in the media viewer; flag/ID/capcode row in posts; app lock (BiometricPrompt) and screen privacy shield (FLAG_SECURE);
+translate action for 4chan (opens Google Translate); tab icons and icon buttons instead of text glyphs; pull-to-refresh in thread, catalog and bookmarks;
+fast-scroll thumb in the thread (`ReaderFastScroll.kt`); FAQ, event log and About (`AboutScreens.kt`, `data/AppLog.kt`);
+dead-thread (404) handling that stops auto-refresh; clickable `>>N` and URLs in post text (`ThreadMarkupParser`); monospace `<pre>/<code>`;
+paranoia mode enforcement (library store, thread cache, thumbnail cache); bookmark activity check on opening the list and on pull-down;
+catalog thumbnails grouped at the leading edge; collapse eye only for the Modern style.
+
+## Known gaps and good next steps
+- Update `docs/FEATURE_PARITY.md` (duplicates and stale items) from the code, not from memory.
+- No Gradle wrapper in the repo (CI uses setup-gradle).
+- Translation is external (Google Translate), iOS uses the system translator. Flags are emoji only; 4chan flag images are not shown.
+- No PiP, no haptics, no deep links (iOS has none either).
+- The 4chan post form relies on a WebView; verify captcha and cookie handling on a real device.
+- Re-verify against current iOS: favorites, combined catalog, boards screen and media viewer were reworked by GPT after my last review (commits dde6390..f13513c, 3c20709..ddbc780). Read them before changing those areas.
+- iOS commit 6845e93 (task lifecycle) is Swift-concurrency specific; Android uses `viewModelScope`, no port needed.
