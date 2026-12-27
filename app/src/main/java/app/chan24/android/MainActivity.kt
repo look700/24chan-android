@@ -213,6 +213,7 @@ class MainActivity : FragmentActivity() {
                         selectedThread = 0
                         if (returnToCollectionsAfterReader) {
                             selectedBoard = null
+                            selectedTab = AppTab.BOOKMARKS
                             showThreadCollections = true
                             returnToCollectionsAfterReader = false
                         } else if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
@@ -310,6 +311,7 @@ class MainActivity : FragmentActivity() {
                                         selectedThread = 0
                                         if (returnToCollectionsAfterReader) {
                                             selectedBoard = null
+                                            selectedTab = AppTab.BOOKMARKS
                                             showThreadCollections = true
                                             returnToCollectionsAfterReader = false
                                         } else if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
