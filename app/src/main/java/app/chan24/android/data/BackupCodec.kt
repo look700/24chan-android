@@ -41,7 +41,8 @@ object BackupCodec {
         "combined-catalogs",
         "my-posts",
         "catalog-saved-searches",
-        "media-library-settings"
+        "media-library-settings",
+        "thread-collections"
     )
 
     fun isAllowedKey(key: String): Boolean {
