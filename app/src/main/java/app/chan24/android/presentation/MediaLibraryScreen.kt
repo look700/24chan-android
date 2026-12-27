@@ -62,7 +62,8 @@ fun MediaLibraryScreen(
     threadRepository: ThreadRepository,
     mediaRepository: MediaRepository,
     archiveStore: OfflineArchiveStore,
-    onOpenThread: (String, Int, String) -> Unit
+    onOpenThread: (String, Int, String) -> Unit,
+    onOpenPost: (String, Int, Int, String) -> Unit
 ) {
     val context = LocalContext.current
     val settingsPrefs = remember { context.getSharedPreferences("media-library-settings", android.content.Context.MODE_PRIVATE) }
@@ -428,7 +429,7 @@ fun MediaLibraryScreen(
                                 trailing = {
                                     Row {
                                         TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") }
-                                        TextButton(onClick = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) }) { Text("Тред") }
+                                        TextButton(onClick = { onOpenPost(item.boardId, item.threadNumber, item.postNumber, item.threadTitle) }) { Text("Пост") }
                                         TextButton(onClick = { pendingRemoval = item }) { Text("Удалить") }
                                     }
                                 }
@@ -469,7 +470,7 @@ fun MediaLibraryScreen(
                                 trailing = {
                                     Row {
                                         TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") }
-                                        TextButton(onClick = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) }) { Text("Тред") }
+                                        TextButton(onClick = { onOpenPost(item.boardId, item.threadNumber, item.postNumber, item.threadTitle) }) { Text("Пост") }
                                     }
                                 }
                             )
@@ -509,7 +510,7 @@ fun MediaLibraryScreen(
                                 trailing = {
                                     Row {
                                         TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") }
-                                        TextButton(onClick = { onOpenThread(item.boardId, item.threadNumber, item.threadTitle) }) { Text("Тред") }
+                                        TextButton(onClick = { onOpenPost(item.boardId, item.threadNumber, item.postNumber, item.threadTitle) }) { Text("Пост") }
                                     }
                                 }
                             )
@@ -546,7 +547,11 @@ fun MediaLibraryScreen(
                 threadTitle = selected.threadTitle,
                 allowSave = false,
                 allowPrefetch = !paranoia,
-                onDismiss = { selectedMedia = null }
+                onDismiss = { selectedMedia = null },
+                onOpenPost = { postNumber ->
+                    selectedMedia = null
+                    onOpenPost(selected.boardId, selected.threadNumber, postNumber, selected.threadTitle)
+                }
             )
         }
 }
