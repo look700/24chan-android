@@ -183,6 +183,9 @@ fun SettingsCategoryScreen(
     var catalogColumns by rememberSaveable { mutableIntStateOf(prefs.getInt("catalogColumns", 2).coerceIn(2, 4)) }
     var speedMenu by remember { mutableStateOf(false) }
     var backupStatus by rememberSaveable(category) { mutableStateOf<String?>(null) }
+    var storageConfirmation by rememberSaveable(category) { mutableStateOf<String?>(null) }
+    var storageBusy by remember { mutableStateOf(false) }
+    var storageStatus by rememberSaveable(category) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val exportBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -374,7 +377,17 @@ fun SettingsCategoryScreen(
                             Text("Офлайн-треды: " + archives.size + " · активные и прерванные загрузки: " + jobs.size)
                             Button(onClick = { showOfflineArchives = true }, modifier = Modifier.fillMaxWidth()) { Text("Управление скачанными тредами") }
                             OutlinedButton(onClick = onOpenMediaLibrary, modifier = Modifier.fillMaxWidth()) { Text("Открыть медиатеку") }
-                            PreferenceInfo("Инструменты управления хранилищем. Списки файлов и содержимое архивов открываются в отдельных разделах, как в iOS.")
+                            OutlinedButton(
+                                onClick = { storageConfirmation = "downloads" },
+                                enabled = !storageBusy && (archives.isNotEmpty() || jobs.isNotEmpty()),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (storageBusy) "Удаляю скачанные треды…" else "Удалить все скачанные треды") }
+                            OutlinedButton(
+                                onClick = { storageConfirmation = "readMarks" },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Сбросить отметки прочтения") }
+                            storageStatus?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            PreferenceInfo("Удаление офлайн-тредов и вложений не затрагивает закладки. Сброс отметок удаляет прогресс прочтения и сохранённые позиции прокрутки.")
                         }
                     }
                 }
@@ -398,6 +411,36 @@ fun SettingsCategoryScreen(
                 else -> AboutContent()
             }
         }
+    }
+    storageConfirmation?.let { action ->
+        AlertDialog(
+            onDismissRequest = { if (!storageBusy) storageConfirmation = null },
+            title = { Text(if (action == "downloads") "Удалить все скачанные треды?" else "Сбросить отметки прочтения?") },
+            text = { Text(if (action == "downloads")
+                "Будут удалены офлайн-копии тредов и их локальные вложения. Закладки останутся."
+                else "Будут сброшены отметки прочтения и сохранённые позиции прокрутки для всех тредов.") },
+            confirmButton = {
+                TextButton(enabled = !storageBusy, onClick = {
+                    if (action == "downloads") {
+                        scope.launch {
+                            storageBusy = true
+                            runCatching { downloadManager.clearAll() }
+                                .onSuccess { storageStatus = "Все скачанные треды и загрузки удалены. Закладки сохранены." }
+                                .onFailure { storageStatus = it.localizedMessage ?: "Не удалось удалить скачанные треды." }
+                            storageBusy = false
+                            storageConfirmation = null
+                        }
+                    } else {
+                        threadLibraryStore.clearReadProgress()
+                        storageStatus = "Отметки прочтения и позиции прокрутки сброшены."
+                        storageConfirmation = null
+                    }
+                }) { Text("Подтвердить") }
+            },
+            dismissButton = {
+                TextButton(enabled = !storageBusy, onClick = { storageConfirmation = null }) { Text("Отмена") }
+            }
+        )
     }
     @Suppress("UNUSED_EXPRESSION") revision
 }
