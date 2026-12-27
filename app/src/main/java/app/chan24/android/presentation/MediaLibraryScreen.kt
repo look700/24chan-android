@@ -452,7 +452,8 @@ fun MediaLibraryScreen(
                                 showName = showFileNames,
                                 showSourceInfo = showSourceInfo,
                                 cardMinHeight = gridSize.dp,
-                                source = "${item.primarySource.boardId} · тред №${item.primarySource.threadNumber} · пост №${item.primarySource.postNumber}",
+                                source = "${item.primarySource.boardId} · тред №${item.primarySource.threadNumber} · пост №${item.primarySource.postNumber}" +
+                                    if (item.sources.size > 1) " · ещё ${item.sources.size - 1}" else "",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()}",
                                 onOpen = {
                                     selectedMedia = SelectedMedia(

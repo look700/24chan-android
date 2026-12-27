@@ -307,7 +307,7 @@ class MainActivity : FragmentActivity() {
                                 )
                                 AppTab.MEDIA -> MediaLibraryScreen(
                                     savedMediaStore, threadLibraryStore, threadRepository, mediaRepository,
-                                    offlineArchiveStore, openMyPost
+                                    offlineArchiveStore, openLibraryThread
                                 )
                                 AppTab.BOOKMARKS -> ThreadLibraryScreen(
                                     threadLibraryStore,
