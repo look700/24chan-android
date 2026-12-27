@@ -216,6 +216,7 @@ fun SettingsCategoryScreen(
                 CombinedCatalogStore.getInstance(context).reload()
                 MyPostsStore.getInstance(context).reload()
                 SavedCatalogSearchStore.getInstance(context).reload()
+                ThreadCollectionsStore.getInstance(context).reload()
                 httpClient.setSlowConnection(prefs.getBoolean("slowConnection", false))
                 revision++
                 backupStatus = "Восстановлено значений: " + result.restoredValues +
@@ -379,7 +380,7 @@ fun SettingsCategoryScreen(
                 "backup" -> {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Резервная копия 24chan", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text("Экспортируются настройки, избранное, история, прогресс чтения, фильтры, собственные посты и сохранённые поиски.")
+                        Text("Экспортируются настройки, избранное, история, прогресс чтения, фильтры, подборки тредов, собственные посты и сохранённые поиски.")
                         Button(
                             onClick = { exportBackupLauncher.launch("24chan-backup-${System.currentTimeMillis()}.json") },
                             modifier = Modifier.fillMaxWidth()
