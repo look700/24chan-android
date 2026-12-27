@@ -40,6 +40,17 @@ private data class SelectedMedia(
     val threadTitle: String
 )
 
+private data class MediaSourceReference(
+    val boardId: String,
+    val threadNumber: Int,
+    val threadTitle: String,
+    val postNumber: Int,
+    val timestamp: Long,
+    val priority: Int
+) {
+    val id: String get() = "$boardId/$threadNumber/$postNumber"
+}
+
 private data class CachedMediaRow(
     val id: String,
     val path: String,
@@ -50,8 +61,25 @@ private data class CachedMediaRow(
     val name: String,
     val sizeKb: Int,
     val kind: MediaKind,
-    val timestamp: Long
-)
+    val timestamp: Long,
+    val sources: List<MediaSourceReference> = emptyList()
+) {
+    val primarySource: MediaSourceReference
+        get() = sources.minWithOrNull(compareBy<MediaSourceReference> { it.priority }
+            .thenByDescending { it.timestamp })
+            ?: MediaSourceReference(boardId, threadNumber, threadTitle, postNumber, timestamp, Int.MAX_VALUE)
+}
+
+private fun mergeMediaRows(rows: List<CachedMediaRow>): List<CachedMediaRow> =
+    rows.groupBy { it.id }.values.map { duplicates ->
+        val sources = duplicates.flatMap { it.sources }.distinctBy { it.id }
+            .sortedWith(compareBy<MediaSourceReference> { it.priority }.thenByDescending { it.timestamp })
+        val preferred = duplicates.minWithOrNull(
+            compareBy<CachedMediaRow> { it.primarySource.priority }
+                .thenByDescending { it.timestamp }
+        ) ?: duplicates.first()
+        preferred.copy(sources = sources)
+    }
 
 @androidx.media3.common.util.UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,7 +90,6 @@ fun MediaLibraryScreen(
     threadRepository: ThreadRepository,
     mediaRepository: MediaRepository,
     archiveStore: OfflineArchiveStore,
-    onOpenThread: (String, Int, String) -> Unit,
     onOpenPost: (String, Int, Int, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -168,11 +195,12 @@ fun MediaLibraryScreen(
                                     if (!MediaLibraryStoragePolicy.includesDownloadedMedia(file.kind) ||
                                         !archiveStore.hasMedia(entry.boardId, file.path)) return@mapNotNull null
                                     CachedMediaRow(
-                                        id = "${entry.boardId}/${entry.threadNumber}/${post.number}/${file.path}",
+                                        id = mediaRepository.resolveMediaUrl(entry.boardId, file.path) ?: "${entry.boardId}/${file.path}",
                                         path = file.path, boardId = entry.boardId, threadNumber = entry.threadNumber,
                                         threadTitle = entry.title, postNumber = post.number,
                                         name = file.name, sizeKb = file.sizeKb, kind = file.kind,
-                                        timestamp = post.timestamp
+                                        timestamp = post.timestamp,
+                                        sources = listOf(MediaSourceReference(entry.boardId, entry.threadNumber, entry.title, post.number, post.timestamp, 0))
                                     )
                                 }
                             }
@@ -181,7 +209,7 @@ fun MediaLibraryScreen(
                 }
                 results.forEach(indexed::addAll)
             }
-            archivedMedia = indexed.distinctBy { it.id }.sortedWith(
+            archivedMedia = mergeMediaRows(indexed).sortedWith(
                 compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() }
             )
         } finally {
@@ -214,7 +242,7 @@ fun MediaLibraryScreen(
                                             hasOfflineArchive = archiveStore.localMediaFile(board, file.path) != null
                                         )) return@mapNotNull null
                                     CachedMediaRow(
-                                        id = "${board}/${number}/${post.number}/${file.path}",
+                                        id = mediaRepository.resolveMediaUrl(board, file.path) ?: "${board}/${file.path}",
                                         path = file.path,
                                         boardId = board,
                                         threadNumber = number,
@@ -223,7 +251,15 @@ fun MediaLibraryScreen(
                                         name = file.name,
                                         sizeKb = file.sizeKb,
                                         kind = file.kind,
-                                        timestamp = post.timestamp
+                                        timestamp = post.timestamp,
+                                        sources = listOf(MediaSourceReference(
+                                            board, number, title, post.number, post.timestamp,
+                                            when {
+                                                archives.any { it.boardId == board && it.threadNumber == number } -> 0
+                                                library.bookmarks.any { it.boardId == board && it.number == number } -> 1
+                                                else -> 3
+                                            }
+                                        ))
                                     )
                                 }
                             }
@@ -232,7 +268,7 @@ fun MediaLibraryScreen(
                 }
                 results.forEach(indexed::addAll)
             }
-            cachedMedia = indexed.distinctBy { it.id }.sortedWith(
+            cachedMedia = mergeMediaRows(indexed).sortedWith(
                 compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() }
             )
         } finally {
@@ -256,9 +292,10 @@ fun MediaLibraryScreen(
     val visibleSaved = remember(saved, query, filter, sort, favoriteIds, selectedBoard) {
         saved.filter { item ->
             (selectedBoard.isBlank() || item.boardId == selectedBoard) &&
-                (query.isBlank() || item.name.contains(query, true) ||
-                    item.boardId.contains(query, true) || item.threadTitle.contains(query, true) ||
-                    item.threadNumber.toString().contains(query) || item.postNumber.toString().contains(query)) && matchesType(item.kind, item.id)
+                (query.isBlank() || item.name.contains(query, true) || item.sources.any { source ->
+                    source.boardId.contains(query, true) || source.threadTitle.contains(query, true) ||
+                        source.threadNumber.toString().contains(query) || source.postNumber.toString().contains(query)
+                }) && matchesType(item.kind, item.id)
         }.let { values ->
             when (sort) {
                 "oldest" -> values.sortedBy { it.savedAt }
@@ -280,7 +317,7 @@ fun MediaLibraryScreen(
                 "oldest" -> values.sortedBy { it.timestamp }
                 "largest" -> values.sortedByDescending { it.sizeKb }
                 "name" -> values.sortedBy { it.name.lowercase() }
-                "source" -> values.sortedWith(compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() })
+                "source" -> values.sortedWith(compareBy<CachedMediaRow> { it.primarySource.priority }.thenByDescending { it.timestamp }.thenBy { it.name.lowercase() })
                 else -> values.sortedByDescending { it.timestamp }
             }
         }
@@ -296,7 +333,7 @@ fun MediaLibraryScreen(
                 "oldest" -> values.sortedBy { it.timestamp }
                 "largest" -> values.sortedByDescending { it.sizeKb }
                 "name" -> values.sortedBy { it.name.lowercase() }
-                "source" -> values.sortedWith(compareBy<CachedMediaRow> { it.boardId }.thenBy { it.threadNumber })
+                "source" -> values.sortedWith(compareBy<CachedMediaRow> { it.primarySource.priority }.thenByDescending { it.timestamp }.thenBy { it.name.lowercase() })
                 else -> values.sortedByDescending { it.timestamp }
             }
         }
@@ -413,7 +450,7 @@ fun MediaLibraryScreen(
                                 showName = showFileNames,
                                 showSourceInfo = showSourceInfo,
                                 cardMinHeight = gridSize.dp,
-                                source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
+                                source = "${item.primarySource.boardId} · тред №${item.primarySource.threadNumber} · пост №${item.primarySource.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()}",
                                 onOpen = {
                                     selectedMedia = SelectedMedia(
@@ -429,7 +466,7 @@ fun MediaLibraryScreen(
                                 trailing = {
                                     Row {
                                         TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") }
-                                        TextButton(onClick = { onOpenPost(item.boardId, item.threadNumber, item.postNumber, item.threadTitle) }) { Text("Пост") }
+                                        TextButton(onClick = { onOpenPost(item.primarySource.boardId, item.primarySource.threadNumber, item.primarySource.postNumber, item.primarySource.threadTitle) }) { Text("Пост") }
                                         TextButton(onClick = { pendingRemoval = item }) { Text("Удалить") }
                                     }
                                 }
