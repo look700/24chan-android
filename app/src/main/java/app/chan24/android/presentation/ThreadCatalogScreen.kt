@@ -52,6 +52,14 @@ import kotlinx.coroutines.flow.first
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, libraryStore: ThreadLibraryStore, boardLibraryStore: BoardLibraryStore, offlineDownloadManager: OfflineDownloadManager, mediaRepository: MediaRepository, onBack: () -> Unit, onOpenThread: (app.chan24.android.domain.CatalogThread) -> Unit, onPostCreated: (Int) -> Unit = {}) {
+    // iOS keeps the catalog sort in @AppStorage("catalogSort"): it survives restarts and applies to every board.
+    val sortContext = LocalContext.current
+    val sortPrefs = androidx.compose.runtime.remember(boardId) {
+        sortContext.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE)
+    }
+    androidx.compose.runtime.LaunchedEffect(boardId) {
+        app.chan24.android.domain.CatalogSort.entries.getOrNull(sortPrefs.getInt("catalogSort", 0))?.let(viewModel::setSort)
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val boardLibrary by boardLibraryStore.state.collectAsStateWithLifecycle()
@@ -122,7 +130,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     DropdownMenu(expanded = optionsExpanded, onDismissRequest = { optionsExpanded = false }) {
                         DropdownMenuItem(text = { Text("Сортировка", fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
                         CatalogSort.entries.forEach { sort ->
-                            DropdownMenuItem(text = { Text((if (state.sort == sort) "✓ " else "") + sort.title) }, onClick = { viewModel.setSort(sort); optionsExpanded = false })
+                            DropdownMenuItem(text = { Text((if (state.sort == sort) "✓ " else "") + sort.title) }, onClick = { viewModel.setSort(sort); sortPrefs.edit().putInt("catalogSort", sort.ordinal).apply(); optionsExpanded = false })
                         }
                         HorizontalDivider()
                         DropdownMenuItem(text = { Text("Обратный порядок") }, trailingIcon = { if (sortAscending) Icon(Icons.Filled.Check, null) }, onClick = {

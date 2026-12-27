@@ -51,6 +51,7 @@ import app.chan24.android.data.ContentFilterEvaluator
 import app.chan24.android.data.ThreadLibraryStore
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -189,29 +190,37 @@ fun ThreadReaderScreen(
         if (state.posts.isNotEmpty()) libraryStore.updateBookmarkActivity(state.boardId, state.threadNumber, state.posts)
     }
 
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(autoRefresh, slowConnection, state.boardId, state.threadNumber) {
         if (autoRefresh && !slowConnection) {
-            while (true) {
-                delay(30_000)
-                if (!viewModel.state.value.isLoading && !viewModel.state.value.isShowingCache && !viewModel.state.value.isGone) viewModel.refresh()
+            // iOS refreshes only while the screen is active; do not poll in the background.
+            lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(30_000)
+                    if (!viewModel.state.value.isLoading && !viewModel.state.value.isShowingCache && !viewModel.state.value.isGone) viewModel.refresh()
+                }
             }
         }
     }
 
-    LaunchedEffect(state.posts.isNotEmpty(), restoredScroll, initialTargetPost, paranoia) {
-        if (state.posts.isNotEmpty() && !restoredScroll) {
+    LaunchedEffect(visiblePosts.isNotEmpty(), restoredScroll, initialTargetPost, paranoia) {
+        if (visiblePosts.isNotEmpty() && !restoredScroll) {
             val targetPost = initialTargetPost.takeIf { it > 0 }
                 ?: if (paranoia) null else library.scrollPositions[progressKey] ?: library.readProgress[progressKey]
-            val index = targetPost?.let { target -> state.posts.indexOfFirst { it.number >= target } } ?: -1
+            // iOS restores to the nearest existing post at or before the saved one.
+            val index = targetPost?.let { target ->
+                if (initialTargetPost > 0) visiblePosts.indexOfFirst { it.number >= target }.takeIf { it >= 0 } ?: visiblePosts.lastIndex
+                else visiblePosts.indexOfLast { it.number <= target }.coerceAtLeast(0)
+            } ?: -1
             if (index >= 0) listState.scrollToItem(index)
             restoredScroll = true
             if (initialTargetPost > 0) onTargetHandled()
         }
     }
-    LaunchedEffect(initialTargetPost, state.posts) {
-        if (initialTargetPost > 0 && restoredScroll && state.posts.isNotEmpty()) {
-            val found = state.posts.indexOfFirst { it.number >= initialTargetPost }
-            val index = if (found >= 0) found else state.posts.lastIndex
+    LaunchedEffect(initialTargetPost, visiblePosts) {
+        if (initialTargetPost > 0 && restoredScroll && visiblePosts.isNotEmpty()) {
+            val found = visiblePosts.indexOfFirst { it.number >= initialTargetPost }
+            val index = if (found >= 0) found else visiblePosts.lastIndex
             if (index >= 0) listState.animateScrollToItem(index)
             onTargetHandled()
         }
@@ -280,12 +289,12 @@ fun ThreadReaderScreen(
                         }
                         val lastReadNumber = if (paranoia) 0 else library.readProgress[progressKey] ?: 0
                         if (lastReadNumber > 0) DropdownMenuItem(text = { Text("К последнему прочитанному · №$lastReadNumber") }, onClick = {
-                            val index = state.posts.indexOfFirst { it.number >= lastReadNumber }
+                            val index = visiblePosts.indexOfFirst { it.number >= lastReadNumber }
                             if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
                             readerMenuExpanded = false
                         })
                         DropdownMenuItem(text = { Text("В начало") }, onClick = { if (state.posts.isNotEmpty()) scope.launch { listState.animateScrollToItem(0) }; readerMenuExpanded = false })
-                        DropdownMenuItem(text = { Text("К последнему посту") }, onClick = { if (state.posts.isNotEmpty()) scope.launch { listState.animateScrollToItem(state.posts.lastIndex) }; readerMenuExpanded = false })
+                        DropdownMenuItem(text = { Text("К последнему посту") }, onClick = { if (visiblePosts.isNotEmpty()) scope.launch { listState.animateScrollToItem(visiblePosts.lastIndex) }; readerMenuExpanded = false })
                         HorizontalDivider()
                         DropdownMenuItem(text = { Text(when { archivePreparing -> "Подготовка офлайн-копии…"; archiveJob?.error != null -> "Повторить загрузку"; archiveJob != null -> "Офлайн-копия загружается…"; offlineDownloadManager.isArchived(state.boardId, state.threadNumber) -> "Обновить офлайн-копию"; else -> "Скачать тред" }) }, enabled = !archivePreparing && (archiveJob == null || archiveJob.error != null), onClick = {
                             if (archiveJob?.error != null) offlineDownloadManager.retry(archiveJob.id)
@@ -401,8 +410,13 @@ fun ThreadReaderScreen(
                         boardId = state.boardId,
                         threadNumber = state.threadNumber,
                         allowCopyLink = !state.isShowingCache,
-                        onReply = { composeInitialText = ""; composeVisible = true },
-                        onReplyWithQuote = { composeInitialText = ">>${post.number}\n"; composeVisible = true },
+                        onReply = { composeInitialText = ">>${post.number}\n"; composeVisible = true },
+                        onReplyWithQuote = {
+                            // iOS quotedReply: >>N, then every line of the post prefixed with ">".
+                            val quoted = post.plainText.trim().lines().joinToString("\n") { if (it.isEmpty()) ">" else ">$it" }
+                            composeInitialText = ">>${post.number}\n$quoted\n\n"
+                            composeVisible = true
+                        },
                         mediaRepository = mediaRepository,
                         mediaItems = mediaItems,
                         isOwnPost = post.number in ownPostNumbers,
@@ -655,8 +669,7 @@ private fun PostCard(
     }
     var spoilersRevealed by remember(post.number) { mutableStateOf(false) }
     val hasSpoilers = remember(post.html) {
-        post.html.contains("spoiler", ignoreCase = true) ||
-            post.html.contains("<s>", ignoreCase = true)
+        post.html.contains("spoiler", ignoreCase = true)
     }
     val currentNavigate by rememberUpdatedState(onNavigateToPost)
     val richText = remember(post.html, post.plainText, spoilersRevealed, colors) {

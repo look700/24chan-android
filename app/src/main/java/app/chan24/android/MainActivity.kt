@@ -277,7 +277,11 @@ class MainActivity : FragmentActivity() {
                                     onBack = { selectedBoard = null }, onOpenThread = { thread ->
                                         threadLibraryStore.visitThread(board.id, thread.id, thread.title, allowHistory = navigationState.historyEnabled)
                                         selectedThread = thread.id
-                                    }, onPostCreated = { number -> myPostsStore.add(board.id, number, number) })
+                                    }, onPostCreated = { number ->
+                                        myPostsStore.add(board.id, number, number)
+                                        // iOS opens the freshly created thread right after posting.
+                                        if (number > 0) selectedThread = number
+                                    })
                             }
                             else -> when (selectedTab) {
                                 AppTab.BOARDS -> BoardCatalogScreen(

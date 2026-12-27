@@ -31,7 +31,7 @@ fun BoxScope.FastScrollThumb(
     label: (Int) -> String,
     modifier: Modifier = Modifier
 ) {
-    if (itemCount < 12) return
+    if (itemCount <= 25) return
     var dragging by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(false) }
     var trackHeightPx by remember { mutableIntStateOf(0) }
