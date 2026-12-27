@@ -23,7 +23,8 @@ data class OfflineArchiveEntry(
     val postCount: Int,
     val mediaCount: Int,
     val totalBytes: Long,
-    val missingFiles: Int = 0
+    val missingFiles: Int = 0,
+    val missingThread: Boolean = false
 )
 
 class OfflineArchiveStore(context: Context) {
@@ -107,7 +108,7 @@ class OfflineArchiveStore(context: Context) {
                 id = id, boardId = snapshot.boardId, threadNumber = snapshot.threadNumber,
                 title = title, archivedAt = System.currentTimeMillis(), postCount = snapshot.posts.size,
                 mediaCount = mediaKeys(file).size, totalBytes = totalBytes,
-                missingFiles = missingFiles
+                missingFiles = missingFiles, missingThread = false
             )
             mutableEntries.value = (listOf(entry) + mutableEntries.value.filterNot { it.id == id })
                 .sortedByDescending { it.archivedAt }
@@ -147,10 +148,12 @@ class OfflineArchiveStore(context: Context) {
             val recovered = mutableListOf<OfflineArchiveEntry>()
             val reconciled = mutableEntries.value.mapNotNull { entry ->
                 val file = threadFile(entry.boardId, entry.threadNumber)
-                if (!file.isFile || file.length() !in 1L..MAX_THREAD_BYTES) return@mapNotNull null
+                if (!file.isFile || file.length() !in 1L..MAX_THREAD_BYTES) {
+                    return@mapNotNull entry.copy(missingThread = true)
+                }
                 val snapshot = runCatching { decodeSnapshot(JSONObject(file.readText(Charsets.UTF_8))) }.getOrNull()
                     ?.takeIf { it.boardId == entry.boardId && it.threadNumber == entry.threadNumber && it.posts.isNotEmpty() }
-                    ?: return@mapNotNull entry
+                    ?: return@mapNotNull entry.copy(missingThread = true)
                 val keys = readMediaKeys(file)
                 val mediaFiles = snapshot.posts.flatMap { it.files }.filter { it.path.isNotBlank() }
                     .distinctBy { MediaUrlResolver.resolve(entry.boardId, it.path)?.toString() ?: it.path }
@@ -167,7 +170,8 @@ class OfflineArchiveStore(context: Context) {
                     postCount = snapshot.posts.size,
                     mediaCount = mediaFiles.size,
                     totalBytes = bytes,
-                    missingFiles = missing
+                    missingFiles = missing,
+                    missingThread = false
                 )
             }.toMutableList()
             val knownIDs = reconciled.mapTo(mutableSetOf()) { it.id }
@@ -308,7 +312,8 @@ class OfflineArchiveStore(context: Context) {
                 val o = array.optJSONObject(i) ?: return@mapNotNull null
                 OfflineArchiveEntry(o.getString("id"), o.getString("boardId"), o.getInt("threadNumber"),
                     o.optString("title"), o.optLong("archivedAt"), o.optInt("postCount"),
-                    o.optInt("mediaCount"), o.optLong("totalBytes"), o.optInt("missingFiles"))
+                    o.optInt("mediaCount"), o.optLong("totalBytes"), o.optInt("missingFiles"),
+                    o.optBoolean("missingThread", false))
             }.sortedByDescending { it.archivedAt }
         }.getOrDefault(emptyList())
     }
@@ -319,6 +324,7 @@ class OfflineArchiveStore(context: Context) {
             put("id", e.id); put("boardId", e.boardId); put("threadNumber", e.threadNumber)
             put("title", e.title); put("archivedAt", e.archivedAt); put("postCount", e.postCount)
             put("mediaCount", e.mediaCount); put("totalBytes", e.totalBytes); put("missingFiles", e.missingFiles)
+            put("missingThread", e.missingThread)
         }) }
         prefs.edit().putString("entries.v1", array.toString()).apply()
     }

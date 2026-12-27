@@ -64,6 +64,7 @@ fun OfflineArchiveManagementScreen(
     val selectedEntries = filteredArchives.filter { it.id in selectedIds }
     val archiveBytes = archives.sumOf { it.totalBytes }
     val missingFilesCount = archives.sumOf { it.missingFiles }
+    val missingThreadsCount = archives.count { it.missingThread }
     val freeBytes = remember(archives) { context.filesDir.usableSpace }
 
     LaunchedEffect(archiveStore) { archiveStore.reconcile() }
@@ -174,10 +175,14 @@ fun OfflineArchiveManagementScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (missingThreadsCount > 0) {
+                    Text("Нет локальной копии треда: $missingThreadsCount · можно восстановить",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
                 if (missingFilesCount > 0) {
                     Text("Не хватает вложений: $missingFilesCount · можно дозагрузить",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                } else if (archives.isNotEmpty()) {
+                } else if (archives.isNotEmpty() && missingThreadsCount == 0) {
                     Text("Все сохранённые вложения на месте",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                 }
@@ -217,10 +222,18 @@ fun OfflineArchiveManagementScreen(
                                     }
                                     Text(formatArchiveBytes(entry.totalBytes),style=MaterialTheme.typography.labelMedium)
                                 }
-                                Text(if(entry.missingFiles>0) "Неполные вложения: ${entry.missingFiles}" else "Готов к офлайн-чтению",
-                                    style=MaterialTheme.typography.labelSmall,color=if(entry.missingFiles>0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
+                                Text(
+                                    when {
+                                        entry.missingThread -> "Нет локальной копии треда"
+                                        entry.missingFiles > 0 -> "Неполные вложения: ${entry.missingFiles}"
+                                        else -> "Готов к офлайн-чтению"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (entry.missingThread || entry.missingFiles > 0)
+                                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                                )
                                 if(!selectionMode) Row(verticalAlignment=Alignment.CenterVertically) {
-                                    if (entry.missingFiles > 0) {
+                                    if (entry.missingThread || entry.missingFiles > 0) {
                                         TextButton(
                                             onClick = { downloadManager.start(entry.boardId, entry.threadNumber, entry.title) },
                                             enabled = jobs.none { it.id == entry.id }

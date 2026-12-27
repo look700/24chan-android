@@ -131,7 +131,10 @@ class OfflineDownloadManager(
                 archiveStore.beginDownload()
                 archiveSessionStarted = true
                 val snapshot = prepared ?: try {
-                    threadRepository.loadThread(boardId, threadNumber)
+                    threadRepository.loadThread(
+                        boardId, threadNumber,
+                        forceFullRefresh = archiveStore.contains(boardId, threadNumber)
+                    )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
