@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +43,7 @@ fun OfflineArchiveManagementScreen(
     var confirmClearAll by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val boards = remember(archives,jobs) { (archives.map { it.boardId } + jobs.map { it.boardId }).distinct().sorted() }
     val filteredArchives = remember(archives,effectiveQuery,selectedBoard) {
         archives.filter { entry ->
@@ -58,10 +60,20 @@ fun OfflineArchiveManagementScreen(
         }.sortedBy { it.startedAt }
     }
     val selectedEntries = filteredArchives.filter { it.id in selectedIds }
+    val archiveBytes = archives.sumOf { it.totalBytes }
+    val missingFilesCount = archives.sumOf { it.missingFiles }
+    val freeBytes = remember(archives) { context.filesDir.usableSpace }
 
     LaunchedEffect(archiveStore) { archiveStore.reconcile() }
+    LaunchedEffect(archives) {
+        selectedIds = selectedIds.intersect(archives.mapTo(mutableSetOf()) { it.id })
+    }
+    LaunchedEffect(effectiveQuery, selectedBoard) {
+        selectionMode = false
+        selectedIds = emptySet()
+    }
 
-    Scaffold(topBar = {
+    Scaffold(topBar = { if (showTopBar) {
         TopAppBar(
             title = {
                 if (showTopBar) Column {
@@ -84,8 +96,24 @@ fun OfflineArchiveManagementScreen(
                 }
             }
         )
-    }) { insets ->
+    } }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
+            if (!showTopBar) Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Скачанные треды", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (selectionMode && selectedIds.isNotEmpty()) {
+                    TextButton(onClick = { confirmDeleteSelected = true }) { Text("Удалить (${selectedIds.size})") }
+                }
+                TextButton(onClick = {
+                    selectionMode = !selectionMode
+                    if (!selectionMode) selectedIds = emptySet()
+                }) { Text(if (selectionMode) "Готово" else "Выбрать") }
+                if (archives.isNotEmpty() || jobs.isNotEmpty()) {
+                    TextButton(onClick = { confirmClearAll = true }, enabled = !busy) { Text("Удалить всё") }
+                }
+            }
             if (searchQuery == null) OutlinedTextField(
                 value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),
                 singleLine=true,label={Text("Поиск по тредам и доскам")}
@@ -137,7 +165,25 @@ fun OfflineArchiveManagementScreen(
                     }
                 }
             }
-            Text("Сохранённые треды",Modifier.padding(start=16.dp,top=10.dp,bottom=4.dp),style=MaterialTheme.typography.titleSmall)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Сохранённые треды", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "${archives.size} тредов · ${formatArchiveBytes(archiveBytes)} · свободно ${formatArchiveBytes(freeBytes)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (missingFilesCount > 0) {
+                    Text("Не хватает вложений: $missingFilesCount · можно дозагрузить",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                } else if (archives.isNotEmpty()) {
+                    Text("Все сохранённые вложения на месте",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                }
+                if (freeBytes < 512L * 1024L * 1024L) {
+                    Text("На устройстве мало свободного места. Большие треды могут сохраниться не полностью.",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
             if(filteredArchives.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f).padding(24.dp),contentAlignment=Alignment.Center) {
                     Text(if(archives.isEmpty() && jobs.isEmpty()) "Скачанных тредов пока нет. Сохраняйте тред кнопкой офлайн-доступа в его меню."
@@ -163,6 +209,12 @@ fun OfflineArchiveManagementScreen(
                                     style=MaterialTheme.typography.labelSmall,color=if(entry.missingFiles>0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
                                 if(!selectionMode) Row(verticalAlignment=Alignment.CenterVertically) {
                                     TextButton(onClick={onOpenThread(entry.boardId,entry.threadNumber,entry.title)}) { Text("Открыть") }
+                                    if (entry.missingFiles > 0) {
+                                        TextButton(
+                                            onClick = { downloadManager.start(entry.boardId, entry.threadNumber, entry.title) },
+                                            enabled = jobs.none { it.id == entry.id }
+                                        ) { Text("Дозагрузить") }
+                                    }
                                     Spacer(Modifier.weight(1f))
                                     TextButton(onClick={pendingDelete=entry}) { Text("Удалить") }
                                 }
