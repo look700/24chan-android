@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.data.ThreadBookmark
+import app.chan24.android.data.ThreadCollectionsStore
 import app.chan24.android.data.MyPostsStore
 import app.chan24.android.data.MyPostEntry
 import app.chan24.android.data.MyPostReplyEntry
@@ -51,10 +52,13 @@ fun ThreadLibraryScreen(
     archiveStore: app.chan24.android.data.OfflineArchiveStore? = null,
     downloadManager: app.chan24.android.data.OfflineDownloadManager? = null,
     myPostsStore: MyPostsStore,
-    onOpenMyPost: (String, Int, Int, String) -> Unit
+    onOpenMyPost: (String, Int, Int, String) -> Unit,
+    collectionsStore: ThreadCollectionsStore,
+    onOpenCollections: () -> Unit = {}
 ) {
     val state by store.state.collectAsStateWithLifecycle()
     val myPostsState by myPostsStore.state.collectAsStateWithLifecycle()
+    val threadCollections by collectionsStore.collections.collectAsStateWithLifecycle()
     val archiveCount by produceState(archiveStore?.entries?.value?.size ?: 0, archiveStore) {
         archiveStore?.entries?.collect { value = it.size }
     }
@@ -240,6 +244,9 @@ fun ThreadLibraryScreen(
             navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
             actions = {
                 if (section == ThreadLibrarySection.BOOKMARKS) {
+                    if (!selectingBookmarks) {
+                        TextButton(onClick = onOpenCollections) { Text("Подборки") }
+                    }
                     if (selectingBookmarks) {
                         Box {
                             TextButton(onClick = { folderMenuExpanded = true }) { Text("Действия") }
@@ -262,6 +269,24 @@ fun ThreadLibraryScreen(
                                         selectedFolder = folder.id
                                         selectingBookmarks = false; selectedBookmarkIds = emptySet(); folderMenuExpanded = false
                                     })
+                                }
+                                if (threadCollections.isNotEmpty()) {
+                                    HorizontalDivider()
+                                    threadCollections.forEach { collection ->
+                                        DropdownMenuItem(
+                                            text = { Text("В подборку: ${collection.name}") },
+                                            enabled = selectedBookmarkIds.isNotEmpty(),
+                                            onClick = {
+                                                collectionsStore.addBookmarks(
+                                                    collection.id,
+                                                    state.bookmarks.filter { it.id in selectedBookmarkIds }
+                                                )
+                                                selectingBookmarks = false
+                                                selectedBookmarkIds = emptySet()
+                                                folderMenuExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
                                 HorizontalDivider()
                                 DropdownMenuItem(text = { Text("Удалить выбранные") }, enabled = selectedBookmarkIds.isNotEmpty(), onClick = {
