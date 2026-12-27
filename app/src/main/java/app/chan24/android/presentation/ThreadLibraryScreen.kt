@@ -148,7 +148,7 @@ fun ThreadLibraryScreen(
             actions = {
                 if (section == ThreadLibrarySection.BOOKMARKS) {
                     TextButton(onClick = { showCreateFolder = true; folderError = null }) { Text("Новая папка") }
-                } else {
+                } else if (section == ThreadLibrarySection.HISTORY) {
                     TextButton(onClick = store::clearHistory, enabled = state.history.isNotEmpty()) { Text("Очистить") }
                 }
             }

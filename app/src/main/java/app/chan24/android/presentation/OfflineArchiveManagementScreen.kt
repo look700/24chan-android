@@ -61,7 +61,7 @@ fun OfflineArchiveManagementScreen(
 
     LaunchedEffect(archiveStore) { archiveStore.reconcile() }
 
-    Scaffold(topBar = if (showTopBar) {{
+    Scaffold(topBar = { if (showTopBar) {
         TopAppBar(
             title = {
                 Column {
@@ -84,7 +84,7 @@ fun OfflineArchiveManagementScreen(
                 }
             }
         )
-    }} else {{}}) { insets ->
+    } }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             if (searchQuery == null) OutlinedTextField(
                 value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),
