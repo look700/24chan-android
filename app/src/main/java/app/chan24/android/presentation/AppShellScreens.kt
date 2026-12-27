@@ -183,9 +183,6 @@ fun SettingsCategoryScreen(
     var catalogColumns by rememberSaveable { mutableIntStateOf(prefs.getInt("catalogColumns", 2).coerceIn(2, 4)) }
     var speedMenu by remember { mutableStateOf(false) }
     var backupStatus by rememberSaveable(category) { mutableStateOf<String?>(null) }
-    var storageConfirmation by rememberSaveable(category) { mutableStateOf<String?>(null) }
-    var storageBusy by remember { mutableStateOf(false) }
-    var storageStatus by rememberSaveable(category) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val exportBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -399,36 +396,6 @@ fun SettingsCategoryScreen(
                 else -> AboutContent()
             }
         }
-    }
-    storageConfirmation?.let { action ->
-        AlertDialog(
-            onDismissRequest = { if (!storageBusy) storageConfirmation = null },
-            title = { Text(if (action == "downloads") "Удалить все скачанные треды?" else "Сбросить отметки прочтения?") },
-            text = { Text(if (action == "downloads")
-                "Будут удалены офлайн-копии тредов и их локальные вложения. Закладки останутся."
-                else "Будут сброшены отметки прочтения и сохранённые позиции прокрутки для всех тредов.") },
-            confirmButton = {
-                TextButton(enabled = !storageBusy, onClick = {
-                    if (action == "downloads") {
-                        scope.launch {
-                            storageBusy = true
-                            runCatching { downloadManager.clearAll() }
-                                .onSuccess { storageStatus = "Все скачанные треды и загрузки удалены. Закладки сохранены." }
-                                .onFailure { storageStatus = it.localizedMessage ?: "Не удалось удалить скачанные треды." }
-                            storageBusy = false
-                            storageConfirmation = null
-                        }
-                    } else {
-                        threadLibraryStore.clearReadProgress()
-                        storageStatus = "Отметки прочтения и позиции прокрутки сброшены."
-                        storageConfirmation = null
-                    }
-                }) { Text("Подтвердить") }
-            },
-            dismissButton = {
-                TextButton(enabled = !storageBusy, onClick = { storageConfirmation = null }) { Text("Отмена") }
-            }
-        )
     }
     @Suppress("UNUSED_EXPRESSION") revision
 }
