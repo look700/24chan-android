@@ -173,6 +173,8 @@ fun SettingsCategoryScreen(
     val prefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
     val navigationState by navigationStore.state.collectAsStateWithLifecycle()
     val boardState by boardLibraryStore.state.collectAsStateWithLifecycle()
+    val contentFilterStore = remember(context) { ContentFilterStore.getInstance(context) }
+    val contentFilterState by contentFilterStore.state.collectAsStateWithLifecycle()
     var revision by remember { mutableIntStateOf(0) }
     var showOfflineArchives by rememberSaveable(category) { mutableStateOf(false) }
     var showMediaLibrarySettings by rememberSaveable(category) { mutableStateOf(false) }
@@ -315,7 +317,28 @@ fun SettingsCategoryScreen(
                     PreferenceInfo("Скрытие медиа убирает вложения из ленты, но оставляет доступ к галерее. Автообновление приостанавливается в режиме медленного соединения.")
                 }
                 "navigation" -> NavigationSettingsContent(navigationStore, boardLibraryStore, prefs)
-                "filters" -> ContentFilterSettingsContent(boardLibraryStore)
+                "filters" -> {
+                    PreferenceToggle("Скрывать доски 18+", bool("hideNSFW", false), { setBool("hideNSFW", it) })
+                    ContentFilterSettingsContent(boardLibraryStore)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    Text("Управление состоянием тредов", Modifier.padding(start = 16.dp, top = 8.dp),
+                        style = MaterialTheme.typography.titleSmall)
+                    TextButton(
+                        onClick = { contentFilterStore.clearCollapsedThreads() },
+                        enabled = contentFilterState.collapsedThreads.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Развернуть свёрнутые треды (${contentFilterState.collapsedThreads.size})")
+                    }
+                    TextButton(
+                        onClick = { contentFilterStore.clearHiddenThreads() },
+                        enabled = contentFilterState.hiddenThreads.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Вернуть скрытые треды (${contentFilterState.hiddenThreads.size})")
+                    }
+                    PreferenceInfo("Эти действия снимают только локальные отметки скрытия и сворачивания. Сами треды, закладки и скачанные архивы не удаляются.")
+                }
                 "privacy" -> {
                     PreferenceToggle("Медленное соединение", bool("slowConnection", false), {
                         setBool("slowConnection", it)
@@ -335,7 +358,7 @@ fun SettingsCategoryScreen(
                         if (!enabled || app.chan24.android.data.appLockAvailable(context)) setBool("appLock", enabled)
                         else android.widget.Toast.makeText(context, "На устройстве не настроена биометрия или блокировка экрана", android.widget.Toast.LENGTH_LONG).show()
                     })
-                    PreferenceToggle("Скрывать содержимое в списке приложений и запрещать снимки экрана", bool("privacyBlur", false), { setBool("privacyBlur", it) })
+                    PreferenceToggle("Скрывать содержимое в списке приложений и запрещать снимки экрана", bool("privacyBlur", true), { setBool("privacyBlur", it) })
                     PreferenceInfo("Блокировка запрашивает биометрию или код устройства при каждом возвращении в приложение. Защита экрана включает системный флаг FLAG_SECURE: содержимое не видно в списке недавних приложений, а скриншоты и запись экрана блокируются.")
                 }
                 "storage" -> {
