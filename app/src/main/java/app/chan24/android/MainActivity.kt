@@ -36,7 +36,7 @@ class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
     private var unlocking = false
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "privacyBlur") applyPrivacyShield()
+        if (key == "privacyBlur" || key == "hideOnCapture") applyPrivacyShield()
         if (key == "paranoia" && appPrefs.getBoolean("paranoia", false)) clearLocalTraces()
         if (key == "appLock" && !appPrefs.getBoolean("appLock", false)) locked = false
     }
@@ -68,9 +68,16 @@ class MainActivity : FragmentActivity() {
         ViewModelProvider(this, ThreadReaderViewModelFactory(boardId, number, threadRepository, offlineArchiveStore, myPostsStore))
             .get("reader:$boardId:$number", ThreadReaderViewModel::class.java)
 
-    /** FLAG_SECURE hides the app in the recents screen and blocks screenshots/screen capture. */
+    /** Hide the recents snapshot independently on Android 13+; FLAG_SECURE also blocks screenshots. */
     private fun applyPrivacyShield() {
-        if (appPrefs.getBoolean("privacyBlur", false)) {
+        val hideRecents = appPrefs.getBoolean("privacyBlur", true)
+        val hideOnCapture = appPrefs.getBoolean("hideOnCapture", false)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!hideRecents)
+        }
+        val secureWindow = hideOnCapture ||
+            (hideRecents && android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU)
+        if (secureWindow) {
             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
