@@ -433,6 +433,16 @@ private fun NavigationSettingsContent(
     var sectionRevision by remember { mutableIntStateOf(0) }
     val showBookmarks = remember(sectionRevision) { prefs.getBoolean("threadsShowBookmarks", true) }
     val showDownloaded = remember(sectionRevision) { prefs.getBoolean("threadsShowDownloaded", true) }
+    DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "threadsShowBookmarks" || key == "threadsShowDownloaded" ||
+                key == "historyShowHistory" || key == "historyShowMyPosts" || key == "historyShowReplies") {
+                sectionRevision++
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     Column(Modifier.fillMaxWidth()) {
         Text("Раздел «Доски»", Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
