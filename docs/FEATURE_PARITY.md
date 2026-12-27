@@ -91,8 +91,8 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [~] Branch/replies view and cycle-safe navigation are implemented; nested quote context and unavailable-reference detail remain.
 - [x] Toggle visibility of posts excluded by content filters without deleting their state.
 - [ ] Post likes/dislikes and board-specific reaction support.
-- [ ] Render country/board flags and user icons, including safe image loading.
-- [ ] Translation view with text chunking and host/web presentation.
+- [~] Author IDs, tripcodes, capcodes and country/board flags are shown; country flags use emoji and 4chan flag images/user icons remain.
+- [~] 4chan translation action opens Google Translate; native/system translation and in-app translated text presentation remain.
 - [~] Selectable/copyable post text and copy post link are being ported; share link and open in browser remain.
 - [~] Reply/quote, copy, copy-link and unhide actions are being ported to the post menu; bookmark, hide, author-filter shortcuts and full media actions remain.
 - [~] Thread-level actions: bookmark, download/offline, gallery and add-to-collection work; share/hide shortcuts remain.
@@ -120,10 +120,10 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [x] Disable history, clear accumulated history, hide the History tab, and stop recording new visits.
 - [~] Track successfully submitted 2ch posts and discover replies from loaded thread references; 4chan post-number tracking and background discovery remain.
 - [ ] Detect replies quoting user's posts.
-- [ ] Own-posts and replies screens with board/thread/post search.
-- [ ] Deep-link to the exact own post or reply.
-- [ ] Copy/share own-post links and remove individual tracking entries.
-- [ ] Clear own-post and reply tracking independently.
+- [x] Own-posts and replies screens with board/thread/post search.
+- [x] Open the exact own post or reply number from the tracking screens.
+- [~] Remove individual own-post/reply tracking entries; copy/share links remain.
+- [x] Clear own-post and reply tracking independently.
 
 ## 7. Filters and saved searches
 - [x] Simple hidden-word list with add/remove and catalog/thread integration.
@@ -131,8 +131,8 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [x] Plain substring and bounded safe regular-expression matching.
 - [x] Per-board rule scope and enable/disable state.
 - [x] Per-post exceptions to filters.
-- [ ] Filter authors by name, trip, poster ID, country, flag, and capcode.
-- [ ] Filter media by filename/path and type.
+- [x] Filter authors by name, trip, poster ID, country, flag, and capcode.
+- [x] Filter media by filename/path and type.
 - [~] Thread hide/collapse are separate; structured post filters and show/hide filtered posts are present, while manual per-post hide parity remains.
 - [x] Restore hidden threads and expand collapsed threads in bulk from filter settings.
 - [x] Saved catalog searches with board scope, persistent storage, deduplication and 50-item limit.
