@@ -318,7 +318,7 @@ fun SettingsCategoryScreen(
                 }
                 "navigation" -> NavigationSettingsContent(navigationStore, boardLibraryStore, prefs)
                 "filters" -> {
-                    PreferenceToggle("Скрывать доски 18+", bool("hideNSFW", false), { setBool("hideNSFW", it) })
+                    PreferenceToggle("Скрывать доски 18+", boardState.hideNsfw, boardLibraryStore::setHideNsfw)
                     ContentFilterSettingsContent(boardLibraryStore)
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     Text("Управление состоянием тредов", Modifier.padding(start = 16.dp, top = 8.dp),
