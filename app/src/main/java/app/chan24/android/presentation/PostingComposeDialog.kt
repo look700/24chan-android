@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import androidx.compose.foundation.horizontalScroll
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -73,6 +74,23 @@ private fun TwoChanPostingDialog(
     var name by rememberSaveable { mutableStateOf(context.getSharedPreferences("app-settings",0).getString("postName","") ?: "") }
         var subject by rememberSaveable { mutableStateOf("") }
     var comment by rememberSaveable { mutableStateOf(initialText) }
+    var commentSelection by remember { mutableStateOf(androidx.compose.ui.text.TextRange(initialText.length)) }
+    fun wrapSelection(open: String, close: String) {
+        val start = minOf(commentSelection.start, commentSelection.end).coerceIn(0, comment.length)
+        val end = maxOf(commentSelection.start, commentSelection.end).coerceIn(0, comment.length)
+        comment = comment.substring(0, start) + open + comment.substring(start, end) + close + comment.substring(end)
+        commentSelection = if (start == end) androidx.compose.ui.text.TextRange(start + open.length)
+        else androidx.compose.ui.text.TextRange(start + open.length, end + open.length)
+    }
+    fun quoteLines() {
+        val start = minOf(commentSelection.start, commentSelection.end).coerceIn(0, comment.length)
+        val end = maxOf(commentSelection.start, commentSelection.end).coerceIn(0, comment.length)
+        val lineStart = comment.lastIndexOf('\n', (start - 1).coerceAtLeast(0)).let { if (start == 0 || it < 0) 0 else it + 1 }
+        val block = comment.substring(lineStart, end)
+        val quoted = block.split('\n').joinToString("\n") { if (it.startsWith(">")) it else ">$it" }
+        comment = comment.substring(0, lineStart) + quoted + comment.substring(end)
+        commentSelection = androidx.compose.ui.text.TextRange(lineStart + quoted.length)
+    }
     var sage by rememberSaveable { mutableStateOf(false) }
     var opMark by rememberSaveable { mutableStateOf(false) }
     var files by remember { mutableStateOf(emptyList<PostingAttachment>()) }
@@ -295,12 +313,23 @@ private fun TwoChanPostingDialog(
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     if(thread==0) OutlinedTextField(subject,{subject=it},Modifier.fillMaxWidth(),label={Text("Тема (необязательно)")},singleLine=true)
-                    OutlinedTextField(comment,{comment=it},Modifier.fillMaxWidth().heightIn(min=160.dp),label={Text("Комментарий")})
-                    Text(comment.length.toString()+" / 15000",style=MaterialTheme.typography.labelSmall)
-                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        listOf("[b]" to "[/b]","[i]" to "[/i]","[u]" to "[/u]","[spoiler]" to "[/spoiler]").forEach { (a,b) ->
-                            OutlinedButton(onClick={comment += a+b},contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)) { Text(a.removePrefix("[").removeSuffix("]")) }
-                        }
+                    OutlinedTextField(androidx.compose.ui.text.input.TextFieldValue(comment, commentSelection),{ comment=it.text; commentSelection=it.selection },Modifier.fillMaxWidth().heightIn(min=160.dp),label={Text("Комментарий")})
+                    val totalBytes = files.sumOf { it.bytes.size.toLong() }
+                    Text(
+                        "${comment.length} / 15000 · файлов ${files.size} / 4 · ${"%.1f".format(totalBytes / 1048576.0)} / 40 МБ",
+                        style=MaterialTheme.typography.labelSmall,
+                        color = if (comment.length > 15000 || totalBytes > 40L * 1048576) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        val padding = PaddingValues(horizontal=10.dp,vertical=4.dp)
+                        OutlinedButton(onClick={wrapSelection("[b]","[/b]")},contentPadding=padding) { Text("B",fontWeight=androidx.compose.ui.text.font.FontWeight.Bold) }
+                        OutlinedButton(onClick={wrapSelection("[i]","[/i]")},contentPadding=padding) { Text("I",fontStyle=androidx.compose.ui.text.font.FontStyle.Italic) }
+                        OutlinedButton(onClick={wrapSelection("[u]","[/u]")},contentPadding=padding) { Text("U",textDecoration=androidx.compose.ui.text.style.TextDecoration.Underline) }
+                        OutlinedButton(onClick={wrapSelection("[s]","[/s]")},contentPadding=padding) { Text("S",textDecoration=androidx.compose.ui.text.style.TextDecoration.LineThrough) }
+                        OutlinedButton(onClick={wrapSelection("[spoiler]","[/spoiler]")},contentPadding=padding) { Text("Спойлер") }
+                        OutlinedButton(onClick={wrapSelection("[sup]","[/sup]")},contentPadding=padding) { Text("x²") }
+                        OutlinedButton(onClick={wrapSelection("[sub]","[/sub]")},contentPadding=padding) { Text("x₂") }
+                        OutlinedButton(onClick={quoteLines()},contentPadding=padding) { Text(">") }
                     }
                     OutlinedTextField(name,{name=it},Modifier.fillMaxWidth(),label={Text("Имя (необязательно)")},singleLine=true)
                     if(thread>0) Row { Checkbox(opMark,{opMark=it}); Text("ОП треда",Modifier.padding(top=12.dp)) }
@@ -352,6 +381,7 @@ private fun TwoChanPostingDialog(
                         runCatching { persistDraftNow() }.onFailure { message = it.localizedMessage }
                         if(uncertain) { message="Сначала подтвердите, что предыдущего поста нет."; return@launch }
                         if(comment.isBlank() && files.isEmpty()) { message="Добавьте текст или вложение."; return@launch }
+                        if(comment.length > 15000) { message="Комментарий длиннее 15000 символов."; return@launch }
                         val start=captcha
                         when(start) {
                             is PostingCaptchaStart.Captcha -> { captchaVisible=true }
