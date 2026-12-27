@@ -49,7 +49,7 @@ class MainActivity : FragmentActivity() {
     private val boardLibraryStore by lazy { BoardLibraryStore(applicationContext) }
     private val combinedCatalogStore by lazy { CombinedCatalogStore.getInstance(applicationContext) }
     private val threadLibraryStore by lazy { ThreadLibraryStore(applicationContext) }
-    private val threadCollectionsStore by lazy { ThreadCollectionsStore(applicationContext) }
+    private val threadCollectionsStore by lazy { ThreadCollectionsStore.getInstance(applicationContext) }
     private val savedMediaStore by lazy { SavedMediaStore.getInstance(applicationContext) }
     private val offlineArchiveStore by lazy { OfflineArchiveStore.getInstance(applicationContext) }
     private val offlineDownloadManager by lazy {
