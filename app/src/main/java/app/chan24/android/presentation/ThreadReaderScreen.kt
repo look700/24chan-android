@@ -128,6 +128,7 @@ fun ThreadReaderScreen(
     var showCollectionPicker by remember { mutableStateOf(false) }
     var showCreateCollection by remember { mutableStateOf(false) }
     var newCollectionName by rememberSaveable { mutableStateOf("") }
+    var collectionError by remember { mutableStateOf<String?>(null) }
     val ownPostNumbers = remember(myPosts.entries, state.boardId, state.threadNumber) {
         myPosts.entries.asSequence().filter { it.boardId == state.boardId && it.threadNumber == state.threadNumber }
             .map { it.number }.toSet()
@@ -291,6 +292,7 @@ fun ThreadReaderScreen(
                         })
                         DropdownMenuItem(text = { Text("Добавить в подборку") }, onClick = {
                             readerMenuExpanded = false
+                            collectionError = null
                             showCollectionPicker = true
                         })
                         val lastReadNumber = if (paranoia) 0 else library.readProgress[progressKey] ?: 0
@@ -507,6 +509,7 @@ fun ThreadReaderScreen(
             confirmButton = {
                 TextButton(onClick = {
                     newCollectionName = ""
+                    collectionError = null
                     showCollectionPicker = false
                     showCreateCollection = true
                 }) { Text("Создать подборку") }
@@ -518,10 +521,11 @@ fun ThreadReaderScreen(
         AlertDialog(
             onDismissRequest = { showCreateCollection = false },
             title = { Text("Новая подборка") },
-            text = { OutlinedTextField(newCollectionName, { newCollectionName = it }, singleLine = true, label = { Text("Название") }) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { OutlinedTextField(newCollectionName, { newCollectionName = it; collectionError = null }, singleLine = true, label = { Text("Название") }); collectionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } } },
             confirmButton = {
                 TextButton(onClick = {
-                    threadCollectionsStore.create(newCollectionName)?.let { id ->
+                    val id = threadCollectionsStore.create(newCollectionName)
+                    if (id != null) {
                         threadCollectionsStore.addThread(
                             id,
                             state.boardId,
@@ -529,7 +533,7 @@ fun ThreadReaderScreen(
                             state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}"
                         )
                         showCreateCollection = false
-                    }
+                    } else collectionError = "Введите уникальное непустое название (до 40 символов)."
                 }) { Text("Создать") }
             },
             dismissButton = { TextButton(onClick = { showCreateCollection = false }) { Text("Отмена") } }
