@@ -191,7 +191,7 @@ class ThreadLibraryStore(context: Context) {
     private val settings = context.applicationContext.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
     private val navigationSettings = context.applicationContext.getSharedPreferences("app-navigation", Context.MODE_PRIVATE)
     /** Paranoia mode: no history, visit marks, read marks or scroll positions are recorded. */
-    private fun paranoia() = settings.getBoolean("paranoia", false)
+    private fun paranoia() = settings.getBoolean("paranoia", false) || settings.getBoolean("paranoia_cleanup_pending", false)
     private val lock = Any()
     private val mutableState = MutableStateFlow(readState())
     val state = mutableState.asStateFlow()
