@@ -358,8 +358,9 @@ fun SettingsCategoryScreen(
                         if (!enabled || app.chan24.android.data.appLockAvailable(context)) setBool("appLock", enabled)
                         else android.widget.Toast.makeText(context, "На устройстве не настроена биометрия или блокировка экрана", android.widget.Toast.LENGTH_LONG).show()
                     })
-                    PreferenceToggle("Скрывать содержимое в списке приложений и запрещать снимки экрана", bool("privacyBlur", true), { setBool("privacyBlur", it) })
-                    PreferenceInfo("Блокировка запрашивает биометрию или код устройства при каждом возвращении в приложение. Защита экрана включает системный флаг FLAG_SECURE: содержимое не видно в списке недавних приложений, а скриншоты и запись экрана блокируются.")
+                    PreferenceToggle("Скрывать содержимое в списке приложений", bool("privacyBlur", true), { setBool("privacyBlur", it) })
+                    PreferenceToggle("Защищать экран от скриншотов и записи", bool("hideOnCapture", false), { setBool("hideOnCapture", it) })
+                    PreferenceInfo("Блокировка запрашивает биометрию или код устройства при каждом возвращении в приложение. На Android 13 и новее скрытие снимка в списке приложений не блокирует обычные скриншоты. Защита от захвата использует FLAG_SECURE и блокирует скриншоты и запись экрана. На Android 12 и старше для скрытия снимка в списке приложений также требуется FLAG_SECURE.")
                 }
                 "storage" -> {
                     if (showOfflineArchives) {
