@@ -49,6 +49,7 @@ class MainActivity : FragmentActivity() {
     private val boardLibraryStore by lazy { BoardLibraryStore(applicationContext) }
     private val combinedCatalogStore by lazy { CombinedCatalogStore.getInstance(applicationContext) }
     private val threadLibraryStore by lazy { ThreadLibraryStore(applicationContext) }
+    private val threadCollectionsStore by lazy { ThreadCollectionsStore(applicationContext) }
     private val savedMediaStore by lazy { SavedMediaStore.getInstance(applicationContext) }
     private val offlineArchiveStore by lazy { OfflineArchiveStore.getInstance(applicationContext) }
     private val offlineDownloadManager by lazy {
@@ -158,6 +159,7 @@ class MainActivity : FragmentActivity() {
             var selectedBoard by rememberSaveable(stateSaver = boardStateSaver) { mutableStateOf<Board?>(null) }
             var selectedThread by rememberSaveable { mutableIntStateOf(0) }
             var settingsCategory by rememberSaveable { mutableStateOf<String?>(null) }
+            var showThreadCollections by rememberSaveable { mutableStateOf(false) }
             var returnToFavoritesFeed by rememberSaveable { mutableStateOf(false) }
             var boardReselectionSignal by rememberSaveable { mutableIntStateOf(0) }
             var favoritesReselectionSignal by rememberSaveable { mutableIntStateOf(0) }
@@ -184,6 +186,7 @@ class MainActivity : FragmentActivity() {
                 selectedTab = AppTab.BOARDS
                 returnToFavoritesFeed = false
                 settingsCategory = null
+                showThreadCollections = false
             }
 
             val openMyPost: (String, Int, Int, String) -> Unit = { boardId, number, targetPost, title ->
@@ -192,8 +195,9 @@ class MainActivity : FragmentActivity() {
             }
 
             val inReader = selectedThread > 0
-            BackHandler(enabled = settingsCategory != null || inReader || selectedBoard != null) {
+            BackHandler(enabled = showThreadCollections || settingsCategory != null || inReader || selectedBoard != null) {
                 when {
+                    showThreadCollections -> showThreadCollections = false
                     settingsCategory != null -> settingsCategory = null
                     inReader -> {
                         selectedThread = 0
@@ -221,6 +225,7 @@ class MainActivity : FragmentActivity() {
                                                     selectedThread = 0
                                                     returnToFavoritesFeed = false
                                                     settingsCategory = null
+                                                    showThreadCollections = false
                                                 }
                                             } else {
                                                 selectedTab = tab
@@ -228,6 +233,7 @@ class MainActivity : FragmentActivity() {
                                                 selectedThread = 0
                                                 returnToFavoritesFeed = false
                                                 settingsCategory = null
+                                                showThreadCollections = false
                                             }
                                         },
                                         icon = { androidx.compose.material3.Icon(tabIcon(tab), contentDescription = tab.title) },
@@ -243,6 +249,7 @@ class MainActivity : FragmentActivity() {
                         val board = selectedBoard
                         // Keep rememberSaveable and list scroll state of every screen while it is not on top (iOS keeps a NavigationStack per tab).
                         val screenKey = when {
+                            showThreadCollections -> "threadCollections"
                             settingsCategory != null -> "settings:$settingsCategory"
                             board != null && selectedThread > 0 -> "reader:${board.id}:$selectedThread"
                             board != null -> "catalog:${board.id}"
@@ -250,6 +257,15 @@ class MainActivity : FragmentActivity() {
                         }
                         saveableStateHolder.SaveableStateProvider(screenKey) {
                         when {
+                            showThreadCollections -> ThreadCollectionsScreen(
+                                collectionsStore = threadCollectionsStore,
+                                threadLibraryStore = threadLibraryStore,
+                                onBack = { showThreadCollections = false },
+                                onOpenThread = { boardId, number, title ->
+                                    showThreadCollections = false
+                                    openLibraryThread(boardId, number, title)
+                                }
+                            )
                             settingsCategory != null -> SettingsCategoryScreen(
                                 category = settingsCategory!!,
                                 onBack = { settingsCategory = null },
@@ -272,6 +288,7 @@ class MainActivity : FragmentActivity() {
                                     libraryStore = threadLibraryStore,
                                     savedMediaStore = savedMediaStore,
                                     offlineDownloadManager = offlineDownloadManager,
+                                    threadCollectionsStore = threadCollectionsStore,
                                     onBack = {
                                         selectedThread = 0
                                         if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
@@ -340,7 +357,9 @@ class MainActivity : FragmentActivity() {
                                     archiveStore = offlineArchiveStore,
                                     downloadManager = offlineDownloadManager,
                                     myPostsStore = myPostsStore,
-                                    onOpenMyPost = openMyPost
+                                    onOpenMyPost = openMyPost,
+                                    collectionsStore = threadCollectionsStore,
+                                    onOpenCollections = { showThreadCollections = true }
                                 )
                                 AppTab.HISTORY -> ThreadLibraryScreen(
                                     threadLibraryStore,
@@ -350,7 +369,8 @@ class MainActivity : FragmentActivity() {
                                     initialSection = "HISTORY",
                                     showSectionTabs = false,
                                     myPostsStore = myPostsStore,
-                                    onOpenMyPost = openMyPost
+                                    onOpenMyPost = openMyPost,
+                                    collectionsStore = threadCollectionsStore
                                 )
                                 AppTab.SETTINGS -> SettingsHomeScreen(
                                     onOpenCategory = { settingsCategory = it }
