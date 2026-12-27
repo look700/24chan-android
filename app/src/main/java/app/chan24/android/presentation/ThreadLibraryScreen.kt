@@ -53,7 +53,7 @@ fun ThreadLibraryScreen(
     var newFolderName by rememberSaveable { mutableStateOf("") }
     var folderError by remember { mutableStateOf<String?>(null) }
     var selectingBookmarks by rememberSaveable { mutableStateOf(false) }
-    var selectedBookmarkIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var selectedBookmarkIds by remember { mutableStateOf(emptySet<String>()) }
     var confirmClearBookmarks by remember { mutableStateOf(false) }
     var confirmDeleteSelected by remember { mutableStateOf(false) }
     var folderMenuExpanded by remember { mutableStateOf(false) }
@@ -63,10 +63,17 @@ fun ThreadLibraryScreen(
     var renamedFolderName by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
     val appSettings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
-    var sortMode by remember { mutableIntStateOf(
-        context.getSharedPreferences("thread-library-ui", android.content.Context.MODE_PRIVATE)
-            .getInt("bookmark_sort", 0).coerceIn(0, 2)
-    ) }
+    var sortMode by remember { mutableIntStateOf(appSettings.getInt("openThreadSort", 0).coerceIn(0, 2)) }
+    var sectionSettingsRevision by remember { mutableIntStateOf(0) }
+    DisposableEffect(appSettings) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "threadsShowBookmarks" || key == "threadsShowDownloaded") sectionSettingsRevision++
+        }
+        appSettings.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { appSettings.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val showBookmarksSection = remember(sectionSettingsRevision) { appSettings.getBoolean("threadsShowBookmarks", true) }
+    val showDownloadedSection = remember(sectionSettingsRevision) { appSettings.getBoolean("threadsShowDownloaded", true) }
     var privacyRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(appSettings) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -121,8 +128,17 @@ fun ThreadLibraryScreen(
     }
     LaunchedEffect(section, paranoia) { checkBookmarks(force = false) }
     LaunchedEffect(sortMode) {
-        context.getSharedPreferences("thread-library-ui", android.content.Context.MODE_PRIVATE)
-            .edit().putInt("bookmark_sort", sortMode).apply()
+        appSettings.edit().putInt("openThreadSort", sortMode).apply()
+    }
+    LaunchedEffect(showBookmarksSection, showDownloadedSection) {
+        if (!showBookmarksSection && !showDownloadedSection) {
+            appSettings.edit().putBoolean("threadsShowBookmarks", true).apply()
+            section = ThreadLibrarySection.BOOKMARKS
+        } else if (section == ThreadLibrarySection.BOOKMARKS && !showBookmarksSection) {
+            section = ThreadLibrarySection.DOWNLOADED
+        } else if (section == ThreadLibrarySection.DOWNLOADED && !showDownloadedSection) {
+            section = ThreadLibrarySection.BOOKMARKS
+        }
     }
     LaunchedEffect(state.bookmarks) {
         selectedBookmarkIds = selectedBookmarkIds.intersect(state.bookmarks.mapTo(mutableSetOf()) { it.id })
@@ -258,7 +274,7 @@ fun ThreadLibraryScreen(
         )
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            if (showSectionTabs) TabRow(
+            if (showSectionTabs && showBookmarksSection && showDownloadedSection) TabRow(
                 selectedTabIndex = if (section == ThreadLibrarySection.BOOKMARKS) 0 else 1,
             ) {
                 Tab(
@@ -269,7 +285,7 @@ fun ThreadLibraryScreen(
                 Tab(
                     selected = section == ThreadLibrarySection.DOWNLOADED,
                     onClick = { section = ThreadLibrarySection.DOWNLOADED },
-                    text = { Text("Скачанные треды") }
+                    text = { Text("Скачанные") }
                 )
             }
             if (showSectionTabs || section == ThreadLibrarySection.HISTORY) OutlinedTextField(

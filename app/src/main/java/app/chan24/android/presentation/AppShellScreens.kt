@@ -314,7 +314,7 @@ fun SettingsCategoryScreen(
                     PreferenceToggle("Скрывать медиа при чтении", bool("readingHideMedia", false), { setBool("readingHideMedia", it) })
                     PreferenceInfo("Скрытие медиа убирает вложения из ленты, но оставляет доступ к галерее. Автообновление приостанавливается в режиме медленного соединения.")
                 }
-                "navigation" -> NavigationSettingsContent(navigationStore, boardLibraryStore)
+                "navigation" -> NavigationSettingsContent(navigationStore, boardLibraryStore, prefs)
                 "filters" -> ContentFilterSettingsContent(boardLibraryStore)
                 "privacy" -> {
                     PreferenceToggle("Медленное соединение", bool("slowConnection", false), {
@@ -399,9 +399,15 @@ private suspend fun readBackupFile(context: android.content.Context, uri: androi
     }
 
 @Composable
-private fun NavigationSettingsContent(store: AppNavigationStore, boardLibraryStore: BoardLibraryStore) {
+private fun NavigationSettingsContent(
+    store: AppNavigationStore,
+    boardLibraryStore: BoardLibraryStore,
+    prefs: android.content.SharedPreferences
+) {
     val state by store.state.collectAsStateWithLifecycle()
     val boardState by boardLibraryStore.state.collectAsStateWithLifecycle()
+    val showBookmarks = prefs.getBoolean("threadsShowBookmarks", true)
+    val showDownloaded = prefs.getBoolean("threadsShowDownloaded", true)
     Column(Modifier.fillMaxWidth()) {
         Text("Раздел «Доски»", Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -417,6 +423,16 @@ private fun NavigationSettingsContent(store: AppNavigationStore, boardLibrarySto
             enabled = boardState.showFavoritesCatalog || boardState.showFavoritesBoards || boardState.showFavoriteGroups)
         PreferenceToggle("Группы досок", boardState.showFavoriteGroups, { boardLibraryStore.setFavoriteSectionVisible("groups", it) },
             enabled = boardState.showFavoriteGroups || boardState.showFavoritesBoards || boardState.showFavoritesCatalog)
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        Text("Разделы «Треды»", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
+            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        PreferenceToggle("Закладки", showBookmarks, { enabled ->
+            prefs.edit().putBoolean("threadsShowBookmarks", enabled).apply()
+        }, enabled = !showBookmarks || showDownloaded)
+        PreferenceToggle("Скачанные треды", showDownloaded, { enabled ->
+            prefs.edit().putBoolean("threadsShowDownloaded", enabled).apply()
+        }, enabled = !showDownloaded || showBookmarks)
+        PreferenceInfo("Вкладка «Треды» должна содержать хотя бы один внутренний раздел. Если оставить только один, переключатель разделов автоматически скроется.")
         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
 
         PreferenceToggle("Автоматически скрывать нижнюю панель в открытом треде",
