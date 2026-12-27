@@ -156,7 +156,8 @@ class OfflineArchiveStore(context: Context) {
                     .distinctBy { MediaUrlResolver.resolve(entry.boardId, it.path)?.toString() ?: it.path }
                 val missing = mediaFiles.count { media ->
                     val url = MediaUrlResolver.resolve(entry.boardId, media.path)
-                    url == null || !mediaFile(url.toString(), media.path).isFile
+                    url == null || (!mediaFile(url.toString(), media.path).isFile ||
+                        mediaFile(url.toString(), media.path).length() !in 1..MAX_MEDIA_BYTES.toLong())
                 }
                 val bytes = file.length() + (keys ?: emptySet()).sumOf { key ->
                     mediaFile(key, "").takeIf { it.isFile }?.length() ?: 0L
@@ -181,7 +182,8 @@ class OfflineArchiveStore(context: Context) {
                     .distinctBy { MediaUrlResolver.resolve(snapshot.boardId, it.path)?.toString() ?: it.path }
                 val missing = mediaFiles.count { media ->
                     val url = MediaUrlResolver.resolve(snapshot.boardId, media.path)
-                    url == null || !mediaFile(url.toString(), media.path).isFile
+                    url == null || (!mediaFile(url.toString(), media.path).isFile ||
+                        mediaFile(url.toString(), media.path).length() !in 1..MAX_MEDIA_BYTES.toLong())
                 }
                 val title = json.optString("archiveTitle").ifBlank {
                     snapshot.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №" + snapshot.threadNumber

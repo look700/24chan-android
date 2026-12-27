@@ -197,8 +197,7 @@ fun ThreadLibraryScreen(
                 if (section == ThreadLibrarySection.BOOKMARKS) {
                     if (selectingBookmarks) {
                         Box {
-                            TextButton(onClick = { folderMenuExpanded = true },
-                                enabled = selectedBookmarkIds.isNotEmpty()) { Text("Действия") }
+                            TextButton(onClick = { folderMenuExpanded = true }) { Text("Действия") }
                             DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
                                 DropdownMenuItem(text = { Text("Выбрать все на экране") }, onClick = {
                                     selectedBookmarkIds = visibleBookmarks.mapTo(mutableSetOf()) { it.id }
@@ -440,12 +439,16 @@ fun ThreadLibraryScreen(
             onDismissRequest = { folderToRename = null },
             title = { Text("Переименовать папку") },
             text = {
-                OutlinedTextField(value = renamedFolderName, onValueChange = { renamedFolderName = it },
-                    singleLine = true, label = { Text("Название папки") })
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(value = renamedFolderName, onValueChange = { renamedFolderName = it },
+                        singleLine = true, label = { Text("Название папки") })
+                    folderError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
                     if (store.renameFolder(folder.id, renamedFolderName)) {
+                        folderError = null
                         folderToRename = null
                     } else {
                         folderError = "Название должно быть непустым и уникальным"
