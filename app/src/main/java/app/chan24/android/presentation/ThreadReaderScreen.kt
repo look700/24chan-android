@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -30,6 +31,7 @@ import android.net.Uri
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -107,6 +109,9 @@ fun ThreadReaderScreen(
     val topBarScrollBehavior = if (hideTopBar) TopAppBarDefaults.enterAlwaysScrollBehavior() else null
     val archivePreparing = offlineDownloadManager.isPreparing(state.boardId, state.threadNumber)
     val progressKey = "${state.boardId}/${state.threadNumber}"
+    // "N новых" capsule (iOS ThreadVM.newCount/firstNew): posts after the read mark that existed when the thread was opened.
+    val readAtOpen = remember(progressKey) { if (paranoia) 0 else library.readProgress[progressKey] ?: 0 }
+    var seenMax by remember(progressKey) { mutableIntStateOf(readAtOpen) }
     val mediaItems = remember(state.posts) {
         state.posts.flatMap { post ->
             post.files.map { ThreadMediaItem(post.number, it) }
@@ -228,7 +233,7 @@ fun ThreadReaderScreen(
 
     LaunchedEffect(query) { searchIndex = 0 }
 
-    LaunchedEffect(state.posts, query) {
+    LaunchedEffect(visiblePosts, query) {
         if (query.isNotBlank()) return@LaunchedEffect
         snapshotFlow {
             val visibleItems = listState.layoutInfo.visibleItemsInfo
@@ -236,10 +241,11 @@ fun ThreadReaderScreen(
         }
             .distinctUntilChanged()
             .collect { (firstIndex, lastIndex) ->
-                state.posts.getOrNull(lastIndex)?.let { post ->
+                visiblePosts.getOrNull(lastIndex)?.let { post ->
                     libraryStore.markRead(state.boardId, state.threadNumber, post.number)
+                    if (post.number > seenMax) seenMax = post.number
                 }
-                state.posts.getOrNull(firstIndex)?.let { post ->
+                visiblePosts.getOrNull(firstIndex)?.let { post ->
                     libraryStore.setScrollPosition(state.boardId, state.threadNumber, post.number)
                 }
             }
@@ -445,6 +451,27 @@ fun ThreadReaderScreen(
                             }
                         }
                     )
+                }
+            }
+            val freshPosts = remember(state.posts, readAtOpen) { if (readAtOpen > 0) state.posts.filter { it.number > readAtOpen } else emptyList() }
+            val firstNew = freshPosts.firstOrNull()?.number
+            if (firstNew != null && seenMax < firstNew) {
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = 16.dp)
+                        .clickable {
+                            val index = visiblePosts.indexOfFirst { it.number >= firstNew }
+                            if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
+                        },
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 3.dp,
+                    shadowElevation = 4.dp
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("${freshPosts.size} новых", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
             FastScrollThumb(listState, visiblePosts.size, label = { index ->
