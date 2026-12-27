@@ -492,16 +492,18 @@ fun ThreadReaderScreen(
                     if (threadCollections.isEmpty()) {
                         Text("Подборок пока нет. Создайте первую подборку.")
                     } else {
-                        threadCollections.forEach { collection ->
-                            TextButton(onClick = {
-                                threadCollectionsStore.addThread(
-                                    collection.id,
-                                    state.boardId,
-                                    state.threadNumber,
-                                    state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}"
-                                )
-                                showCollectionPicker = false
-                            }, modifier = Modifier.fillMaxWidth()) { Text(collection.name) }
+                        LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                            items(threadCollections, key = { it.id }) { collection ->
+                                TextButton(onClick = {
+                                    threadCollectionsStore.addThread(
+                                        collection.id,
+                                        state.boardId,
+                                        state.threadNumber,
+                                        state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}"
+                                    )
+                                    showCollectionPicker = false
+                                }, modifier = Modifier.fillMaxWidth()) { Text(collection.name) }
+                            }
                         }
                     }
                 }
