@@ -676,7 +676,9 @@ private fun Media3PlayerPage(
             }
             exoPlayer.addListener(listener)
             onDispose {
-                if (!paranoiaMode && item.file.kind != MediaKind.AUDIO) {
+                if (!settings.getBoolean("paranoia", false) &&
+                    !settings.getBoolean("paranoia_cleanup_pending", false) &&
+                    item.file.kind != MediaKind.AUDIO) {
                     val duration = exoPlayer.duration
                     val position = exoPlayer.currentPosition
                     if (duration >= 60_000L && position > 3_000L && position < duration - 5_000L) {
