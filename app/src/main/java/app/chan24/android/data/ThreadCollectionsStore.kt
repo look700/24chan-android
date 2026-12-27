@@ -6,6 +6,7 @@ import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
+import java.util.Locale
 
 data class ThreadCollectionThread(
     val boardId: String,
@@ -33,7 +34,7 @@ internal object ThreadCollectionReducer {
         createdAt: Long
     ): List<ThreadCollection>? {
         val name = normalizeName(rawName) ?: return null
-        if (collections.any { it.name.equals(name, ignoreCase = true) }) return null
+        if (collections.any { it.id == id || it.name.equals(name, ignoreCase = true) }) return null
         return collections + ThreadCollection(id, name, emptyList(), createdAt)
     }
 
@@ -81,7 +82,7 @@ internal object ThreadCollectionReducer {
         val ids = mutableSetOf<String>()
         return collections.mapNotNull { collection ->
             val name = normalizeName(collection.name) ?: return@mapNotNull null
-            if (!ids.add(collection.id) || !names.add(name.lowercase())) return@mapNotNull null
+            if (collection.id.isBlank() || !ids.add(collection.id) || !names.add(name.lowercase(Locale.ROOT))) return@mapNotNull null
             val threads = collection.threads.filter {
                 ThreadLibraryReducer.isValidThread(it.boardId, it.number)
             }.distinctBy { it.id }
