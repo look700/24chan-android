@@ -52,8 +52,21 @@ fun ThreadLibraryScreen(
     var showCreateFolder by remember { mutableStateOf(false) }
     var newFolderName by rememberSaveable { mutableStateOf("") }
     var folderError by remember { mutableStateOf<String?>(null) }
+    var selectingBookmarks by rememberSaveable { mutableStateOf(false) }
+    var selectedBookmarkIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var confirmClearBookmarks by remember { mutableStateOf(false) }
+    var confirmDeleteSelected by remember { mutableStateOf(false) }
+    var folderMenuExpanded by remember { mutableStateOf(false) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var pendingFolderDelete by remember { mutableStateOf<String?>(null) }
+    var folderToRename by remember { mutableStateOf<app.chan24.android.data.BookmarkFolder?>(null) }
+    var renamedFolderName by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
     val appSettings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    var sortMode by remember { mutableIntStateOf(
+        context.getSharedPreferences("thread-library-ui", android.content.Context.MODE_PRIVATE)
+            .getInt("bookmark_sort", 0).coerceIn(0, 2)
+    ) }
     var privacyRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(appSettings) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -107,9 +120,20 @@ fun ThreadLibraryScreen(
         }
     }
     LaunchedEffect(section, paranoia) { checkBookmarks(force = false) }
+    LaunchedEffect(sortMode) {
+        context.getSharedPreferences("thread-library-ui", android.content.Context.MODE_PRIVATE)
+            .edit().putInt("bookmark_sort", sortMode).apply()
+    }
+    LaunchedEffect(state.bookmarks) {
+        selectedBookmarkIds = selectedBookmarkIds.intersect(state.bookmarks.mapTo(mutableSetOf()) { it.id })
+    }
+    LaunchedEffect(search, selectedFolder, section) {
+        selectingBookmarks = false
+        selectedBookmarkIds = emptySet()
+    }
 
     val query = search.trim()
-    val visibleBookmarks = remember(state.bookmarks, state.folderAssignments, selectedFolder, query) {
+    val filteredBookmarks = remember(state.bookmarks, state.folderAssignments, selectedFolder, query) {
         state.bookmarks.filter { bookmark ->
             val assigned = state.folderAssignments[bookmark.id]
             val folderMatches = when (selectedFolder) {
@@ -118,8 +142,12 @@ fun ThreadLibraryScreen(
                 else -> assigned == selectedFolder
             }
             folderMatches && (query.isEmpty() || bookmark.title.contains(query, true) ||
-                bookmark.boardId.contains(query, true) || bookmark.number.toString().contains(query))
+                bookmark.boardId.contains(query, true) || threadBoardLabel(bookmark.boardId).contains(query, true) ||
+                bookmark.number.toString().contains(query))
         }
+    }
+    val visibleBookmarks = remember(filteredBookmarks, sortMode) {
+        ThreadLibraryReducer.sortedBookmarks(filteredBookmarks, sortMode)
     }
     val visibleHistory = remember(state.history, query) {
         state.history.filter { entry ->
@@ -147,7 +175,82 @@ fun ThreadLibraryScreen(
             navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
             actions = {
                 if (section == ThreadLibrarySection.BOOKMARKS) {
-                    TextButton(onClick = { showCreateFolder = true; folderError = null }) { Text("Новая папка") }
+                    if (selectingBookmarks) {
+                        Box {
+                            TextButton(onClick = { folderMenuExpanded = true },
+                                enabled = selectedBookmarkIds.isNotEmpty()) { Text("Действия") }
+                            DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
+                                DropdownMenuItem(text = { Text("Выбрать все на экране") }, onClick = {
+                                    selectedBookmarkIds = visibleBookmarks.mapTo(mutableSetOf()) { it.id }
+                                    folderMenuExpanded = false
+                                })
+                                DropdownMenuItem(text = { Text("Снять выделение") }, enabled = selectedBookmarkIds.isNotEmpty(), onClick = {
+                                    selectedBookmarkIds = emptySet(); folderMenuExpanded = false
+                                })
+                                HorizontalDivider()
+                                DropdownMenuItem(text = { Text("Без папки") }, onClick = {
+                                    store.assignBookmarks(selectedBookmarkIds, null)
+                                    selectingBookmarks = false; selectedBookmarkIds = emptySet(); folderMenuExpanded = false
+                                })
+                                state.folders.forEach { folder ->
+                                    DropdownMenuItem(text = { Text("В папку: ${folder.name}") }, onClick = {
+                                        store.assignBookmarks(selectedBookmarkIds, folder.id)
+                                        selectedFolder = folder.id
+                                        selectingBookmarks = false; selectedBookmarkIds = emptySet(); folderMenuExpanded = false
+                                    })
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(text = { Text("Удалить выбранные") }, enabled = selectedBookmarkIds.isNotEmpty(), onClick = {
+                                    confirmDeleteSelected = true; folderMenuExpanded = false
+                                })
+                            }
+                        }
+                        TextButton(onClick = { selectingBookmarks = false; selectedBookmarkIds = emptySet() }) { Text("Готово") }
+                    } else {
+                        Box {
+                            TextButton(onClick = { folderMenuExpanded = true }) { Text("Папки") }
+                            DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
+                                DropdownMenuItem(text = { Text("Все закладки") }, onClick = {
+                                    selectedFolder = "all"; folderMenuExpanded = false
+                                })
+                                DropdownMenuItem(text = { Text("Без папки") }, onClick = {
+                                    selectedFolder = "unfiled"; folderMenuExpanded = false
+                                })
+                                state.folders.forEach { folder ->
+                                    DropdownMenuItem(text = { Text(folder.name) }, onClick = {
+                                        selectedFolder = folder.id; folderMenuExpanded = false
+                                    })
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(text = { Text("Создать папку") }, onClick = {
+                                    showCreateFolder = true; folderError = null; folderMenuExpanded = false
+                                })
+                                state.folders.forEach { folder ->
+                                    DropdownMenuItem(text = { Text("Переименовать: ${folder.name}") }, onClick = {
+                                        folderToRename = folder; renamedFolderName = folder.name; folderMenuExpanded = false
+                                    })
+                                    DropdownMenuItem(text = { Text("Удалить папку: ${folder.name}") }, onClick = {
+                                        pendingFolderDelete = folder.id; folderMenuExpanded = false
+                                    })
+                                }
+                            }
+                        }
+                        Box {
+                            TextButton(onClick = { sortMenuExpanded = true }) { Text("Сортировка") }
+                            DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
+                                listOf("Недавно добавленные", "Сначала с новыми ответами", "По последней активности")
+                                    .forEachIndexed { index, label ->
+                                        DropdownMenuItem(text = { Text(if (sortMode == index) "✓ $label" else label) }, onClick = {
+                                            sortMode = index; sortMenuExpanded = false
+                                        })
+                                    }
+                            }
+                        }
+                        TextButton(onClick = { selectingBookmarks = true; selectedBookmarkIds = emptySet() },
+                            enabled = state.bookmarks.isNotEmpty()) { Text("Выбрать") }
+                        TextButton(onClick = { confirmClearBookmarks = true },
+                            enabled = state.bookmarks.isNotEmpty()) { Text("Очистить") }
+                    }
                 } else if (section == ThreadLibrarySection.HISTORY) {
                     TextButton(onClick = store::clearHistory, enabled = state.history.isNotEmpty()) { Text("Очистить") }
                 }
@@ -214,10 +317,18 @@ fun ThreadLibraryScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             items(visibleBookmarks, key = ThreadBookmark::id) { bookmark ->
-                                BookmarkRow(bookmark, state.folderAssignments[bookmark.id], state.folders,
+                                BookmarkRow(
+                                    bookmark, state.folderAssignments[bookmark.id], state.folders,
                                     onOpen = { onOpenThread(bookmark.boardId, bookmark.number, bookmark.title) },
                                     onRemove = { store.removeBookmarks(setOf(bookmark.id)) },
-                                    onAssign = { store.assignBookmarks(setOf(bookmark.id), it) })
+                                    onAssign = { store.assignBookmarks(setOf(bookmark.id), it) },
+                                    selectionMode = selectingBookmarks,
+                                    selected = bookmark.id in selectedBookmarkIds,
+                                    onToggleSelection = {
+                                        selectedBookmarkIds = if (bookmark.id in selectedBookmarkIds)
+                                            selectedBookmarkIds - bookmark.id else selectedBookmarkIds + bookmark.id
+                                    }
+                                )
                             }
                         }
                     }
@@ -263,6 +374,67 @@ fun ThreadLibraryScreen(
         }
     }
 
+    if (confirmClearBookmarks) AlertDialog(
+        onDismissRequest = { confirmClearBookmarks = false },
+        title = { Text("Удалить все закладки?") },
+        text = { Text("Будут удалены только закладки. Скачанные копии тредов останутся.") },
+        confirmButton = {
+            TextButton(onClick = {
+                store.removeBookmarks(state.bookmarks.mapTo(mutableSetOf()) { it.id })
+                confirmClearBookmarks = false
+            }) { Text("Удалить все") }
+        },
+        dismissButton = { TextButton(onClick = { confirmClearBookmarks = false }) { Text("Отмена") } }
+    )
+    if (confirmDeleteSelected) AlertDialog(
+        onDismissRequest = { confirmDeleteSelected = false },
+        title = { Text("Удалить выбранные закладки?") },
+        text = { Text("Будут удалены только закладки. Скачанные копии тредов останутся.") },
+        confirmButton = {
+            TextButton(onClick = {
+                store.removeBookmarks(selectedBookmarkIds)
+                selectedBookmarkIds = emptySet()
+                selectingBookmarks = false
+                confirmDeleteSelected = false
+            }) { Text("Удалить (${selectedBookmarkIds.size})") }
+        },
+        dismissButton = { TextButton(onClick = { confirmDeleteSelected = false }) { Text("Отмена") } }
+    )
+    pendingFolderDelete?.let { folderId ->
+        AlertDialog(
+            onDismissRequest = { pendingFolderDelete = null },
+            title = { Text("Удалить папку?") },
+            text = { Text("Закладки останутся в общем списке, просто перестанут быть распределены по папкам.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.deleteFolder(folderId)
+                    if (selectedFolder == folderId) selectedFolder = "all"
+                    pendingFolderDelete = null
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { pendingFolderDelete = null }) { Text("Отмена") } }
+        )
+    }
+    folderToRename?.let { folder ->
+        AlertDialog(
+            onDismissRequest = { folderToRename = null },
+            title = { Text("Переименовать папку") },
+            text = {
+                OutlinedTextField(value = renamedFolderName, onValueChange = { renamedFolderName = it },
+                    singleLine = true, label = { Text("Название папки") })
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (store.renameFolder(folder.id, renamedFolderName)) {
+                        folderToRename = null
+                    } else {
+                        folderError = "Название должно быть непустым и уникальным"
+                    }
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { folderToRename = null }) { Text("Отмена") } }
+        )
+    }
     if (showCreateFolder) {
         AlertDialog(
             onDismissRequest = { showCreateFolder = false },
@@ -296,12 +468,16 @@ private fun BookmarkRow(
     folders: List<app.chan24.android.data.BookmarkFolder>,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
-    onAssign: (String?) -> Unit
+    onAssign: (String?) -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelection: () -> Unit = {}
 ) {
     var menuExpanded by remember(bookmark.id) { mutableStateOf(false) }
     ElevatedCard(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clickable(onClick = onOpen)) {
+            if (selectionMode) Checkbox(checked = selected, onCheckedChange = { onToggleSelection() })
+            Column(Modifier.weight(1f).clickable(onClick = if (selectionMode) onToggleSelection else onOpen)) {
                 Text(threadBoardLabel(bookmark.boardId) + " · № ${bookmark.number}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary)
@@ -321,20 +497,22 @@ private fun BookmarkRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Box {
-                TextButton(onClick = { menuExpanded = true }) { Text("Папка") }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(text = { Text("Без папки") }, onClick = {
-                        onAssign(null); menuExpanded = false
-                    })
-                    folders.forEach { folder ->
-                        DropdownMenuItem(text = { Text(folder.name) }, onClick = {
-                            onAssign(folder.id); menuExpanded = false
+            if (!selectionMode) {
+                Box {
+                    TextButton(onClick = { menuExpanded = true }) { Text("Папка") }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(text = { Text("Без папки") }, onClick = {
+                            onAssign(null); menuExpanded = false
                         })
+                        folders.forEach { folder ->
+                            DropdownMenuItem(text = { Text(folder.name) }, onClick = {
+                                onAssign(folder.id); menuExpanded = false
+                            })
+                        }
                     }
                 }
+                TextButton(onClick = onRemove) { Text("Удалить") }
             }
-            TextButton(onClick = onRemove) { Text("Удалить") }
         }
     }
 }

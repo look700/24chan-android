@@ -19,6 +19,18 @@ class ThreadLibraryReducerTest {
         assertTrue(state.folderAssignments.isEmpty())
     }
 
+    @Test fun bookmarkSortModesMatchUnreadAndLatestActivityPriorities() {
+        val bookmarks = listOf(
+            ThreadBookmark("b", 1, "No activity"),
+            ThreadBookmark("b", 2, "Old active", lastActivityEpochMillis = 100L, unreadCount = 1),
+            ThreadBookmark("b", 3, "More unread", lastActivityEpochMillis = 50L, unreadCount = 3),
+            ThreadBookmark("b", 4, "Latest", lastActivityEpochMillis = 200L, unreadCount = 1)
+        )
+        assertEquals(listOf(1, 2, 3, 4), ThreadLibraryReducer.sortedBookmarks(bookmarks, 0).map { it.number })
+        assertEquals(listOf(3, 4, 2, 1), ThreadLibraryReducer.sortedBookmarks(bookmarks, 1).map { it.number })
+        assertEquals(listOf(4, 2, 3, 1), ThreadLibraryReducer.sortedBookmarks(bookmarks, 2).map { it.number })
+    }
+
     @Test fun folderNamesAreTrimmedLimitedAndUniqueIgnoringCase() {
         var state = ThreadLibraryState()
         state = ThreadLibraryReducer.createFolder(state, "a", "  Reading  ")!!

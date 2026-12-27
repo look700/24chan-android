@@ -65,6 +65,15 @@ internal object ThreadLibraryReducer {
         )
     }
 
+    fun sortedBookmarks(bookmarks: List<ThreadBookmark>, sortMode: Int): List<ThreadBookmark> = when (sortMode) {
+        1 -> bookmarks.sortedWith(
+            compareByDescending<ThreadBookmark> { it.unreadCount }
+                .thenByDescending { it.lastActivityEpochMillis ?: 0L }
+        )
+        2 -> bookmarks.sortedByDescending { it.lastActivityEpochMillis ?: 0L }
+        else -> bookmarks
+    }
+
     fun addHistory(
         state: ThreadLibraryState,
         boardId: String,
