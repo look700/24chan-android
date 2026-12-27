@@ -630,7 +630,7 @@ private fun Media3PlayerPage(
     // Resume position for long videos (iOS PlaybackMemory: >= 60 s, off in paranoia mode).
     val memory = remember { context.getSharedPreferences("playback-memory", android.content.Context.MODE_PRIVATE) }
     val memoryKey = "$boardId/${item.file.path}"
-    val paranoiaMode = settings.getBoolean("paranoia", false)
+    val paranoiaMode = settings.getBoolean("paranoia", false) || settings.getBoolean("paranoia_cleanup_pending", false)
     val exoPlayer = remember(uri, retry, active) {
         if (uri == null || !active) null else {
             val httpFactory = OkHttpDataSource.Factory(repository.playbackCallFactory(boardId))
