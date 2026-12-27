@@ -84,6 +84,14 @@ private fun mergeMediaRows(rows: List<CachedMediaRow>): List<CachedMediaRow> =
         preferred.copy(sources = sources)
     }
 
+private data class MediaLibraryDetails(
+    val name: String,
+    val kind: MediaKind,
+    val sizeKb: Int,
+    val localCopyDescription: String,
+    val sources: List<MediaSourceReference>
+)
+
 @androidx.media3.common.util.UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -147,6 +155,7 @@ fun MediaLibraryScreen(
     val favoritePreferences = remember { context.getSharedPreferences("media-library", android.content.Context.MODE_PRIVATE) }
     var favoriteIds by remember { mutableStateOf(favoritePreferences.getStringSet("favorites", mutableSetOf())?.toSet() ?: emptySet()) }
     var selectedMedia by remember { mutableStateOf<SelectedMedia?>(null) }
+    var selectedDetails by remember { mutableStateOf<MediaLibraryDetails?>(null) }
     var pendingRemoval by remember { mutableStateOf<SavedMediaEntry?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -460,14 +469,13 @@ fun MediaLibraryScreen(
                     LazyVerticalGrid(columns = GridCells.Adaptive(minSize = gridSize.dp), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(visibleSaved, key = { it.id }) { item ->
                             MediaLibraryTile(
-                                thumbnail = File(item.localPath).takeIf { it.isFile },
+                                thumbnail = File(item.localPath),
                                 kind = item.kind,
                                 name = item.name,
                                 showName = showFileNames,
                                 showSourceInfo = showSourceInfo,
                                 cardMinHeight = gridSize.dp,
-                                source = "${item.primarySource.boardId} · тред №${item.primarySource.threadNumber} · пост №${item.primarySource.postNumber}" +
-                                    if (item.sources.size > 1) " · ещё ${item.sources.size - 1}" else "",
+                                source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()}",
                                 onOpen = {
                                     selectedMedia = SelectedMedia(
@@ -481,11 +489,19 @@ fun MediaLibraryScreen(
                                     )
                                 },
                                 trailing = {
-                                    Row {
-                                        TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") }
-                                        TextButton(onClick = { onOpenPost(item.primarySource.boardId, item.primarySource.threadNumber, item.primarySource.postNumber, item.primarySource.threadTitle) }) { Text("Пост") }
-                                        TextButton(onClick = { pendingRemoval = item }) { Text("Удалить") }
-                                    }
+                                    MediaLibraryTileActions(
+                                        isFavorite = item.id in favoriteIds,
+                                        onToggleFavorite = { toggleFavorite(item.id) },
+                                        onOpenSource = { onOpenPost(item.boardId, item.threadNumber, item.postNumber, item.threadTitle) },
+                                        onDetails = {
+                                            selectedDetails = MediaLibraryDetails(
+                                                item.name, item.kind, item.sizeKb, "Есть · сохранённая копия",
+                                                listOf(MediaSourceReference(item.boardId, item.threadNumber, item.threadTitle,
+                                                    item.postNumber, item.savedAt, 1, "Сохранённая копия"))
+                                            )
+                                        },
+                                        onDelete = { pendingRemoval = item }
+                                    )
                                 }
                             )
                         }
@@ -523,10 +539,15 @@ fun MediaLibraryScreen(
                                     )
                                 },
                                 trailing = {
-                                    Row {
-                                        TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") }
-                                        TextButton(onClick = { onOpenPost(item.primarySource.boardId, item.primarySource.threadNumber, item.primarySource.postNumber, item.primarySource.threadTitle) }) { Text("Пост") }
-                                    }
+                                    MediaLibraryTileActions(
+                                        isFavorite = item.id in favoriteIds,
+                                        onToggleFavorite = { toggleFavorite(item.id) },
+                                        onOpenSource = { onOpenPost(item.primarySource.boardId, item.primarySource.threadNumber, item.primarySource.postNumber, item.primarySource.threadTitle) },
+                                        onDetails = {
+                                            selectedDetails = MediaLibraryDetails(item.name, item.kind, item.sizeKb,
+                                                "Есть · локальная копия", item.sources)
+                                        }
+                                    )
                                 }
                             )
                         }
@@ -552,7 +573,8 @@ fun MediaLibraryScreen(
                                 showName = showFileNames,
                                 showSourceInfo = showSourceInfo,
                                 cardMinHeight = gridSize.dp,
-                                source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
+                                source = "${item.primarySource.boardId} · тред №${item.primarySource.threadNumber} · пост №${item.primarySource.postNumber}" +
+                                    if (item.sources.size > 1) " · ещё ${item.sources.size - 1}" else "",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · локальный оригинал",
                                 onOpen = {
                                     selectedMedia = SelectedMedia(
@@ -563,10 +585,15 @@ fun MediaLibraryScreen(
                                     )
                                 },
                                 trailing = {
-                                    Row {
-                                        TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") }
-                                        TextButton(onClick = { onOpenPost(item.boardId, item.threadNumber, item.postNumber, item.threadTitle) }) { Text("Пост") }
-                                    }
+                                    MediaLibraryTileActions(
+                                        isFavorite = item.id in favoriteIds,
+                                        onToggleFavorite = { toggleFavorite(item.id) },
+                                        onOpenSource = { onOpenPost(item.primarySource.boardId, item.primarySource.threadNumber, item.primarySource.postNumber, item.primarySource.threadTitle) },
+                                        onDetails = {
+                                            selectedDetails = MediaLibraryDetails(item.name, item.kind, item.sizeKb,
+                                                "Есть · локальная копия", item.sources)
+                                        }
+                                    )
                                 }
                             )
                         }
@@ -591,6 +618,36 @@ fun MediaLibraryScreen(
             dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Отмена") } }
         )
     }
+    selectedDetails?.let { details ->
+        ModalBottomSheet(onDismissRequest = { selectedDetails = null }) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(details.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "${details.kind.name.lowercase()} · ${details.sizeKb} КБ · ${details.localCopyDescription}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text("Исходные посты · ${details.sources.size}", style = MaterialTheme.typography.titleMedium)
+                details.sources.sortedWith(compareBy<MediaSourceReference> { it.priority }.thenByDescending { it.timestamp }).forEach { source ->
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("/${source.boardId}/ · тред №${source.threadNumber}", fontWeight = FontWeight.Medium)
+                        if (source.threadTitle.isNotBlank()) Text(source.threadTitle, style = MaterialTheme.typography.bodySmall)
+                        Text("${source.sourceLabel} · пост №${source.postNumber}", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = {
+                            selectedDetails = null
+                            onOpenPost(source.boardId, source.threadNumber, source.postNumber, source.threadTitle)
+                        }) { Text("Открыть исходный пост") }
+                    }
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+
         selectedMedia?.let { selected ->
             ThreadMediaViewer(
                 items = listOf(selected.item),
@@ -609,6 +666,40 @@ fun MediaLibraryScreen(
                 }
             )
         }
+}
+
+@Composable
+private fun MediaLibraryTileActions(
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onOpenSource: () -> Unit,
+    onDetails: () -> Unit,
+    onDelete: (() -> Unit)? = null
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onOpenSource, modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Пост") }
+        Box {
+            TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("⋮") }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                DropdownMenuItem(text = { Text(if (isFavorite) "Убрать из избранного" else "В избранное") }, onClick = {
+                    expanded = false
+                    onToggleFavorite()
+                })
+                DropdownMenuItem(text = { Text("Сведения") }, onClick = {
+                    expanded = false
+                    onDetails()
+                })
+                onDelete?.let { delete ->
+                    DropdownMenuItem(text = { Text("Удалить") }, onClick = {
+                        expanded = false
+                        delete()
+                    })
+                }
+            }
+        }
+    }
 }
 
 @Composable
