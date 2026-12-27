@@ -160,6 +160,7 @@ class MainActivity : FragmentActivity() {
             var selectedThread by rememberSaveable { mutableIntStateOf(0) }
             var settingsCategory by rememberSaveable { mutableStateOf<String?>(null) }
             var showThreadCollections by rememberSaveable { mutableStateOf(false) }
+            var returnToCollectionsAfterReader by rememberSaveable { mutableStateOf(false) }
             var returnToFavoritesFeed by rememberSaveable { mutableStateOf(false) }
             var boardReselectionSignal by rememberSaveable { mutableIntStateOf(0) }
             var favoritesReselectionSignal by rememberSaveable { mutableIntStateOf(0) }
@@ -187,6 +188,7 @@ class MainActivity : FragmentActivity() {
                 returnToFavoritesFeed = false
                 settingsCategory = null
                 showThreadCollections = false
+                returnToCollectionsAfterReader = false
             }
 
             val openMyPost: (String, Int, Int, String) -> Unit = { boardId, number, targetPost, title ->
@@ -201,7 +203,11 @@ class MainActivity : FragmentActivity() {
                     settingsCategory != null -> settingsCategory = null
                     inReader -> {
                         selectedThread = 0
-                        if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
+                        if (returnToCollectionsAfterReader) {
+                            selectedBoard = null
+                            showThreadCollections = true
+                            returnToCollectionsAfterReader = false
+                        } else if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
                     }
                     selectedBoard != null -> selectedBoard = null
                 }
@@ -226,6 +232,7 @@ class MainActivity : FragmentActivity() {
                                                     returnToFavoritesFeed = false
                                                     settingsCategory = null
                                                     showThreadCollections = false
+                                                    returnToCollectionsAfterReader = false
                                                 }
                                             } else {
                                                 selectedTab = tab
@@ -234,6 +241,7 @@ class MainActivity : FragmentActivity() {
                                                 returnToFavoritesFeed = false
                                                 settingsCategory = null
                                                 showThreadCollections = false
+                                                returnToCollectionsAfterReader = false
                                             }
                                         },
                                         icon = { androidx.compose.material3.Icon(tabIcon(tab), contentDescription = tab.title) },
@@ -264,6 +272,7 @@ class MainActivity : FragmentActivity() {
                                 onOpenThread = { boardId, number, title ->
                                     showThreadCollections = false
                                     openLibraryThread(boardId, number, title)
+                                    returnToCollectionsAfterReader = true
                                 }
                             )
                             settingsCategory != null -> SettingsCategoryScreen(
@@ -291,7 +300,11 @@ class MainActivity : FragmentActivity() {
                                     threadCollectionsStore = threadCollectionsStore,
                                     onBack = {
                                         selectedThread = 0
-                                        if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
+                                        if (returnToCollectionsAfterReader) {
+                                            selectedBoard = null
+                                            showThreadCollections = true
+                                            returnToCollectionsAfterReader = false
+                                        } else if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
                                     },
                                     initialTargetPost = pendingTargetPost,
                                     onTargetHandled = { pendingTargetPost = 0 }
