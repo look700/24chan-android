@@ -25,11 +25,14 @@ fun OfflineArchiveManagementScreen(
     archiveStore: OfflineArchiveStore,
     downloadManager: OfflineDownloadManager,
     onBack: () -> Unit,
-    onOpenThread: (String, Int, String) -> Unit
+    onOpenThread: (String, Int, String) -> Unit,
+    showTopBar: Boolean = true,
+    searchQuery: String? = null
 ) {
     val archives by archiveStore.entries.collectAsStateWithLifecycle()
     val jobs by downloadManager.jobs.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
+    val effectiveQuery = searchQuery ?: query
     var selectedBoard by rememberSaveable { mutableStateOf("all") }
     var boardMenu by remember { mutableStateOf(false) }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
@@ -40,23 +43,25 @@ fun OfflineArchiveManagementScreen(
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val boards = remember(archives,jobs) { (archives.map { it.boardId } + jobs.map { it.boardId }).distinct().sorted() }
-    val filteredArchives = remember(archives,query,selectedBoard) {
+    val filteredArchives = remember(archives,effectiveQuery,selectedBoard) {
         archives.filter { entry ->
             (selectedBoard=="all" || entry.boardId==selectedBoard) &&
-                (query.isBlank() || entry.title.contains(query,true) || entry.boardId.contains(query,true) ||
-                    entry.threadNumber.toString().contains(query))
+                (effectiveQuery.isBlank() || entry.title.contains(effectiveQuery,true) || entry.boardId.contains(effectiveQuery,true) ||
+                    entry.threadNumber.toString().contains(effectiveQuery))
         }.sortedByDescending { it.archivedAt }
     }
-    val filteredJobs = remember(jobs,query,selectedBoard) {
+    val filteredJobs = remember(jobs,effectiveQuery,selectedBoard) {
         jobs.filter { job ->
             (selectedBoard=="all" || job.boardId==selectedBoard) &&
-                (query.isBlank() || job.title.contains(query,true) || job.boardId.contains(query,true) ||
-                    job.threadNumber.toString().contains(query))
+                (effectiveQuery.isBlank() || job.title.contains(effectiveQuery,true) || job.boardId.contains(effectiveQuery,true) ||
+                    job.threadNumber.toString().contains(effectiveQuery))
         }.sortedBy { it.startedAt }
     }
     val selectedEntries = filteredArchives.filter { it.id in selectedIds }
 
-    Scaffold(topBar = {
+    LaunchedEffect(archiveStore) { archiveStore.reconcile() }
+
+    Scaffold(topBar = if (showTopBar) {{
         TopAppBar(
             title = {
                 Column {
@@ -65,7 +70,7 @@ fun OfflineArchiveManagementScreen(
                         color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
+            navigationIcon = { if (showTopBar) IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
             actions = {
                 if(selectionMode && selectedIds.isNotEmpty()) {
                     TextButton(onClick={confirmDeleteSelected=true}) { Text("Удалить (${selectedIds.size})") }
@@ -79,9 +84,9 @@ fun OfflineArchiveManagementScreen(
                 }
             }
         )
-    }) { insets ->
+    }} else {{}}) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            OutlinedTextField(
+            if (searchQuery == null) OutlinedTextField(
                 value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),
                 singleLine=true,label={Text("Поиск по тредам и доскам")}
             )

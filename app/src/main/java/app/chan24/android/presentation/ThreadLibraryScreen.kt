@@ -31,7 +31,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.text.DateFormat
 import java.util.Date
 
-private enum class ThreadLibrarySection { BOOKMARKS, HISTORY }
+private enum class ThreadLibrarySection { BOOKMARKS, DOWNLOADED, HISTORY }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,7 +41,9 @@ fun ThreadLibraryScreen(
     onBack: (() -> Unit)? = null,
     onOpenThread: (String, Int, String) -> Unit,
     initialSection: String = "BOOKMARKS",
-    showSectionTabs: Boolean = true
+    showSectionTabs: Boolean = true,
+    archiveStore: app.chan24.android.data.OfflineArchiveStore? = null,
+    downloadManager: app.chan24.android.data.OfflineDownloadManager? = null
 ) {
     val state by store.state.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf(if (initialSection == "HISTORY") ThreadLibrarySection.HISTORY else ThreadLibrarySection.BOOKMARKS) }
@@ -130,10 +132,13 @@ fun ThreadLibraryScreen(
         TopAppBar(
             title = {
                 Column {
-                    Text(if (section == ThreadLibrarySection.BOOKMARKS) "Закладки" else "История", fontWeight = FontWeight.SemiBold)
+                    Text(if (showSectionTabs) "Треды" else "История", fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (section == ThreadLibrarySection.BOOKMARKS) "Закладки · ${state.bookmarks.size}"
-                        else "История · ${state.history.size}",
+                        when (section) {
+                            ThreadLibrarySection.BOOKMARKS -> "Закладки · ${state.bookmarks.size}"
+                            ThreadLibrarySection.DOWNLOADED -> "Скачанные треды · ${archiveStore?.entries?.value?.size ?: 0}"
+                            ThreadLibrarySection.HISTORY -> "История · ${state.history.size}"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -150,9 +155,8 @@ fun ThreadLibraryScreen(
         )
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            if (showSectionTabs) ScrollableTabRow(
+            if (showSectionTabs) TabRow(
                 selectedTabIndex = if (section == ThreadLibrarySection.BOOKMARKS) 0 else 1,
-                edgePadding = 12.dp
             ) {
                 Tab(
                     selected = section == ThreadLibrarySection.BOOKMARKS,
@@ -160,12 +164,12 @@ fun ThreadLibraryScreen(
                     text = { Text("Закладки") }
                 )
                 Tab(
-                    selected = section == ThreadLibrarySection.HISTORY,
-                    onClick = { section = ThreadLibrarySection.HISTORY },
-                    text = { Text("История") }
+                    selected = section == ThreadLibrarySection.DOWNLOADED,
+                    onClick = { section = ThreadLibrarySection.DOWNLOADED },
+                    text = { Text("Скачанные треды") }
                 )
             }
-            OutlinedTextField(
+            if (showSectionTabs || section == ThreadLibrarySection.HISTORY) OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -218,7 +222,7 @@ fun ThreadLibraryScreen(
                         }
                     }
                 }
-            } else {
+            } else if (section == ThreadLibrarySection.HISTORY) {
                 if (visibleHistory.isEmpty()) {
                     EmptyLibraryState(if (state.history.isEmpty()) "История пока пуста" else "Ничего не найдено")
                 } else {
@@ -241,6 +245,19 @@ fun ThreadLibraryScreen(
                             }
                         }
                     }
+                }
+            } else {
+                if (archiveStore != null && downloadManager != null) {
+                    OfflineArchiveManagementScreen(
+                        archiveStore = archiveStore,
+                        downloadManager = downloadManager,
+                        onBack = {},
+                        onOpenThread = onOpenThread,
+                        showTopBar = false,
+                        searchQuery = search
+                    )
+                } else {
+                    EmptyLibraryState("Раздел скачанных тредов недоступен")
                 }
             }
         }

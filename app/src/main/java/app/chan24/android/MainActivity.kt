@@ -315,7 +315,9 @@ class MainActivity : FragmentActivity() {
                                     onBack = null,
                                     onOpenThread = openLibraryThread,
                                     initialSection = "BOOKMARKS",
-                                    showSectionTabs = false
+                                    showSectionTabs = true,
+                                    archiveStore = offlineArchiveStore,
+                                    downloadManager = offlineDownloadManager
                                 )
                                 AppTab.HISTORY -> ThreadLibraryScreen(
                                     threadLibraryStore,
