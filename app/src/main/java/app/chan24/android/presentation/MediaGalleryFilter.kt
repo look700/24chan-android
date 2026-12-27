@@ -11,6 +11,16 @@ enum class MediaGalleryFilter(val title: String) {
     OTHER("Другие")
 }
 
+object MediaLibraryStoragePolicy {
+    fun includesDownloadedMedia(kind: MediaKind): Boolean = kind != MediaKind.OTHER
+
+    fun includesCachedMedia(
+        kind: MediaKind,
+        hasOriginalCache: Boolean,
+        hasOfflineArchive: Boolean
+    ): Boolean = kind == MediaKind.IMAGE && hasOriginalCache && !hasOfflineArchive
+}
+
 object MediaGalleryFilterPolicy {
     private val audioExtensions = setOf(
         "mp3", "m4a", "wav", "aac", "aiff", "aif", "caf", "wma", "mka",

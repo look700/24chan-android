@@ -26,6 +26,21 @@ class MediaGalleryFilterPolicyTest {
     }
 
     @Test
+    fun mediaLibraryStorageSectionsKeepTheirSourcesSeparate() {
+        assertTrue(MediaLibraryStoragePolicy.includesDownloadedMedia(MediaKind.IMAGE))
+        assertTrue(MediaLibraryStoragePolicy.includesDownloadedMedia(MediaKind.VIDEO))
+        assertTrue(MediaLibraryStoragePolicy.includesDownloadedMedia(MediaKind.AUDIO))
+        assertFalse(MediaLibraryStoragePolicy.includesDownloadedMedia(MediaKind.OTHER))
+
+        assertTrue(MediaLibraryStoragePolicy.includesCachedMedia(MediaKind.IMAGE, true, false))
+        assertFalse(MediaLibraryStoragePolicy.includesCachedMedia(MediaKind.GIF, true, false))
+        assertFalse(MediaLibraryStoragePolicy.includesCachedMedia(MediaKind.VIDEO, true, false))
+        assertFalse(MediaLibraryStoragePolicy.includesCachedMedia(MediaKind.AUDIO, true, false))
+        assertFalse(MediaLibraryStoragePolicy.includesCachedMedia(MediaKind.IMAGE, false, false))
+        assertFalse(MediaLibraryStoragePolicy.includesCachedMedia(MediaKind.IMAGE, true, true))
+    }
+
+    @Test
     fun allFilterKeepsUnknownTypesAndExtensionMatchingIsCaseInsensitive() {
         assertTrue(MediaGalleryFilterPolicy.includes(MediaKind.OTHER, "unknown", MediaGalleryFilter.ALL))
         assertTrue(MediaGalleryFilterPolicy.includes(MediaKind.VLC, "OPUS", MediaGalleryFilter.AUDIO))

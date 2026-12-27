@@ -164,7 +164,8 @@ fun MediaLibraryScreen(
                                 ?: return@async emptyList()
                             snapshot.posts.flatMap { post ->
                                 post.files.mapNotNull { file ->
-                                    if (!archiveStore.hasMedia(entry.boardId, file.path)) return@mapNotNull null
+                                    if (!MediaLibraryStoragePolicy.includesDownloadedMedia(file.kind) ||
+                                        !archiveStore.hasMedia(entry.boardId, file.path)) return@mapNotNull null
                                     CachedMediaRow(
                                         id = "${entry.boardId}/${entry.threadNumber}/${post.number}/${file.path}",
                                         path = file.path, boardId = entry.boardId, threadNumber = entry.threadNumber,
@@ -206,7 +207,11 @@ fun MediaLibraryScreen(
                             val snapshot = threadRepository.cachedThread(board, number) ?: return@async emptyList()
                             snapshot.posts.flatMap { post ->
                                 post.files.mapNotNull { file ->
-                                    if (!mediaRepository.isOriginalCached(board, file.path)) return@mapNotNull null
+                                    if (!MediaLibraryStoragePolicy.includesCachedMedia(
+                                            kind = file.kind,
+                                            hasOriginalCache = mediaRepository.isOriginalCached(board, file.path),
+                                            hasOfflineArchive = archiveStore.localMediaFile(board, file.path) != null
+                                        )) return@mapNotNull null
                                     CachedMediaRow(
                                         id = "${board}/${number}/${post.number}/${file.path}",
                                         path = file.path,
