@@ -73,6 +73,7 @@ data class ReaderMetrics(
 )
 
 val LocalReaderMetrics = compositionLocalOf { ReaderMetrics() }
+val LocalReaderStyle = compositionLocalOf { ReaderStyle.MODERN }
 
 private data class ReaderPalette(
     val canvas: Color,
@@ -247,7 +248,7 @@ fun ReaderTheme(content: @Composable () -> Unit) {
         medium = RoundedCornerShape(radius),
         large = RoundedCornerShape(radius)
     )
-    androidx.compose.runtime.CompositionLocalProvider(LocalReaderMetrics provides metrics) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalReaderMetrics provides metrics, LocalReaderStyle provides style) {
         MaterialTheme(colorScheme = colors, typography = typography, shapes = shapes, content = content)
     }
 }
