@@ -42,18 +42,17 @@ private data class StorageBucket(
     val id: String,
     val title: String,
     val description: String,
-    val relativePath: String,
     val clearable: Boolean
 )
 
 private val storageBuckets = listOf(
-    StorageBucket("images", "Изображения и миниатюры", "Временные копии изображений для быстрого просмотра.", "cache/media-thumbnails", true),
-    StorageBucket("threads", "Данные тредов", "Локальный HTTP-кэш тредов. При очистке данные загрузятся с сервера повторно.", "files/thread-http-cache", true),
-    StorageBucket("catalog", "Снимки каталогов", "Кэш списков тредов досок.", "files/catalog-data-cache", true),
-    StorageBucket("boards", "Данные досок", "Кэш справочников досок 2ch и 4chan.", "files/board-http-cache", true),
-    StorageBucket("archiveThreads", "Скачанные треды", "Офлайн-копии тредов. Защищённые пользовательские данные.", "files/offline-archives", false),
-    StorageBucket("archiveMedia", "Медиа офлайн-архивов", "Вложения, сохранённые вместе со скачанными тредами.", "files/offline-archive-media", false),
-    StorageBucket("savedMedia", "Сохранённые файлы", "Файлы из медиатеки. Удаляются только из самой медиатеки.", "files/saved-media", false)
+    StorageBucket("images", "Изображения и миниатюры", "Временные копии изображений для быстрого просмотра.", true),
+    StorageBucket("threads", "Данные тредов", "Локальный HTTP-кэш тредов. При очистке данные загрузятся с сервера повторно.", true),
+    StorageBucket("catalog", "Снимки каталогов", "Кэш списков тредов досок.", true),
+    StorageBucket("boards", "Данные досок", "Кэш справочников досок 2ch и 4chan.", true),
+    StorageBucket("archiveThreads", "Скачанные треды", "Офлайн-копии тредов. Защищённые пользовательские данные.", false),
+    StorageBucket("archiveMedia", "Медиа офлайн-архивов", "Вложения, сохранённые вместе со скачанными тредами.", false),
+    StorageBucket("savedMedia", "Сохранённые файлы", "Файлы из медиатеки. Удаляются только из самой медиатеки.", false)
 )
 
 @Composable
