@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.data.ThreadBookmark
 import app.chan24.android.data.MyPostsStore
-import app.chan24.android.data.MyPostsState
 import app.chan24.android.data.MyPostEntry
 import app.chan24.android.data.MyPostReplyEntry
 import app.chan24.android.data.ThreadLibraryReducer
@@ -468,7 +467,7 @@ fun ThreadLibraryScreen(
                         } else {
                             LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(visibleMyPosts, key = MyPostEntry::id) { entry ->
+                                items(visibleMyPosts, key = { it.id }) { entry ->
                                     ElevatedCard(Modifier.fillMaxWidth()) {
                                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f).clickable {
@@ -492,7 +491,7 @@ fun ThreadLibraryScreen(
                         } else {
                             LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(visibleReplies, key = MyPostReplyEntry::id) { entry ->
+                                items(visibleReplies, key = { it.id }) { entry ->
                                     ElevatedCard(Modifier.fillMaxWidth()) {
                                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f).clickable {
