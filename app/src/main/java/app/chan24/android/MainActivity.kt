@@ -153,7 +153,9 @@ class MainActivity : FragmentActivity() {
             val navigationState by navigationStore.state.collectAsStateWithLifecycle()
             val visibleTabs = navigationState.visibleTabs
             var selectedTab by rememberSaveable { mutableStateOf(AppTab.BOARDS) }
-            var selectedBoard by remember { mutableStateOf<Board?>(null) }
+            val saveableStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            // Saveable so that a thread number is never restored without its board after rotation/process death.
+            var selectedBoard by rememberSaveable(stateSaver = boardStateSaver) { mutableStateOf<Board?>(null) }
             var selectedThread by rememberSaveable { mutableIntStateOf(0) }
             var settingsCategory by rememberSaveable { mutableStateOf<String?>(null) }
             var returnToFavoritesFeed by rememberSaveable { mutableStateOf(false) }
@@ -239,6 +241,14 @@ class MainActivity : FragmentActivity() {
                 ) { contentInsets ->
                     Box(Modifier.fillMaxSize().padding(contentInsets)) {
                         val board = selectedBoard
+                        // Keep rememberSaveable and list scroll state of every screen while it is not on top (iOS keeps a NavigationStack per tab).
+                        val screenKey = when {
+                            settingsCategory != null -> "settings:$settingsCategory"
+                            board != null && selectedThread > 0 -> "reader:${board.id}:$selectedThread"
+                            board != null -> "catalog:${board.id}"
+                            else -> "tab:${selectedTab.name}"
+                        }
+                        saveableStateHolder.SaveableStateProvider(screenKey) {
                         when {
                             settingsCategory != null -> SettingsCategoryScreen(
                                 category = settingsCategory!!,
@@ -347,6 +357,7 @@ class MainActivity : FragmentActivity() {
                                 )
                             }
                         }
+                        }
                     }
                 }
             }
@@ -380,3 +391,15 @@ private fun tabIcon(tab: AppTab) = when (tab) {
     AppTab.HISTORY -> androidx.compose.material.icons.Icons.Filled.History
     AppTab.SETTINGS -> androidx.compose.material.icons.Icons.Filled.Tune
 }
+
+private val boardStateSaver = androidx.compose.runtime.saveable.Saver<Board?, List<String>>(
+    save = { board ->
+        board?.let { listOf(it.id, it.name, it.category, it.info, it.service.name, it.isNsfw.toString(), it.supportsLikes.toString()) } ?: emptyList()
+    },
+    restore = { saved ->
+        if (saved.size < 7) null else Board(
+            id = saved[0], name = saved[1], category = saved[2], info = saved[3],
+            service = BoardService.valueOf(saved[4]), isNsfw = saved[5].toBoolean(), supportsLikes = saved[6].toBoolean()
+        )
+    }
+)
