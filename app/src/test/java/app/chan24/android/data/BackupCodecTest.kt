@@ -37,6 +37,19 @@ class BackupCodecTest {
     }
 
     @Test
+    fun threadCollectionsAreIncludedInBackups() {
+        val bytes = BackupCodec.encode(
+            mapOf("thread-collections" to mapOf("collections" to "[{\"id\":\"one\",\"name\":\"Reading\"}]"))
+        )
+        val decoded = BackupCodec.decode(bytes)
+        assertEquals(
+            "[{\"id\":\"one\",\"name\":\"Reading\"}]",
+            decoded.stores.getValue("thread-collections")["collections"]
+        )
+        assertTrue(BackupCodec.isAllowedKey("collections"))
+    }
+
+    @Test
     fun sensitiveAndPhysicalDataKeysAreNeverIncluded() {
         listOf(
             "passcode", "sessionCookie", "apiToken", "passwordValue",
