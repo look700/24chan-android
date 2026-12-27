@@ -91,6 +91,8 @@ internal object ThreadLibraryReducer {
         state.copy(history = state.history.filterNot { it.id in ids })
 
     fun clearHistory(state: ThreadLibraryState): ThreadLibraryState = state.copy(history = emptyList())
+    fun clearReadProgress(state: ThreadLibraryState): ThreadLibraryState =
+        state.copy(readProgress = emptyMap(), scrollPositions = emptyMap())
 
     fun markVisited(state: ThreadLibraryState, boardId: String, number: Int): ThreadLibraryState {
         if (!isValidThread(boardId, number)) return state
@@ -257,6 +259,7 @@ class ThreadLibraryStore(context: Context) {
         update { ThreadLibraryReducer.assignBookmarks(it, ids, folderId) }
     fun removeHistory(ids: Set<String>) = update { ThreadLibraryReducer.removeHistory(it, ids) }
     fun clearHistory() = update(ThreadLibraryReducer::clearHistory)
+    fun clearReadProgress() = update(ThreadLibraryReducer::clearReadProgress)
 
     private fun update(transform: (ThreadLibraryState) -> ThreadLibraryState) {
         synchronized(lock) {
