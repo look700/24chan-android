@@ -42,3 +42,14 @@ catalog thumbnails grouped at the leading edge; collapse eye only for the Modern
 - The 4chan post form relies on a WebView; verify captcha and cookie handling on a real device.
 - Re-verify against current iOS: favorites, combined catalog, boards screen and media viewer were reworked by GPT after my last review (commits dde6390..f13513c, 3c20709..ddbc780). Read them before changing those areas.
 - iOS commit 6845e93 (task lifecycle) is Swift-concurrency specific; Android uses `viewModelScope`, no port needed.
+
+## Follow-up implementation after the handoff above
+
+- Added persistent Android thread collections, independent from bookmark folders. The store validates names and thread identities, deduplicates members, and preserves collection membership when a bookmark is removed.
+- Added collection management from Threads → Bookmarks, collection detail/search, add from existing bookmarks, remove individual entries, and open a saved thread. Opening a thread returns to the previous collection.
+- Replaced the disabled reader-menu placeholder with a working add-to-collection flow, including create-and-add. Bulk bookmark selection can add selected threads to an existing collection.
+- Added reducer tests for create/rename/delete, name normalization, deduplication, removal, invalid restored entries, and unknown collection IDs.
+- Included the `thread-collections` preference store in versioned backup/restore and reload it after import. Added a BackupCodec regression test.
+- Completed the category-based Storage screen: measured sizes for the actual app cache/archive directories, device free space, independent cleanup for disposable cache buckets, and protected archive/saved-media buckets.
+- The other-agent changes immediately preceding this work are in commits `91d637e` through `e10bc66`: media playback/zoom behavior, reader scroll and reply handling, catalog sort persistence, formatting controls, and saveable per-screen navigation state. Preserve these changes and keep comparing against current iOS source.
+- New collection and backup changes are awaiting the latest CI verification. Do not treat them as device-tested; the owner still needs to verify UI behavior on a phone.
