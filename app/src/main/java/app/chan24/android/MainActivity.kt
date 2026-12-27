@@ -92,12 +92,20 @@ class MainActivity : FragmentActivity() {
         val logCleared = AppLog.clear()
         Thread {
             val deleted = runCatching {
-                val threadCacheDeleted = java.io.File(filesDir, "thread-http-cache").listFiles()?.all { it.deleteRecursively() } ?: true
-                val boardCacheDeleted = java.io.File(filesDir, "board-http-cache").listFiles()?.all { it.deleteRecursively() } ?: true
-                val catalogCacheDeleted = java.io.File(filesDir, "catalog-data-cache").listFiles()?.all { it.deleteRecursively() } ?: true
-                val mediaCacheDeleted = java.io.File(cacheDir, "media-thumbnails").listFiles()?.all { it.deleteRecursively() } ?: true
+                fun clearDirectory(directory: java.io.File): Boolean {
+                    if (!directory.exists()) return true
+                    val children = directory.listFiles() ?: return false
+                    val removed = children.all { it.deleteRecursively() }
+                    return removed && directory.listFiles()?.isEmpty() == true
+                }
+                val threadCacheDeleted = clearDirectory(java.io.File(filesDir, "thread-http-cache"))
+                val boardCacheDeleted = clearDirectory(java.io.File(filesDir, "board-http-cache"))
+                val catalogCacheDeleted = clearDirectory(java.io.File(filesDir, "catalog-data-cache"))
+                val mediaCacheDeleted = clearDirectory(java.io.File(cacheDir, "media-thumbnails"))
                 val metadataCleared = getSharedPreferences("thread-http-cache-metadata", MODE_PRIVATE).edit().clear().commit()
-                threadCacheDeleted && boardCacheDeleted && catalogCacheDeleted && mediaCacheDeleted && metadataCleared
+                val playbackMemoryCleared = getSharedPreferences("playback-memory", MODE_PRIVATE).edit().clear().commit()
+                threadCacheDeleted && boardCacheDeleted && catalogCacheDeleted && mediaCacheDeleted &&
+                    metadataCleared && playbackMemoryCleared
             }.getOrDefault(false)
             if (deleted && logCleared) appPrefs.edit().putBoolean("paranoia_cleanup_pending", false).commit()
         }.start()
