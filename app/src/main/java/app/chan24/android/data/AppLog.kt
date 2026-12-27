@@ -47,7 +47,7 @@ object AppLog {
 
     fun add(tag: String, text: String) {
         val store = prefs ?: return
-        if (settings?.getBoolean("paranoia", false) == true) return
+        if (settings?.getBoolean("paranoia", false) == true || settings?.getBoolean("paranoia_cleanup_pending", false) == true) return
         val clipped = text.take(500)
         synchronized(this) {
             val current = mutable.value
