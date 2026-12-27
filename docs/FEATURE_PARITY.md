@@ -54,7 +54,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [ ] Drag-reorder pinned boards in the UI.
 - [~] Six root tabs: Boards, Favorites, Media, Bookmarks, History, Settings; Favorites groups/catalog and populated media library remain.
 - [~] Reorder/hide tabs, auto-hide bottom bar in reader, reselect-tab-to-root, and persist settings; Android uses one native Material bottom bar rather than iOS system/custom variants.
-- [ ] Restore navigation state and per-tab back stacks.
+- [~] Saveable state of visited tab roots, board catalogs, readers and settings survives tab switches and Activity recreation; independent nested back stacks per tab remain incomplete.
 
 ## 3. Thread catalogs
 - [x] Load catalogs for both services.
@@ -85,17 +85,17 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [x] Refresh thread and retain visible content on request failure.
 - [x] Read tracking: last-read post, visit state, and incremental progress from the last visible post.
 - [x] Restore last saved scroll position when reopening a thread.
-- [~] Restore last saved scroll position; explicit jump-to-last-read / first-unread / last-post controls remain.
-- [ ] Search match navigation (previous/next) and match counter.
+- [~] Restore last saved scroll position and jump to last-read/last-post are implemented; first-unread navigation and broader regression coverage remain.
+- [x] Search match navigation (previous/next) and match counter.
 - [~] Reply backlinks, reply counts, and navigation to quoted posts are implemented through a reverse-reference index and branch sheet; full UI/gesture parity and edge-case regression remain.
 - [~] Branch/replies view and cycle-safe navigation are implemented; nested quote context and unavailable-reference detail remain.
-- [ ] Show/hide posts excluded by content filters without losing their state.
+- [x] Toggle visibility of posts excluded by content filters without deleting their state.
 - [ ] Post likes/dislikes and board-specific reaction support.
 - [ ] Render country/board flags and user icons, including safe image loading.
 - [ ] Translation view with text chunking and host/web presentation.
 - [~] Selectable/copyable post text and copy post link are being ported; share link and open in browser remain.
 - [~] Reply/quote, copy, copy-link and unhide actions are being ported to the post menu; bookmark, hide, author-filter shortcuts and full media actions remain.
-- [~] Thread-level actions: bookmark, download/offline and gallery work; add to collection and share/hide shortcuts remain.
+- [~] Thread-level actions: bookmark, download/offline, gallery and add-to-collection work; share/hide shortcuts remain.
 - [ ] Auto-refresh posts with configurable interval and slow-connection suspension.
 - [ ] Scroll-aware top bar behavior and configurable post density.
 - [x] Hide media in reading while keeping the thread gallery available.
@@ -103,12 +103,12 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 
 ## 5. Bookmarks, folders, collections, and activity
 - [x] Bookmark/unbookmark threads from catalog rows and the thread reader, separate from history.
-- [~] Create folders, assign/unassign bookmarks, filter by folder, validate names and assignments; rename/delete UI and bulk operations remain.
-- [ ] Assign/move multiple bookmarks to folders and support unfiled items.
-- [ ] Bulk selection, delete, clear, and folder operations.
+- [x] Create, rename and delete bookmark folders; assign/unassign, filter, validate names and repair orphaned assignments.
+- [x] Assign/move multiple bookmarks to folders and support unfiled items.
+- [x] Bulk selection, delete, clear, and folder operations.
 - [x] Track last activity, last post number, last checked time, and unread reply count for bookmarked threads.
 - [ ] Refresh bookmark activity with throttling and slow-connection support.
-- [ ] Sort bookmarks by manual order, unread replies, and latest activity.
+- [x] Sort bookmarks by recently added, unread replies, and latest activity.
 - [x] Independent thread collections with persistent create/rename/delete, detail/search, open/remove, add from reader and bookmark picker; independent of bookmark folders.
 - [x] Add multiple bookmarks to a collection from bookmark selection; deduplicate collection members and remove individual members.
 - [x] Search bookmarks by board, title, and thread number.
@@ -133,7 +133,7 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [x] Per-post exceptions to filters.
 - [ ] Filter authors by name, trip, poster ID, country, flag, and capcode.
 - [ ] Filter media by filename/path and type.
-- [~] Thread hide/collapse are separate; post hiding is rule-driven and manual per-post hide parity remains.
+- [~] Thread hide/collapse are separate; structured post filters and show/hide filtered posts are present, while manual per-post hide parity remains.
 - [x] Restore hidden threads and expand collapsed threads in bulk from filter settings.
 - [x] Saved catalog searches with board scope, persistent storage, deduplication and 50-item limit.
 - [x] Catalog quick filters and saved-search management.
@@ -152,11 +152,11 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [ ] Native video controls: play/pause, seek, mute, speed, buffering, retry, playback position.
 - [ ] WebM and other VLC-class formats with capability detection and graceful fallback.
 - [ ] Audio playback and media-session/lifecycle handling.
-- [ ] Remember player mute/speed and per-media playback position.
+- [~] Per-media long-video playback position is saved outside paranoia mode; persistence of user-changed mute/speed settings remains.
 - [~] Inline thumbnails, branch post media and independent gallery expansion are wired; compare all per-surface size/blur settings.
 - [x] Toggle media visibility without disabling gallery.
 - [ ] Show/hide filename extension and file size.
-- [ ] Reverse image search and external media actions.
+- [~] Google/Yandex reverse-image search, share and save actions are available in the media viewer; external Files/Photos edge cases remain.
 - [~] Media library has exactly three iOS sections: «Скачанные», «Скачанные треды», «Кэш». Archive management is a separate screen from Settings → Storage, not a media tab; saved-media viewer/card parity remains incomplete.
 - [~] Search, type filters, favorites, and basic sorting/source information exist; iOS card grid, board filter, section visibility/default/last-section preferences, filename/source toggles, and grid sizing remain.
 - [x] Saved media records, source origins, save from posts, and missing-file reconciliation.
@@ -223,19 +223,19 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [ ] Animation and tab-navigation preferences.
 - [ ] Reorder/hide tabs, tab bar appearance, auto-hide, reselect-to-root.
 - [x] Separate downloaded-thread management and media-library navigation plus category-level storage accounting, free-space display, and selective disposable-cache cleanup are available.
-- [ ] FAQ/help screens.
-- [ ] Local error log and diagnostics export.
-- [ ] About/version/build information.
+- [x] FAQ/help screens.
+- [x] Local error log with copyable diagnostics report; privacy mode suppresses logging.
+- [x] About/version/build information.
 
 ## 13. Privacy, security, and backup
-- [ ] Biometric/device-credential app lock.
-- [ ] Privacy blur/cover when app is backgrounded or switching apps.
-- [ ] Capture/recording privacy shield where Android APIs permit it.
-- [ ] Paranoia mode: restrict local history, read marks, playback state, and disk cache.
-- [ ] Disable history and clear it consistently.
+- [x] Biometric/device-credential app lock with relock on background return.
+- [~] Recents snapshot hiding is independent on Android 13+; Android 12 and older require FLAG_SECURE as a compatibility fallback.
+- [x] Capture/recording privacy shield uses FLAG_SECURE when enabled.
+- [~] Paranoia mode suppresses new history/read/scroll writes, event logs and playback memory, and clears regenerable disk caches; verify cleanup and lifecycle behavior on device.
+- [~] History can be disabled and local history cleared; verify all navigation and backup-restore paths.
 - [ ] Strip EXIF and other supported image metadata before upload.
 - [ ] Secure handling and explicit clearing of 4chan session credentials.
-- [~] Backup import enforces a 10 MiB size cap, app/schema version, store/key allowlist, value count and type validation; domain-specific IDs are revalidated by each store on reload.
+- [~] Backup import enforces a 10 MiB size cap, app/schema version, store/key allowlist, value count and type validation; collections now reload after restore, while schema migrations and rollback-failure tests remain.
 - [x] Versioned Android JSON backup/restore covers settings, favorite boards, bookmarks/folders, history/read marks, filters, combined catalogs, saved searches, own posts, and independent thread collections.
 - [x] Exclude credentials, passcodes, cookies/session data, drafts, saved-media files, offline archives and transient caches from backup.
 - [ ] Restore with migrations and no destructive partial import.
