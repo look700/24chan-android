@@ -28,8 +28,8 @@ A feature is not considered complete merely because a control is visible. Its be
 - App lock, privacy cover on backgrounding, and capture/recording protection where Android permits it.
 - Complete paranoia-mode behavior across history, read marks, caches, playback state, and all persistence paths.
 - Full media parity: GIF animation, inline video/audio controls and lifecycle behavior, broader format support (including VLC-class formats), complete export/share flows, and remaining gallery/viewer gestures.
-- Remaining catalog, navigation, bookmark, collection, own-post/reply, and thread-reader parity details documented in the checklist.
-- Complete storage accounting and cleanup controls, plus robust backup migration/restore integration and iOS thread collections.
+- Remaining catalog, navigation, bookmark, own-post/reply, and thread-reader parity details documented in the checklist.
+- Robust backup schema migration/restore integration and cross-process persistence recovery.
 - Translation, FAQ/help, local diagnostics/error log, complete About/build information, launcher icon, and release preparation.
 - UI/accessibility/performance/lifecycle tests, dependency/license review, release signing, and reproducible Gradle wrapper verification.
 
