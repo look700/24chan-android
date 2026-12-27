@@ -1,0 +1,253 @@
+package app.chan24.android.presentation
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.chan24.android.data.ThreadCollectionsStore
+import app.chan24.android.data.ThreadLibraryStore
+import app.chan24.android.data.ThreadCollection
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThreadCollectionsScreen(
+    collectionsStore: ThreadCollectionsStore,
+    threadLibraryStore: ThreadLibraryStore,
+    onBack: () -> Unit,
+    onOpenThread: (String, Int, String) -> Unit
+) {
+    val collections by collectionsStore.collections.collectAsStateWithLifecycle()
+    val library by threadLibraryStore.state.collectAsStateWithLifecycle()
+    var selectedCollectionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var showCreate by remember { mutableStateOf(false) }
+    var newName by rememberSaveable { mutableStateOf("") }
+    var renameTarget by remember { mutableStateOf<ThreadCollection?>(null) }
+    var renameValue by rememberSaveable { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<ThreadCollection?>(null) }
+    var showPicker by remember { mutableStateOf(false) }
+    var selectedBookmarkIds by remember { mutableStateOf(emptySet<String>()) }
+
+    val selectedCollection = collections.firstOrNull { it.id == selectedCollectionId }
+    val query = search.trim()
+    val visibleThreads = remember(selectedCollection, query) {
+        selectedCollection?.threads.orEmpty().filter { thread ->
+            query.isEmpty() || thread.title.contains(query, true) ||
+                thread.boardId.contains(query, true) || thread.number.toString().contains(query)
+        }
+    }
+    val availableBookmarks = remember(library.bookmarks, selectedCollection) {
+        val existing = selectedCollection?.threads?.mapTo(mutableSetOf()) { it.id }.orEmpty()
+        library.bookmarks.filterNot { it.id in existing }
+    }
+
+    BackHandler(enabled = selectedCollectionId != null) {
+        selectedCollectionId = null
+        search = ""
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(selectedCollection?.name ?: "Подборки тредов", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (selectedCollection == null) "${collections.size} подборок"
+                            else "${selectedCollection.threads.size} тредов",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    TextButton(onClick = {
+                        if (selectedCollectionId != null) {
+                            selectedCollectionId = null
+                            search = ""
+                        } else onBack()
+                    }) { Text("Назад") }
+                },
+                actions = {
+                    if (selectedCollection == null) {
+                        TextButton(onClick = { newName = ""; showCreate = true }) { Text("Создать") }
+                    } else {
+                        TextButton(onClick = { selectedBookmarkIds = emptySet(); showPicker = true }) { Text("Добавить") }
+                    }
+                }
+            )
+        }
+    ) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 12.dp)) {
+            if (selectedCollection == null) {
+                if (collections.isEmpty()) {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Подборок пока нет", style = MaterialTheme.typography.titleMedium)
+                        Text("Создайте подборку, чтобы собирать в ней нужные треды независимо от папок закладок.")
+                        Button(onClick = { newName = ""; showCreate = true }) { Text("Создать подборку") }
+                    }
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(collections, key = { it.id }) { collection ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { selectedCollectionId = collection.id; search = "" }.padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(collection.name, fontWeight = FontWeight.Medium)
+                                    Text("${collection.threads.size} тредов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { renameTarget = collection; renameValue = collection.name }) { Text("Переименовать") }
+                                TextButton(onClick = { deleteTarget = collection }) { Text("Удалить") }
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            } else {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    singleLine = true,
+                    label = { Text("Поиск в подборке") }
+                )
+                if (visibleThreads.isEmpty()) {
+                    Text(
+                        if (selectedCollection.threads.isEmpty()) "Подборка пуста. Добавьте треды из закладок или из меню открытого треда."
+                        else "Ничего не найдено.",
+                        modifier = Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        items(visibleThreads, key = { it.id }) { thread ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onOpenThread(thread.boardId, thread.number, thread.title) }.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(thread.title.ifBlank { "Тред №${thread.number}" }, maxLines = 2)
+                                    Text("/${thread.boardId.removePrefix("4:")}/ · № ${thread.number}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { collectionsStore.removeThreads(selectedCollection.id, setOf(thread.id)) }) { Text("Убрать") }
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreate) {
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("Новая подборка") },
+            text = { OutlinedTextField(newName, { newName = it }, singleLine = true, label = { Text("Название") }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (collectionsStore.create(newName) != null) showCreate = false
+                }) { Text("Создать") }
+            },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Отмена") } }
+        )
+    }
+
+    renameTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Переименовать подборку") },
+            text = { OutlinedTextField(renameValue, { renameValue = it }, singleLine = true, label = { Text("Название") }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (collectionsStore.rename(target.id, renameValue)) renameTarget = null
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Отмена") } }
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Удалить подборку?") },
+            text = { Text("«${target.name}» и её список тредов будут удалены. Закладки, папки и сами треды не затрагиваются.") },
+            confirmButton = {
+                TextButton(onClick = { collectionsStore.delete(target.id); deleteTarget = null }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Отмена") } }
+        )
+    }
+
+    if (showPicker && selectedCollection != null) {
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text("Добавить треды") },
+            text = {
+                if (availableBookmarks.isEmpty()) {
+                    Text("Нет доступных закладок для добавления.")
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(availableBookmarks, key = { it.id }) { bookmark ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Checkbox(
+                                    checked = bookmark.id in selectedBookmarkIds,
+                                    onCheckedChange = { checked ->
+                                        selectedBookmarkIds = if (checked) selectedBookmarkIds + bookmark.id else selectedBookmarkIds - bookmark.id
+                                    }
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(bookmark.title.ifBlank { "Тред №${bookmark.number}" }, maxLines = 2)
+                                    Text("/${bookmark.boardId.removePrefix("4:")}/ · № ${bookmark.number}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        collectionsStore.addBookmarks(selectedCollection.id, library.bookmarks.filter { it.id in selectedBookmarkIds })
+                        showPicker = false
+                        selectedBookmarkIds = emptySet()
+                    },
+                    enabled = selectedBookmarkIds.isNotEmpty()
+                ) { Text("Добавить") }
+            },
+            dismissButton = { TextButton(onClick = { showPicker = false }) { Text("Отмена") } }
+        )
+    }
+}
