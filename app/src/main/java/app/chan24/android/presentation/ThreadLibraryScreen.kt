@@ -21,6 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chan24.android.data.ThreadBookmark
+import app.chan24.android.data.MyPostsStore
+import app.chan24.android.data.MyPostsState
+import app.chan24.android.data.MyPostEntry
+import app.chan24.android.data.MyPostReplyEntry
 import app.chan24.android.data.ThreadLibraryReducer
 import app.chan24.android.data.ThreadLibraryStore
 import app.chan24.android.domain.ThreadRepository
@@ -34,6 +38,7 @@ import java.text.DateFormat
 import java.util.Date
 
 private enum class ThreadLibrarySection { BOOKMARKS, DOWNLOADED, HISTORY }
+private enum class HistorySubsection { HISTORY, MY_POSTS, REPLIES }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,14 +50,19 @@ fun ThreadLibraryScreen(
     initialSection: String = "BOOKMARKS",
     showSectionTabs: Boolean = true,
     archiveStore: app.chan24.android.data.OfflineArchiveStore? = null,
-    downloadManager: app.chan24.android.data.OfflineDownloadManager? = null
+    downloadManager: app.chan24.android.data.OfflineDownloadManager? = null,
+    myPostsStore: MyPostsStore,
+    onOpenMyPost: (String, Int, Int, String) -> Unit
 ) {
     val state by store.state.collectAsStateWithLifecycle()
+    val myPostsState by myPostsStore.state.collectAsStateWithLifecycle()
     val archiveCount by produceState(archiveStore?.entries?.value?.size ?: 0, archiveStore) {
         archiveStore?.entries?.collect { value = it.size }
     }
     var section by rememberSaveable { mutableStateOf(if (initialSection == "HISTORY") ThreadLibrarySection.HISTORY else ThreadLibrarySection.BOOKMARKS) }
     var search by rememberSaveable { mutableStateOf("") }
+    var historySubsection by rememberSaveable { mutableStateOf(HistorySubsection.HISTORY) }
+    var pendingHistoryClear by remember { mutableStateOf<HistorySubsection?>(null) }
     var selectedFolder by rememberSaveable { mutableStateOf("all") }
     var showCreateFolder by remember { mutableStateOf(false) }
     var newFolderName by rememberSaveable { mutableStateOf("") }
@@ -72,13 +82,23 @@ fun ThreadLibraryScreen(
     var sectionSettingsRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(appSettings) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "threadsShowBookmarks" || key == "threadsShowDownloaded") sectionSettingsRevision++
+            if (key == "threadsShowBookmarks" || key == "threadsShowDownloaded" || key == "historyShowHistory" || key == "historyShowMyPosts" || key == "historyShowReplies") sectionSettingsRevision++
         }
         appSettings.registerOnSharedPreferenceChangeListener(listener)
         onDispose { appSettings.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     val showBookmarksSection = remember(sectionSettingsRevision) { appSettings.getBoolean("threadsShowBookmarks", true) }
     val showDownloadedSection = remember(sectionSettingsRevision) { appSettings.getBoolean("threadsShowDownloaded", true) }
+    val showHistory = remember(sectionSettingsRevision) { appSettings.getBoolean("historyShowHistory", true) }
+    val showMyPosts = remember(sectionSettingsRevision) { appSettings.getBoolean("historyShowMyPosts", true) }
+    val showReplies = remember(sectionSettingsRevision) { appSettings.getBoolean("historyShowReplies", true) }
+    val visibleHistorySections = remember(showHistory, showMyPosts, showReplies) {
+        buildList {
+            if (showHistory) add(HistorySubsection.HISTORY)
+            if (showMyPosts) add(HistorySubsection.MY_POSTS)
+            if (showReplies) add(HistorySubsection.REPLIES)
+        }.ifEmpty { listOf(HistorySubsection.HISTORY) }
+    }
     var privacyRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(appSettings) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -135,6 +155,13 @@ fun ThreadLibraryScreen(
     LaunchedEffect(sortMode) {
         appSettings.edit().putInt("openThreadSort", sortMode).apply()
     }
+    LaunchedEffect(visibleHistorySections, historySubsection) {
+        if (historySubsection !in visibleHistorySections) historySubsection = visibleHistorySections.first()
+        if (!showHistory && !showMyPosts && !showReplies) {
+            appSettings.edit().putBoolean("historyShowHistory", true).apply()
+            historySubsection = HistorySubsection.HISTORY
+        }
+    }
     LaunchedEffect(showSectionTabs, showBookmarksSection, showDownloadedSection) {
         if (!showSectionTabs) return@LaunchedEffect
         if (!showBookmarksSection && !showDownloadedSection) {
@@ -171,6 +198,19 @@ fun ThreadLibraryScreen(
     val visibleBookmarks = remember(filteredBookmarks, sortMode) {
         ThreadLibraryReducer.sortedBookmarks(filteredBookmarks, sortMode)
     }
+    val visibleMyPosts = remember(myPostsState.entries, query) {
+        myPostsState.entries.filter { entry ->
+            query.isEmpty() || entry.boardId.contains(query, true) || threadBoardLabel(entry.boardId).contains(query, true) ||
+                entry.number.toString().contains(query) || entry.threadNumber.toString().contains(query)
+        }
+    }
+    val visibleReplies = remember(myPostsState.replies, query) {
+        myPostsState.replies.filter { entry ->
+            query.isEmpty() || entry.boardId.contains(query, true) || threadBoardLabel(entry.boardId).contains(query, true) ||
+                entry.replyNumber.toString().contains(query) || entry.targetPostNumber.toString().contains(query) ||
+                entry.threadNumber.toString().contains(query)
+        }
+    }
     val visibleHistory = remember(state.history, query) {
         state.history.filter { entry ->
             query.isEmpty() || entry.title.contains(query, true) ||
@@ -187,7 +227,11 @@ fun ThreadLibraryScreen(
                         when (section) {
                             ThreadLibrarySection.BOOKMARKS -> "Закладки · ${state.bookmarks.size}"
                             ThreadLibrarySection.DOWNLOADED -> "Скачанные треды · $archiveCount"
-                            ThreadLibrarySection.HISTORY -> "История · ${state.history.size}"
+                            ThreadLibrarySection.HISTORY -> when (historySubsection) {
+                                HistorySubsection.HISTORY -> "История · ${state.history.size}"
+                                HistorySubsection.MY_POSTS -> "Мои посты · ${myPostsState.entries.size}"
+                                HistorySubsection.REPLIES -> "Ответы · ${myPostsState.replies.size}"
+                            }
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -279,12 +323,35 @@ fun ThreadLibraryScreen(
                             enabled = state.bookmarks.isNotEmpty()) { Text("Очистить") }
                     }
                 } else if (section == ThreadLibrarySection.HISTORY) {
-                    TextButton(onClick = store::clearHistory, enabled = state.history.isNotEmpty()) { Text("Очистить") }
+                    val canClear = when (historySubsection) {
+                        HistorySubsection.HISTORY -> state.history.isNotEmpty()
+                        HistorySubsection.MY_POSTS -> myPostsState.entries.isNotEmpty()
+                        HistorySubsection.REPLIES -> myPostsState.replies.isNotEmpty()
+                    }
+                    TextButton(onClick = {
+                        if (historySubsection == HistorySubsection.HISTORY) store.clearHistory()
+                        else pendingHistoryClear = historySubsection
+                    }, enabled = canClear) { Text("Очистить") }
                 }
             }
         )
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
+            if (!showSectionTabs && section == ThreadLibrarySection.HISTORY && visibleHistorySections.size > 1) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    visibleHistorySections.forEachIndexed { index, item ->
+                        SegmentedButton(
+                            selected = historySubsection == item,
+                            onClick = { historySubsection = item },
+                            shape = SegmentedButtonDefaults.itemShape(index, visibleHistorySections.size)
+                        ) { Text(when (item) {
+                            HistorySubsection.HISTORY -> "История"
+                            HistorySubsection.MY_POSTS -> "Мои посты"
+                            HistorySubsection.REPLIES -> "Ответы"
+                        }) }
+                    }
+                }
+            }
             if (showSectionTabs && showBookmarksSection && showDownloadedSection) TabRow(
                 selectedTabIndex = if (section == ThreadLibrarySection.BOOKMARKS) 0 else 1,
             ) {
@@ -304,7 +371,15 @@ fun ThreadLibraryScreen(
                 onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 singleLine = true,
-                label = { Text(if (section == ThreadLibrarySection.BOOKMARKS) "Поиск по закладкам" else "Поиск по скачанным тредам") }
+                label = { Text(when (section) {
+                    ThreadLibrarySection.BOOKMARKS -> "Поиск по закладкам"
+                    ThreadLibrarySection.DOWNLOADED -> "Поиск по скачанным тредам"
+                    ThreadLibrarySection.HISTORY -> when (historySubsection) {
+                        HistorySubsection.HISTORY -> "Поиск по истории"
+                        HistorySubsection.MY_POSTS -> "Поиск по своим постам"
+                        HistorySubsection.REPLIES -> "Поиск по ответам"
+                    }
+                }) }
             )
             if (section == ThreadLibrarySection.BOOKMARKS) {
                 Row(
@@ -361,24 +436,85 @@ fun ThreadLibraryScreen(
                     }
                 }
             } else if (section == ThreadLibrarySection.HISTORY) {
-                if (visibleHistory.isEmpty()) {
-                    EmptyLibraryState(if (state.history.isEmpty()) "История пока пуста" else "Ничего не найдено")
-                } else {
-                    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(visibleHistory, key = { it.id }) { entry ->
-                            ElevatedCard(Modifier.fillMaxWidth()) {
-                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f).clickable {
-                                        onOpenThread(entry.boardId, entry.number, entry.title)
-                                    }) {
-                                        Text(threadBoardLabel(entry.boardId) + " · № ${entry.number}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary)
-                                        Text(entry.title, style = MaterialTheme.typography.bodyLarge)
-                                        Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.visitedAtEpochMillis)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                when (historySubsection) {
+                    HistorySubsection.HISTORY -> {
+                        if (visibleHistory.isEmpty()) {
+                            EmptyLibraryState(if (state.history.isEmpty()) "История пока пуста" else "Ничего не найдено")
+                        } else {
+                            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(visibleHistory, key = { it.id }) { entry ->
+                                    ElevatedCard(Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f).clickable {
+                                                onOpenThread(entry.boardId, entry.number, entry.title)
+                                            }) {
+                                                Text(threadBoardLabel(entry.boardId) + " · № ${entry.number}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.primary)
+                                                Text(entry.title, style = MaterialTheme.typography.bodyLarge)
+                                                Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.visitedAtEpochMillis)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            TextButton(onClick = { store.removeHistory(setOf(entry.id)) }) { Text("Убрать") }
+                                        }
                                     }
-                                    TextButton(onClick = { store.removeHistory(setOf(entry.id)) }) { Text("Убрать") }
+                                }
+                            }
+                        }
+                    }
+                    HistorySubsection.MY_POSTS -> {
+                        if (visibleMyPosts.isEmpty()) {
+                            EmptyLibraryState(if (myPostsState.entries.isEmpty()) "Своих постов пока нет" else "Ничего не найдено")
+                        } else {
+                            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(visibleMyPosts, key = MyPostEntry::id) { entry ->
+                                    ElevatedCard(Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f).clickable {
+                                                onOpenMyPost(entry.boardId, entry.threadNumber, entry.number, "Мой пост №${entry.number}")
+                                            }) {
+                                                Text(threadBoardLabel(entry.boardId) + " · № ${entry.number}",
+                                                    style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                                Text("Открыть тред на своём посте", style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            TextButton(onClick = { myPostsStore.remove(entry) }) { Text("Убрать") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    HistorySubsection.REPLIES -> {
+                        if (visibleReplies.isEmpty()) {
+                            EmptyLibraryState(if (myPostsState.replies.isEmpty()) "Ответов пока нет" else "Ничего не найдено")
+                        } else {
+                            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(visibleReplies, key = MyPostReplyEntry::id) { entry ->
+                                    ElevatedCard(Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f).clickable {
+                                                onOpenMyPost(entry.boardId, entry.threadNumber, entry.replyNumber,
+                                                    "Ответ на мой пост №${entry.targetPostNumber}")
+                                            }) {
+                                                Text(threadBoardLabel(entry.boardId) + " · Ответ №${entry.replyNumber}",
+                                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                                Text("Ответ на мой пост №${entry.targetPostNumber}",
+                                                    style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                                Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.timestamp)),
+                                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Column(horizontalAlignment = Alignment.End) {
+                                                TextButton(onClick = {
+                                                    onOpenMyPost(entry.boardId, entry.threadNumber, entry.targetPostNumber,
+                                                        "Мой пост №${entry.targetPostNumber}")
+                                                }) { Text("Мой пост") }
+                                                TextButton(onClick = { myPostsStore.removeReply(entry) }) { Text("Убрать") }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -401,6 +537,21 @@ fun ThreadLibraryScreen(
         }
     }
 
+
+    pendingHistoryClear?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingHistoryClear = null },
+            title = { Text(if (target == HistorySubsection.MY_POSTS) "Очистить список своих постов?" else "Очистить найденные ответы?") },
+            text = { Text("Это действие нельзя отменить.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (target == HistorySubsection.MY_POSTS) myPostsStore.clear() else myPostsStore.clearReplies()
+                    pendingHistoryClear = null
+                }) { Text("Очистить") }
+            },
+            dismissButton = { TextButton(onClick = { pendingHistoryClear = null }) { Text("Отмена") } }
+        )
+    }
     if (confirmClearBookmarks) AlertDialog(
         onDismissRequest = { confirmClearBookmarks = false },
         title = { Text("Удалить все закладки?") },
