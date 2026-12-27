@@ -61,10 +61,10 @@ fun OfflineArchiveManagementScreen(
 
     LaunchedEffect(archiveStore) { archiveStore.reconcile() }
 
-    Scaffold(topBar = { if (showTopBar) {
+    Scaffold(topBar = {
         TopAppBar(
             title = {
-                Column {
+                if (showTopBar) Column {
                     Text("Скачанные треды",fontWeight=FontWeight.SemiBold)
                     Text("${archives.size} архивов · ${jobs.size} загрузок",style=MaterialTheme.typography.labelSmall,
                         color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -84,7 +84,7 @@ fun OfflineArchiveManagementScreen(
                 }
             }
         )
-    } }) { insets ->
+    }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             if (searchQuery == null) OutlinedTextField(
                 value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),
