@@ -51,6 +51,7 @@ import app.chan24.android.data.MediaRepository
 import app.chan24.android.data.ContentFilterStore
 import app.chan24.android.data.ContentFilterEvaluator
 import app.chan24.android.data.ThreadLibraryStore
+import app.chan24.android.data.ThreadCollectionsStore
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import androidx.lifecycle.repeatOnLifecycle
@@ -72,12 +73,14 @@ fun ThreadReaderScreen(
     libraryStore: ThreadLibraryStore,
     savedMediaStore: app.chan24.android.data.SavedMediaStore,
     offlineDownloadManager: app.chan24.android.data.OfflineDownloadManager,
+    threadCollectionsStore: ThreadCollectionsStore,
     onBack: () -> Unit,
     initialTargetPost: Int = 0,
     onTargetHandled: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
+    val threadCollections by threadCollectionsStore.collections.collectAsStateWithLifecycle()
     val archiveJobs by offlineDownloadManager.jobs.collectAsStateWithLifecycle()
     val myPosts by viewModel.myPostsState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -122,6 +125,9 @@ fun ThreadReaderScreen(
     var composeVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var composeInitialText by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf("") }
     val bookmarked = library.bookmarks.any { it.boardId == state.boardId && it.number == state.threadNumber }
+    var showCollectionPicker by remember { mutableStateOf(false) }
+    var showCreateCollection by remember { mutableStateOf(false) }
+    var newCollectionName by rememberSaveable { mutableStateOf("") }
     val ownPostNumbers = remember(myPosts.entries, state.boardId, state.threadNumber) {
         myPosts.entries.asSequence().filter { it.boardId == state.boardId && it.threadNumber == state.threadNumber }
             .map { it.number }.toSet()
@@ -283,16 +289,10 @@ fun ThreadReaderScreen(
                             libraryStore.toggleBookmark(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}")
                             readerMenuExpanded = false
                         })
-                        if (library.folders.isNotEmpty()) {
-                            DropdownMenuItem(text = { Text("Добавить в подборку", fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
-                            library.folders.forEach { folder ->
-                                DropdownMenuItem(text = { Text(folder.name) }, onClick = {
-                                    if (!bookmarked) libraryStore.toggleBookmark(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject ?: "Тред №${state.threadNumber}")
-                                    libraryStore.assignBookmarks(setOf(progressKey), folder.id)
-                                    readerMenuExpanded = false
-                                })
-                            }
-                        }
+                        DropdownMenuItem(text = { Text("Добавить в подборку") }, onClick = {
+                            readerMenuExpanded = false
+                            showCollectionPicker = true
+                        })
                         val lastReadNumber = if (paranoia) 0 else library.readProgress[progressKey] ?: 0
                         if (lastReadNumber > 0) DropdownMenuItem(text = { Text("К последнему прочитанному · №$lastReadNumber") }, onClick = {
                             val index = visiblePosts.indexOfFirst { it.number >= lastReadNumber }
@@ -480,6 +480,60 @@ fun ThreadReaderScreen(
             }
             }
         }
+    }
+    if (showCollectionPicker) {
+        AlertDialog(
+            onDismissRequest = { showCollectionPicker = false },
+            title = { Text("Добавить в подборку") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (threadCollections.isEmpty()) {
+                        Text("Подборок пока нет. Создайте первую подборку.")
+                    } else {
+                        threadCollections.forEach { collection ->
+                            TextButton(onClick = {
+                                threadCollectionsStore.addThread(
+                                    collection.id,
+                                    state.boardId,
+                                    state.threadNumber,
+                                    state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}"
+                                )
+                                showCollectionPicker = false
+                            }, modifier = Modifier.fillMaxWidth()) { Text(collection.name) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    newCollectionName = ""
+                    showCollectionPicker = false
+                    showCreateCollection = true
+                }) { Text("Создать подборку") }
+            },
+            dismissButton = { TextButton(onClick = { showCollectionPicker = false }) { Text("Отмена") } }
+        )
+    }
+    if (showCreateCollection) {
+        AlertDialog(
+            onDismissRequest = { showCreateCollection = false },
+            title = { Text("Новая подборка") },
+            text = { OutlinedTextField(newCollectionName, { newCollectionName = it }, singleLine = true, label = { Text("Название") }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    threadCollectionsStore.create(newCollectionName)?.let { id ->
+                        threadCollectionsStore.addThread(
+                            id,
+                            state.boardId,
+                            state.threadNumber,
+                            state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}"
+                        )
+                        showCreateCollection = false
+                    }
+                }) { Text("Создать") }
+            },
+            dismissButton = { TextButton(onClick = { showCreateCollection = false }) { Text("Отмена") } }
+        )
     }
     if (infoDialogVisible) {
         AlertDialog(onDismissRequest = { infoDialogVisible = false },
