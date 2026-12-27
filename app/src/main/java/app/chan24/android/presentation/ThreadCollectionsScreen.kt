@@ -57,6 +57,7 @@ fun ThreadCollectionsScreen(
     var deleteTarget by remember { mutableStateOf<ThreadCollection?>(null) }
     var showPicker by remember { mutableStateOf(false) }
     var selectedBookmarkIds by remember { mutableStateOf(emptySet<String>()) }
+    var validationMessage by remember { mutableStateOf<String?>(null) }
 
     val selectedCollection = collections.firstOrNull { it.id == selectedCollectionId }
     val query = search.trim()
@@ -100,7 +101,7 @@ fun ThreadCollectionsScreen(
                 },
                 actions = {
                     if (selectedCollection == null) {
-                        TextButton(onClick = { newName = ""; showCreate = true }) { Text("Создать") }
+                        TextButton(onClick = { newName = ""; validationMessage = null; showCreate = true }) { Text("Создать") }
                     } else {
                         TextButton(onClick = { selectedBookmarkIds = emptySet(); showPicker = true }) { Text("Добавить") }
                     }
@@ -114,7 +115,7 @@ fun ThreadCollectionsScreen(
                     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Подборок пока нет", style = MaterialTheme.typography.titleMedium)
                         Text("Создайте подборку, чтобы собирать в ней нужные треды независимо от папок закладок.")
-                        Button(onClick = { newName = ""; showCreate = true }) { Text("Создать подборку") }
+                        Button(onClick = { newName = ""; validationMessage = null; showCreate = true }) { Text("Создать подборку") }
                     }
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -127,7 +128,7 @@ fun ThreadCollectionsScreen(
                                     Text(collection.name, fontWeight = FontWeight.Medium)
                                     Text("${collection.threads.size} тредов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                TextButton(onClick = { renameTarget = collection; renameValue = collection.name }) { Text("Переименовать") }
+                                TextButton(onClick = { renameTarget = collection; renameValue = collection.name; validationMessage = null }) { Text("Переименовать") }
                                 TextButton(onClick = { deleteTarget = collection }) { Text("Удалить") }
                             }
                             HorizontalDivider()
@@ -174,10 +175,11 @@ fun ThreadCollectionsScreen(
         AlertDialog(
             onDismissRequest = { showCreate = false },
             title = { Text("Новая подборка") },
-            text = { OutlinedTextField(newName, { newName = it }, singleLine = true, label = { Text("Название") }) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { OutlinedTextField(newName, { newName = it; validationMessage = null }, singleLine = true, label = { Text("Название") }); validationMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } } },
             confirmButton = {
                 TextButton(onClick = {
-                    if (collectionsStore.create(newName) != null) showCreate = false
+                    if (collectionsStore.create(newName) != null) { showCreate = false; validationMessage = null }
+                    else validationMessage = "Введите уникальное непустое название (до 40 символов)."
                 }) { Text("Создать") }
             },
             dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Отмена") } }
@@ -188,10 +190,11 @@ fun ThreadCollectionsScreen(
         AlertDialog(
             onDismissRequest = { renameTarget = null },
             title = { Text("Переименовать подборку") },
-            text = { OutlinedTextField(renameValue, { renameValue = it }, singleLine = true, label = { Text("Название") }) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { OutlinedTextField(renameValue, { renameValue = it; validationMessage = null }, singleLine = true, label = { Text("Название") }); validationMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } } },
             confirmButton = {
                 TextButton(onClick = {
-                    if (collectionsStore.rename(target.id, renameValue)) renameTarget = null
+                    if (collectionsStore.rename(target.id, renameValue)) { renameTarget = null; validationMessage = null }
+                    else validationMessage = "Введите уникальное непустое название (до 40 символов)."
                 }) { Text("Сохранить") }
             },
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Отмена") } }
