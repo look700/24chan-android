@@ -97,6 +97,10 @@ class ThreadCollectionsStore(context: Context) {
     private val mutableCollections = MutableStateFlow(readCollections())
     val collections = mutableCollections.asStateFlow()
 
+    fun reload() {
+        synchronized(lock) { mutableCollections.value = readCollections() }
+    }
+
     fun create(rawName: String): String? {
         val id = UUID.randomUUID().toString()
         var created = false
@@ -179,7 +183,13 @@ class ThreadCollectionsStore(context: Context) {
         }
     }.toString()
 
-    private companion object {
-        const val KEY_COLLECTIONS = "collections"
+    companion object {
+        private const val KEY_COLLECTIONS = "collections"
+        @Volatile private var instance: ThreadCollectionsStore? = null
+
+        fun getInstance(context: Context): ThreadCollectionsStore =
+            instance ?: synchronized(this) {
+                instance ?: ThreadCollectionsStore(context).also { instance = it }
+            }
     }
 }
