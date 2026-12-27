@@ -3,6 +3,8 @@ package app.chan24.android.presentation
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,7 +22,7 @@ import app.chan24.android.data.OfflineArchiveStore
 import app.chan24.android.data.OfflineDownloadManager
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun OfflineArchiveManagementScreen(
     archiveStore: OfflineArchiveStore,
@@ -192,9 +194,19 @@ fun OfflineArchiveManagementScreen(
             } else {
                 LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     items(filteredArchives,key={it.id}) { entry ->
-                        ElevatedCard(Modifier.fillMaxWidth().clickable(selectionMode) {
-                            selectedIds=if(entry.id in selectedIds) selectedIds-entry.id else selectedIds+entry.id
-                        }) {
+                        ElevatedCard(Modifier.fillMaxWidth().combinedClickable(
+                            onClick = {
+                                if (selectionMode) {
+                                    selectedIds = if (entry.id in selectedIds) selectedIds - entry.id else selectedIds + entry.id
+                                } else {
+                                    onOpenThread(entry.boardId, entry.threadNumber, entry.title)
+                                }
+                            },
+                            onLongClick = {
+                                selectionMode = true
+                                selectedIds = if (entry.id in selectedIds) selectedIds - entry.id else selectedIds + entry.id
+                            }
+                        )) {
                             Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment=Alignment.CenterVertically) {
                                     if(selectionMode) Checkbox(entry.id in selectedIds,{checked->selectedIds=if(checked) selectedIds+entry.id else selectedIds-entry.id})
@@ -208,7 +220,6 @@ fun OfflineArchiveManagementScreen(
                                 Text(if(entry.missingFiles>0) "Неполные вложения: ${entry.missingFiles}" else "Готов к офлайн-чтению",
                                     style=MaterialTheme.typography.labelSmall,color=if(entry.missingFiles>0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
                                 if(!selectionMode) Row(verticalAlignment=Alignment.CenterVertically) {
-                                    TextButton(onClick={onOpenThread(entry.boardId,entry.threadNumber,entry.title)}) { Text("Открыть") }
                                     if (entry.missingFiles > 0) {
                                         TextButton(
                                             onClick = { downloadManager.start(entry.boardId, entry.threadNumber, entry.title) },

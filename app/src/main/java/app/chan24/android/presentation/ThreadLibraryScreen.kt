@@ -28,6 +28,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.flow.collect
 import java.text.DateFormat
 import java.util.Date
 
@@ -46,6 +47,9 @@ fun ThreadLibraryScreen(
     downloadManager: app.chan24.android.data.OfflineDownloadManager? = null
 ) {
     val state by store.state.collectAsStateWithLifecycle()
+    val archiveCount by produceState(archiveStore?.entries?.value?.size ?: 0, archiveStore) {
+        archiveStore?.entries?.collect { value = it.size }
+    }
     var section by rememberSaveable { mutableStateOf(if (initialSection == "HISTORY") ThreadLibrarySection.HISTORY else ThreadLibrarySection.BOOKMARKS) }
     var search by rememberSaveable { mutableStateOf("") }
     var selectedFolder by rememberSaveable { mutableStateOf("all") }
@@ -180,7 +184,7 @@ fun ThreadLibraryScreen(
                     Text(
                         when (section) {
                             ThreadLibrarySection.BOOKMARKS -> "Закладки · ${state.bookmarks.size}"
-                            ThreadLibrarySection.DOWNLOADED -> "Скачанные треды · ${archiveStore?.entries?.value?.size ?: 0}"
+                            ThreadLibrarySection.DOWNLOADED -> "Скачанные треды · $archiveCount"
                             ThreadLibrarySection.HISTORY -> "История · ${state.history.size}"
                         },
                         style = MaterialTheme.typography.labelMedium,
@@ -293,7 +297,7 @@ fun ThreadLibraryScreen(
                 onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 singleLine = true,
-                label = { Text("Поиск по доске, теме или номеру") }
+                label = { Text(if (section == ThreadLibrarySection.BOOKMARKS) "Поиск по закладкам" else "Поиск по скачанным тредам") }
             )
             if (section == ThreadLibrarySection.BOOKMARKS) {
                 Row(

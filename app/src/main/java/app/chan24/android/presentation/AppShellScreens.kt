@@ -406,8 +406,9 @@ private fun NavigationSettingsContent(
 ) {
     val state by store.state.collectAsStateWithLifecycle()
     val boardState by boardLibraryStore.state.collectAsStateWithLifecycle()
-    val showBookmarks = prefs.getBoolean("threadsShowBookmarks", true)
-    val showDownloaded = prefs.getBoolean("threadsShowDownloaded", true)
+    var sectionRevision by remember { mutableIntStateOf(0) }
+    val showBookmarks = remember(sectionRevision) { prefs.getBoolean("threadsShowBookmarks", true) }
+    val showDownloaded = remember(sectionRevision) { prefs.getBoolean("threadsShowDownloaded", true) }
     Column(Modifier.fillMaxWidth()) {
         Text("Раздел «Доски»", Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -428,9 +429,11 @@ private fun NavigationSettingsContent(
             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         PreferenceToggle("Закладки", showBookmarks, { enabled ->
             prefs.edit().putBoolean("threadsShowBookmarks", enabled).apply()
+            sectionRevision++
         }, enabled = !showBookmarks || showDownloaded)
         PreferenceToggle("Скачанные треды", showDownloaded, { enabled ->
             prefs.edit().putBoolean("threadsShowDownloaded", enabled).apply()
+            sectionRevision++
         }, enabled = !showDownloaded || showBookmarks)
         PreferenceInfo("Вкладка «Треды» должна содержать хотя бы один внутренний раздел. Если оставить только один, переключатель разделов автоматически скроется.")
         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
