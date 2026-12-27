@@ -48,6 +48,7 @@ import app.chan24.android.data.ContentFilterStore
 import app.chan24.android.data.CombinedCatalogStore
 import app.chan24.android.data.MyPostsStore
 import app.chan24.android.data.SavedCatalogSearchStore
+import app.chan24.android.data.ThreadCollectionsStore
 import app.chan24.android.data.ComposeDraftStore
 import app.chan24.android.data.HttpClient
 import app.chan24.android.data.OfflineArchiveStore
