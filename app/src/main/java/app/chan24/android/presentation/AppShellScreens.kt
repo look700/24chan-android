@@ -370,25 +370,13 @@ fun SettingsCategoryScreen(
                         OfflineArchiveManagementScreen(archiveStore, downloadManager,
                             onBack = { showOfflineArchives = false }, onOpenThread = onOpenThread)
                     } else {
-                        val archives by archiveStore.entries.collectAsStateWithLifecycle()
-                        val jobs by downloadManager.jobs.collectAsStateWithLifecycle()
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Хранилище", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Офлайн-треды: " + archives.size + " · активные и прерванные загрузки: " + jobs.size)
-                            Button(onClick = { showOfflineArchives = true }, modifier = Modifier.fillMaxWidth()) { Text("Управление скачанными тредами") }
-                            OutlinedButton(onClick = onOpenMediaLibrary, modifier = Modifier.fillMaxWidth()) { Text("Открыть медиатеку") }
-                            OutlinedButton(
-                                onClick = { storageConfirmation = "downloads" },
-                                enabled = !storageBusy && (archives.isNotEmpty() || jobs.isNotEmpty()),
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (storageBusy) "Удаляю скачанные треды…" else "Удалить все скачанные треды") }
-                            OutlinedButton(
-                                onClick = { storageConfirmation = "readMarks" },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Сбросить отметки прочтения") }
-                            storageStatus?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            PreferenceInfo("Удаление офлайн-тредов и вложений не затрагивает закладки. Сброс отметок удаляет прогресс прочтения и сохранённые позиции прокрутки.")
-                        }
+                        StorageManagementScreen(
+                            threadLibraryStore = threadLibraryStore,
+                            archiveStore = archiveStore,
+                            downloadManager = downloadManager,
+                            onOpenArchives = { showOfflineArchives = true },
+                            onOpenMediaLibrary = onOpenMediaLibrary
+                        )
                     }
                 }
                 "backup" -> {
