@@ -217,7 +217,7 @@ fun MediaLibraryScreen(
         }
     }
 
-    LaunchedEffect(library.bookmarks, library.history, cacheRefresh, section) {
+    LaunchedEffect(library.bookmarks, library.history, archives, cacheRefresh, section) {
         if (section != "cache") {
             cachedMedia = emptyList()
             cacheScanning = false
@@ -225,7 +225,8 @@ fun MediaLibraryScreen(
         }
         cacheScanning = true
         try {
-            val threads = (library.bookmarks.map { Triple(it.boardId, it.number, it.title) } +
+            val threads = (archives.map { Triple(it.boardId, it.threadNumber, it.title) } +
+                library.bookmarks.map { Triple(it.boardId, it.number, it.title) } +
                 library.history.map { Triple(it.boardId, it.number, it.title) })
                 .distinctBy { "${it.first}/${it.second}" }
             val indexed = mutableListOf<CachedMediaRow>()
@@ -292,10 +293,9 @@ fun MediaLibraryScreen(
     val visibleSaved = remember(saved, query, filter, sort, favoriteIds, selectedBoard) {
         saved.filter { item ->
             (selectedBoard.isBlank() || item.boardId == selectedBoard) &&
-                (query.isBlank() || item.name.contains(query, true) || item.sources.any { source ->
-                    source.boardId.contains(query, true) || source.threadTitle.contains(query, true) ||
-                        source.threadNumber.toString().contains(query) || source.postNumber.toString().contains(query)
-                }) && matchesType(item.kind, item.id)
+                (query.isBlank() || item.name.contains(query, true) ||
+                    item.boardId.contains(query, true) || item.threadTitle.contains(query, true) ||
+                    item.threadNumber.toString().contains(query) || item.postNumber.toString().contains(query)) && matchesType(item.kind, item.id)
         }.let { values ->
             when (sort) {
                 "oldest" -> values.sortedBy { it.savedAt }
@@ -308,10 +308,11 @@ fun MediaLibraryScreen(
     }
     val visibleArchived = remember(archivedMedia, query, filter, sort, favoriteIds, selectedBoard) {
         archivedMedia.filter { item ->
-            (selectedBoard.isBlank() || item.boardId == selectedBoard) &&
-                (query.isBlank() || item.name.contains(query, true) ||
-                    item.boardId.contains(query, true) || item.threadTitle.contains(query, true) ||
-                    item.threadNumber.toString().contains(query) || item.postNumber.toString().contains(query)) && matchesType(item.kind, item.id)
+            (selectedBoard.isBlank() || item.sources.any { it.boardId == selectedBoard }) &&
+                (query.isBlank() || item.name.contains(query, true) || item.sources.any { source ->
+                    source.boardId.contains(query, true) || source.threadTitle.contains(query, true) ||
+                        source.threadNumber.toString().contains(query) || source.postNumber.toString().contains(query)
+                }) && matchesType(item.kind, item.id)
         }.let { values ->
             when (sort) {
                 "oldest" -> values.sortedBy { it.timestamp }
@@ -324,10 +325,11 @@ fun MediaLibraryScreen(
     }
     val visibleCache = remember(cachedMedia, query, filter, sort, favoriteIds, selectedBoard) {
         cachedMedia.filter { item ->
-            (selectedBoard.isBlank() || item.boardId == selectedBoard) &&
-                (query.isBlank() || item.name.contains(query, true) ||
-                    item.boardId.contains(query, true) || item.threadTitle.contains(query, true) ||
-                    item.threadNumber.toString().contains(query) || item.postNumber.toString().contains(query)) && matchesType(item.kind, item.id)
+            (selectedBoard.isBlank() || item.sources.any { it.boardId == selectedBoard }) &&
+                (query.isBlank() || item.name.contains(query, true) || item.sources.any { source ->
+                    source.boardId.contains(query, true) || source.threadTitle.contains(query, true) ||
+                        source.threadNumber.toString().contains(query) || source.postNumber.toString().contains(query)
+                }) && matchesType(item.kind, item.id)
         }.let { values ->
             when (sort) {
                 "oldest" -> values.sortedBy { it.timestamp }
@@ -494,7 +496,8 @@ fun MediaLibraryScreen(
                                 showName = showFileNames,
                                 showSourceInfo = showSourceInfo,
                                 cardMinHeight = gridSize.dp,
-                                source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
+                                source = "${item.primarySource.boardId} · тред №${item.primarySource.threadNumber} · пост №${item.primarySource.postNumber}" +
+                                    if (item.sources.size > 1) " · ещё ${item.sources.size - 1}" else "",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · офлайн-оригинал",
                                 onOpen = {
                                     selectedMedia = SelectedMedia(
@@ -507,7 +510,7 @@ fun MediaLibraryScreen(
                                 trailing = {
                                     Row {
                                         TextButton(onClick = { toggleFavorite(item.id) }) { Text(if (item.id in favoriteIds) "★" else "☆") }
-                                        TextButton(onClick = { onOpenPost(item.boardId, item.threadNumber, item.postNumber, item.threadTitle) }) { Text("Пост") }
+                                        TextButton(onClick = { onOpenPost(item.primarySource.boardId, item.primarySource.threadNumber, item.primarySource.postNumber, item.primarySource.threadTitle) }) { Text("Пост") }
                                     }
                                 }
                             )
