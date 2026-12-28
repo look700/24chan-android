@@ -245,10 +245,12 @@ private fun CombinedCatalogFeed(
                 threads?.takeIf { it.isNotEmpty() }?.let { board.id to it }
             }.toMap()
             if (cachedByBoard.isNotEmpty()) {
-                items = selected.flatMap { board ->
-                    cachedByBoard[board.id].orEmpty().map { CombinedThreadItem(board, it) }
-                }.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.timestamp }
-                    .thenByDescending { it.thread.id })
+                items = withContext(Dispatchers.Default) {
+                    selected.flatMap { board ->
+                        cachedByBoard[board.id].orEmpty().map { CombinedThreadItem(board, it) }
+                    }.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.timestamp }
+                        .thenByDescending { it.thread.id })
+                }
                 usedOfflineCache = true
             }
 
@@ -293,12 +295,13 @@ private fun CombinedCatalogFeed(
                     )
                 }
             }
-            val combined = selected.flatMap { board ->
-                (freshByBoard[board.id] ?: cachedByBoard[board.id].orEmpty())
-                    .map { CombinedThreadItem(board, it) }
+            items = withContext(Dispatchers.Default) {
+                selected.flatMap { board ->
+                    (freshByBoard[board.id] ?: cachedByBoard[board.id].orEmpty())
+                        .map { CombinedThreadItem(board, it) }
+                }.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.timestamp }
+                    .thenByDescending { it.thread.id })
             }
-            items = combined.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.timestamp }
-                .thenByDescending { it.thread.id })
             failures = failed.distinct()
             usedOfflineCache = usedCacheForFailure
             if (items.isEmpty() && failures.isNotEmpty() && error == null) {
