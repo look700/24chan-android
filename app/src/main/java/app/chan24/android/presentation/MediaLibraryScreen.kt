@@ -426,7 +426,7 @@ fun MediaLibraryScreen(
                                 contentDescription = "Фильтры"
                             )
                         }
-                        DropdownMenu(
+                        ModernDropdownMenu(
                             expanded = boardFilterExpanded,
                             onDismissRequest = { boardFilterExpanded = false }
                         ) {
@@ -438,7 +438,7 @@ fun MediaLibraryScreen(
                                 "other" to "Другие",
                                 "favorites" to "Избранное"
                             ).forEach { (key, title) ->
-                                DropdownMenuItem(
+                                ModernDropdownMenuItem(
                                     text = { Text(if (filter == key) "✓ $title" else title) },
                                     onClick = { filter = key; boardFilterExpanded = false }
                                 )

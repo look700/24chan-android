@@ -74,24 +74,26 @@ fun CombinedCatalogScreen(
     }
 
     Scaffold(topBar = {
-        TopAppBar(
+        CenterAlignedTopAppBar(
             title = {
                 Text(selectedCatalog?.name ?: "Каталог тредов", fontWeight = FontWeight.SemiBold, maxLines = 1)
             },
             navigationIcon = {
-                if (selectedCatalog != null) IconButton(onClick = { selectedCatalogId = null }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (selectedCatalog != null) {
+                        IconButton(onClick = { selectedCatalogId = null }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                        IconButton(onClick = { revision++ }) { Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить каталог") }
+                    } else {
+                        IconButton(onClick = onRefreshBoards, enabled = !boardsLoading) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить список досок")
+                        }
+                    }
+                }
             },
             actions = {
                 if (selectedCatalog == null) {
-                    IconButton(onClick = onRefreshBoards, enabled = !boardsLoading) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить список досок")
-                    }
                     IconButton(onClick = { showingCreate = true }, enabled = boards.isNotEmpty()) {
                         Icon(androidx.compose.material.icons.Icons.Filled.Add, contentDescription = "Создать каталог")
-                    }
-                } else {
-                    IconButton(onClick = { revision++ }) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить каталог")
                     }
                 }
             }
@@ -127,8 +129,8 @@ fun CombinedCatalogScreen(
                                     Text("Досок: ${catalog.boardIds.size}", style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    DropdownMenuItem(text = { Text("Переименовать") }, onClick = {
+                                ModernDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    ModernDropdownMenuItem(text = { Text("Переименовать") }, onClick = {
                                         renaming = catalog; menu = false
                                     })
                                     DropdownMenuItem(text = { Text("Удалить", color = MaterialTheme.colorScheme.error) }, onClick = {

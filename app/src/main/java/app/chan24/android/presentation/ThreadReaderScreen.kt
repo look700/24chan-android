@@ -275,7 +275,7 @@ fun ThreadReaderScreen(
     }
 
     Scaffold(topBar = {
-        TopAppBar(
+        CenterAlignedTopAppBar(
             title = {
                 Box {
                     TextButton(onClick = { readerMenuExpanded = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
@@ -287,8 +287,8 @@ fun ThreadReaderScreen(
                             Text(if (query.isBlank()) "${state.posts.size} постов" else "Найдено: ${visiblePosts.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    DropdownMenu(expanded = readerMenuExpanded, onDismissRequest = { readerMenuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Информация о треде") }, onClick = { infoDialogVisible = true; readerMenuExpanded = false })
+                    ModernDropdownMenu(expanded = readerMenuExpanded, onDismissRequest = { readerMenuExpanded = false }) {
+                        ModernDropdownMenuItem(text = { Text("Информация о треде") }, onClick = { infoDialogVisible = true; readerMenuExpanded = false })
                         DropdownMenuItem(text = { Text("Галерея (${mediaItems.size})") }, enabled = mediaItems.isNotEmpty(), onClick = { galleryVisible = true; readerMenuExpanded = false })
                         DropdownMenuItem(text = { Text(if (mediaOnly) "Показать весь тред" else "Только медиа") }, onClick = { mediaOnly = !mediaOnly; readerMenuExpanded = false })
                         DropdownMenuItem(text = { Text(if (hideMediaInFeed) "Показывать медиа при чтении" else "Скрывать медиа при чтении") }, onClick = {
@@ -358,9 +358,13 @@ fun ThreadReaderScreen(
                     }
                 }
             },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
+            navigationIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                    IconButton(onClick = { viewModel.refresh(true) }, enabled = !state.isLoading) { Icon(Icons.Filled.Refresh, contentDescription = "Обновить") }
+                }
+            },
             actions = {
-                IconButton(onClick = { viewModel.refresh(true) }, enabled = !state.isLoading) { Icon(Icons.Filled.Refresh, contentDescription = "Обновить") }
                 IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) query = "" }) { Icon(if (searchVisible) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "Поиск") }
                 IconButton(onClick = { composeInitialText = ""; composeVisible = true }) { Icon(Icons.Filled.Reply, contentDescription = "Ответить") }
             },

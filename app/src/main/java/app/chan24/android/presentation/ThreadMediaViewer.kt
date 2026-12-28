@@ -318,8 +318,8 @@ fun ThreadMediaViewer(
                                 onClick = { searchMenu = true },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                             ) { Text("Поиск", color = Color.White) }
-                            DropdownMenu(expanded = searchMenu, onDismissRequest = { searchMenu = false }) {
-                                DropdownMenuItem(text = { Text("Найти похожее в Google") }, onClick = {
+                            ModernDropdownMenu(expanded = searchMenu, onDismissRequest = { searchMenu = false }) {
+                                ModernDropdownMenuItem(text = { Text("Найти похожее в Google") }, onClick = {
                                     searchMenu = false
                                     openReverseSearch(viewerContext, boardId, current, google = true)
                                 })
