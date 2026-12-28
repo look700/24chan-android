@@ -83,18 +83,30 @@ class OfflineDownloadManager(
                             ?: throw error
                     }
                 }
-                val uniqueFiles = snapshot.posts.flatMap { it.files }.filter { it.path.isNotBlank() }
-                    .distinctBy { MediaUrlResolver.resolve(boardId, it.path)?.toString() ?: it.path }
-                val missingFiles = uniqueFiles.filterNot { archiveStore.hasMedia(boardId, it.path) }
-                val estimate = missingFiles.sumOf { it.sizeKb.coerceAtLeast(0).toLong() * 1024L } +
-                    snapshot.posts.size.toLong() * 900L
-                preparedSnapshots[id] = snapshot
-                mutableConfirmation.value = ArchiveConfirmation(
+                val (uniqueFiles, estimate) = withContext(Dispatchers.IO) {
+                    val uniqueFiles = snapshot.posts.asSequence()
+                        .flatMap { it.files.asSequence() }
+                        .filter { it.path.isNotBlank() }
+                        .distinctBy { MediaUrlResolver.resolve(boardId, it.path)?.toString() ?: it.path }
+                        .toList()
+                    val missingFiles = uniqueFiles.filterNot { archiveStore.hasMedia(boardId, it.path) }
+                    val estimate = missingFiles.sumOf { it.sizeKb.coerceAtLeast(0).toLong() * 1024L } +
+                        snapshot.posts.size.toLong() * 900L
+                    uniqueFiles to estimate
+                }
+                val nextConfirmation = ArchiveConfirmation(
                     boardId, threadNumber,
                     title.ifBlank { snapshot.posts.firstOrNull()?.subject ?: "Тред №${threadNumber}" },
                     ArchiveEstimate(snapshot.posts.size, uniqueFiles.size, estimate),
                     archiveStore.contains(boardId, threadNumber)
                 )
+                // The dialog exposes only one pending confirmation. Release the previous
+                // snapshot before replacing it so a large thread cannot remain retained.
+                mutableConfirmation.value?.let { previous ->
+                    preparedSnapshots.remove("${previous.boardId}/${previous.threadNumber}")
+                }
+                preparedSnapshots[id] = snapshot
+                mutableConfirmation.value = nextConfirmation
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
