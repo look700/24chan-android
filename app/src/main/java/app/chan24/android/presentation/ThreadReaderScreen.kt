@@ -781,6 +781,15 @@ private fun PostCard(
         )
     }
 
+    // References already present in the server HTML are rendered as part of the post body.
+    // Show only references omitted from HTML, and place them before attachments/body.
+    val visibleReferences = remember(post.references, richText.text) {
+        post.references.distinct().filter { number ->
+            !Regex(">>\\s*${Regex.escape(number.toString())}(?!\\d)")
+                .containsMatchIn(richText.text)
+        }
+    }
+
     val readerStyle = LocalReaderStyle.current
     val postPalette = LocalReaderPostPalette.current
     val classicStyle = readerStyle == ReaderStyle.DVACH || readerStyle == ReaderStyle.FOUR_CHAN
@@ -937,6 +946,19 @@ private fun PostCard(
             if (post.subject.isNotBlank()) {
                 Text(post.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
+            if (visibleReferences.isNotEmpty()) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    visibleReferences.forEach { number ->
+                        TextButton(
+                            onClick = { onNavigateToPost(number) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) { Text(">>$number") }
+                    }
+                }
+            }
             if (post.files.isNotEmpty() && !hideMediaInFeed) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     post.files.forEach { file ->
@@ -1031,17 +1053,6 @@ private fun PostCard(
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text("Скрыт фильтром", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     TextButton(onClick = onAllowPost) { Text("Не скрывать") }
-                }
-            }
-            if (post.references.isNotEmpty()) {
-                HorizontalDivider()
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    post.references.forEach { number ->
-                        TextButton(
-                            onClick = { onNavigateToPost(number) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                        ) { Text(">>$number") }
-                    }
                 }
             }
             if (replyCount > 0) {
