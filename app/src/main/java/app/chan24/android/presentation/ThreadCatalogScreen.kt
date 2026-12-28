@@ -168,7 +168,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
-                        modifier = Modifier.widthIn(min = 104.dp, max = 160.dp).height(44.dp),
+                        modifier = Modifier.widthIn(min = 104.dp, max = 160.dp).height(48.dp),
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodySmall,
                         placeholder = { Text("Поиск", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
