@@ -6,6 +6,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.GridView
@@ -19,6 +21,8 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -80,48 +84,93 @@ private val settingsEntries = listOf(
 @Composable
 fun SettingsHomeScreen(onOpenCategory: (String) -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val entries = remember(search) {
         if (search.isBlank()) settingsEntries else settingsEntries.filter {
             it.title.contains(search, true) || it.subtitle.contains(search, true)
         }
     }
-    Scaffold(topBar = { TopAppBar(title = { Text("Настройки", fontWeight = FontWeight.SemiBold) }) }) { insets ->
+    val groups = remember(entries) {
+        listOf(
+            "Интерфейс" to setOf("appearance", "catalog", "media"),
+            "Навигация" to setOf("navigation"),
+            "Чтение" to setOf("reading", "filters"),
+            "Приватность и защита" to setOf("privacy", "security"),
+            "Данные" to setOf("storage", "backup"),
+            "Дополнительно" to setOf("posting", "about")
+        ).mapNotNull { (title, ids) ->
+            title to entries.filter { it.id in ids }
+        }.filter { it.second.isNotEmpty() }
+    }
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text("Настройки", fontWeight = FontWeight.SemiBold) },
+            actions = {
+                IconButton(onClick = {
+                    searchExpanded = !searchExpanded
+                    if (!searchExpanded) search = ""
+                }) {
+                    Icon(
+                        if (searchExpanded) Icons.Filled.Close else Icons.Filled.Search,
+                        contentDescription = if (searchExpanded) "Закрыть поиск" else "Поиск по настройкам"
+                    )
+                }
+            }
+        )
+    }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            OutlinedTextField(
-                value = search, onValueChange = { search = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                singleLine = true, label = { Text("Поиск по настройкам") }
-            )
-            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-                item { Text("Интерфейс", Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-                items(entries.filter { it.id in setOf("appearance", "catalog", "media") }, key = { it.id }) {
-                    SettingsRow(it, onOpenCategory)
+            if (searchExpanded) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(52.dp),
+                    singleLine = true,
+                    placeholder = { Text("Поиск по настройкам") },
+                    trailingIcon = {
+                        IconButton(onClick = { search = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Очистить поиск")
+                        }
+                    }
+                )
+            }
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                items(groups, key = { it.first }) { (title, groupEntries) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            title,
+                            Modifier.padding(start = 4.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column {
+                                groupEntries.forEachIndexed { index, entry ->
+                                    if (index > 0) HorizontalDivider(
+                                        Modifier.padding(start = 54.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                    )
+                                    SettingsRow(entry, onOpenCategory)
+                                }
+                            }
+                        }
+                    }
                 }
-                item { Text("Навигация", Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-                items(entries.filter { it.id == "navigation" }, key = { it.id }) {
-                    SettingsRow(it, onOpenCategory)
-                }
-                item { Text("Чтение", Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-                items(entries.filter { it.id in setOf("reading", "filters") }, key = { it.id }) {
-                    SettingsRow(it, onOpenCategory)
-                }
-                item { Text("Приватность и защита", Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-                items(entries.filter { it.id in setOf("privacy", "security") }, key = { it.id }) {
-                    SettingsRow(it, onOpenCategory)
-                }
-                item { Text("Данные", Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-                items(entries.filter { it.id in setOf("storage", "backup") }, key = { it.id }) {
-                    SettingsRow(it, onOpenCategory)
-                }
-                item { Text("Дополнительно", Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-                items(entries.filter { it.id in setOf("posting", "about") }, key = { it.id }) {
-                    SettingsRow(it, onOpenCategory)
+                if (groups.isEmpty()) {
+                    item {
+                        Text(
+                            "Ничего не найдено",
+                            Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -149,10 +198,9 @@ private fun settingsIcon(id: String): androidx.compose.ui.graphics.vector.ImageV
 private fun SettingsRow(entry: SettingsEntry, onClick: (String) -> Unit) {
     ListItem(
         headlineContent = { Text(entry.title, fontWeight = FontWeight.Medium) },
-        supportingContent = { Text(entry.subtitle) },
         leadingContent = { Icon(settingsIcon(entry.id), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         trailingContent = { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-        modifier = Modifier.clickable { onClick(entry.id) }
+        modifier = Modifier.fillMaxWidth().clickable { onClick(entry.id) }
     )
 }
 
@@ -247,7 +295,11 @@ fun SettingsCategoryScreen(
             })
         }
     }) { insets ->
-        Column(Modifier.fillMaxSize().padding(insets)) {
+        Column(
+            Modifier.fillMaxSize().padding(insets).then(
+                if (category == "storage") Modifier else Modifier.verticalScroll(rememberScrollState())
+            )
+        ) {
             when (category) {
                 "catalog" -> {
                     PreferenceToggle("Режим сетки по умолчанию", bool("catalogGrid", false), { setBool("catalogGrid", it) })
@@ -532,10 +584,12 @@ private fun PreferenceToggle(
 
 @Composable
 private fun PreferenceInfo(message: String) {
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(message, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    Text(
+        message,
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable
