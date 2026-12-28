@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
@@ -717,26 +718,31 @@ private fun MediaLibraryTileActions(
     onDelete: (() -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onOpenSource, modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Пост") }
-        Box {
-            TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("⋮") }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                DropdownMenuItem(text = { Text(if (isFavorite) "Убрать из избранного" else "В избранное") }, onClick = {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        IconButton(onClick = { expanded = true }, modifier = Modifier.size(32.dp)) {
+            Icon(
+                androidx.compose.material.icons.Icons.Filled.MoreVert,
+                contentDescription = "Действия с файлом"
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text("Открыть исходный пост") }, onClick = {
+                expanded = false
+                onOpenSource()
+            })
+            DropdownMenuItem(text = { Text(if (isFavorite) "Убрать из избранного" else "В избранное") }, onClick = {
+                expanded = false
+                onToggleFavorite()
+            })
+            DropdownMenuItem(text = { Text("Сведения") }, onClick = {
+                expanded = false
+                onDetails()
+            })
+            onDelete?.let { delete ->
+                DropdownMenuItem(text = { Text("Удалить") }, onClick = {
                     expanded = false
-                    onToggleFavorite()
+                    delete()
                 })
-                DropdownMenuItem(text = { Text("Сведения") }, onClick = {
-                    expanded = false
-                    onDetails()
-                })
-                onDelete?.let { delete ->
-                    DropdownMenuItem(text = { Text("Удалить") }, onClick = {
-                        expanded = false
-                        delete()
-                    })
-                }
             }
         }
     }
