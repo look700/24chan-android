@@ -255,6 +255,8 @@ fun ThreadReaderScreen(
         showFilteredPosts,
         mediaOnly
     ) {
+        // Typing quickly should cancel the previous search before scanning a large thread.
+        if (query.isNotBlank()) delay(120)
         value = withContext(kotlinx.coroutines.Dispatchers.Default) {
             state.posts.filter { post ->
                 (showFilteredPosts || post.number !in readerBaseData.hiddenPostIds) &&

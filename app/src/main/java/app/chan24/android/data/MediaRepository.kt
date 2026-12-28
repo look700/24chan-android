@@ -278,9 +278,12 @@ class MediaRepository(context: Context) {
     private fun evictDiskCache() {
         val files = cacheDirectory.listFiles()?.filter { it.isFile && it.extension == "img" } ?: return
         var total = files.sumOf { it.length() }
-        if (total <= DISK_CACHE_BYTES) return
+        // Use hysteresis so a nearly-full cache isn't fully scanned and sorted after
+        // every subsequent thumbnail write.
+        if (total <= DISK_CACHE_EVICTION_TRIGGER_BYTES) return
+        val targetSize = DISK_CACHE_BYTES * 7 / 8
         files.sortedBy { it.lastModified() }.forEach { file ->
-            if (total <= DISK_CACHE_BYTES) return
+            if (total <= targetSize) return
             val size = file.length()
             if (file.delete()) total -= size
         }
@@ -289,6 +292,7 @@ class MediaRepository(context: Context) {
     private companion object {
         const val MEMORY_CACHE_BYTES = 24 * 1024 * 1024
         const val DISK_CACHE_BYTES = 128L * 1024 * 1024
+        const val DISK_CACHE_EVICTION_TRIGGER_BYTES = DISK_CACHE_BYTES + DISK_CACHE_BYTES / 8
         const val MAX_THUMBNAIL_BYTES = 12 * 1024 * 1024
         const val MAX_ORIGINAL_BYTES = 40 * 1024 * 1024
     }
