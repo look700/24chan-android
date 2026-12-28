@@ -783,20 +783,15 @@ private fun PostCard(
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        buildString {
-                            append(if (post.isOriginalPost) "OP" else "№${post.number}")
-                            post.displayName?.let { append(" · $it") }
-                            post.trip?.let { append(" · $it") }
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (post.isOriginalPost) colors.primary else colors.onSurface
-                    )
-                    if (isOwnPost) Text("МОЙ ПОСТ", style = MaterialTheme.typography.labelSmall, color = colors.primary)
-                    else if (isReplyToOwnPost) Text("ОТВЕТ НА МОЙ ПОСТ", style = MaterialTheme.typography.labelSmall, color = colors.tertiary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        val badgeStyle = MaterialTheme.typography.labelMedium.copy(fontSize = metrics.metadataFontSize.sp, fontFamily = metrics.fontFamily, fontWeight = FontWeight.Bold)
+                        Text("№ ${post.number}", style = badgeStyle.copy(fontWeight = FontWeight.Normal), color = colors.onSurfaceVariant)
+                        if (post.isOriginalPost) Text("# OP", style = badgeStyle, color = colors.tertiary)
+                        if (isOwnPost) Text("# Вы", style = badgeStyle, color = colors.primary)
+                        if (isReplyToOwnPost) Text("→ вам", style = badgeStyle, color = colors.secondary)
+                    }
                 }
-                Text(
+                if (readingDensity != 0) Text(
                     formatPostDate(post, metrics.relativeTime, metrics.dateUS),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = metrics.metadataFontSize.sp,
@@ -856,23 +851,39 @@ private fun PostCard(
                 }
             }
             val flagEmoji = remember(post.countryCode) { countryFlagEmoji(post.countryCode) }
+            val showRemoteIcons = remember(postContext) { !postContext.getSharedPreferences("app-settings", 0).getBoolean("paranoia", false) }
+            val flagUrl = post.flagPath?.takeIf { showRemoteIcons }?.let { if (it.startsWith("http")) it else "https://2ch.su" + (if (it.startsWith("/")) it else "/$it") }
+            val iconUrl = post.iconPath?.takeIf { showRemoteIcons && post.flagPath == null }?.let { if (it.startsWith("http")) it else "https://2ch.su" + (if (it.startsWith("/")) it else "/$it") }
             val metaParts = listOfNotNull(
-                flagEmoji ?: post.countryName,
-                post.boardFlagName ?: post.boardFlagCode,
+                post.displayName,
+                post.trip,
                 post.posterId?.let { "ID: $it" },
+                post.boardFlagName ?: post.boardFlagCode,
                 post.capcode?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }
             )
-            if (metaParts.isNotEmpty()) {
-                Text(
-                    metaParts.joinToString("  ·  "),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = metrics.metadataFontSize.sp,
-                        fontFamily = metrics.fontFamily
-                    ),
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                )
+            if (metaParts.isNotEmpty() || flagUrl != null || iconUrl != null || flagEmoji != null || post.countryName != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    if (flagUrl != null) {
+                        coil3.compose.AsyncImage(model = flagUrl, contentDescription = post.countryName ?: "Флаг страны", modifier = Modifier.size(width = 18.dp, height = 13.dp))
+                    } else if (flagEmoji != null) {
+                        Text(flagEmoji, fontSize = metrics.metadataFontSize.sp)
+                    } else if (post.countryName != null) {
+                        Text(post.countryName, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    }
+                    if (iconUrl != null) {
+                        coil3.compose.AsyncImage(model = iconUrl, contentDescription = "Значок автора", modifier = Modifier.size(18.dp))
+                    }
+                    if (metaParts.isNotEmpty()) Text(
+                        metaParts.joinToString("  ·  "),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = metrics.metadataFontSize.sp,
+                            fontFamily = metrics.fontFamily
+                        ),
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
             }
             if (post.subject.isNotBlank()) {
                 Text(post.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
