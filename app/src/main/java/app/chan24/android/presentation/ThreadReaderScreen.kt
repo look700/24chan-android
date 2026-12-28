@@ -790,6 +790,11 @@ private fun PostCard(
         }
     }
 
+    // One pass per post instead of a linear search per attachment on every recomposition.
+    val mediaIndexByPath = remember(mediaItems, post.number) {
+        buildMap<String, Int> { mediaItems.forEachIndexed { i, m -> if (m.postNumber == post.number) putIfAbsent(m.file.path, i) } }
+    }
+
     val readerStyle = LocalReaderStyle.current
     val postPalette = LocalReaderPostPalette.current
     val classicStyle = readerStyle == ReaderStyle.DVACH || readerStyle == ReaderStyle.FOUR_CHAN
@@ -949,7 +954,7 @@ private fun PostCard(
                     post.files.forEach { file ->
                         val isStill = file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF
                         val hasPreview = file.thumbnail.isNotBlank() && file.kind != MediaKind.AUDIO
-                        val mediaIndex = mediaItems.indexOfFirst { it.postNumber == post.number && it.file.path == file.path }
+                        val mediaIndex = mediaIndexByPath[file.path] ?: -1
                         if (videoInline && file.kind == MediaKind.VIDEO) {
                             Box(Modifier.fillMaxWidth()) {
                                 ThreadInlineMediaPlayer(
