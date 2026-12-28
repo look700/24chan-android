@@ -356,7 +356,6 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                 }
             }
         }
-    }
     archiveConfirmation?.takeIf { it.boardId == boardId }?.let { pending ->
         AlertDialog(onDismissRequest = { offlineDownloadManager.dismissConfirmation() },
             title = { Text(if (pending.isUpdate) "Обновить офлайн-копию?" else "Скачать тред?") },
