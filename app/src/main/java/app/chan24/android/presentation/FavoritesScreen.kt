@@ -3,6 +3,8 @@ package app.chan24.android.presentation
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -109,43 +111,67 @@ fun FavoritesScreen(
 
     Scaffold(topBar = {
         if (section != FavoriteSection.CATALOG) TopAppBar(
-            title = {
-                Column {
-                    Text(selectedGroup ?: section.title, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        when {
-                            selectedGroup != null -> "Доски в группе"
-                            section == FavoriteSection.BOARDS -> "Избранные доски · ${favoriteBoards.size}"
-                            section == FavoriteSection.GROUPS -> "Группы досок · ${library.favoriteGroupNames.size}"
-                            else -> "Общие каталоги"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
+            title = { Text(selectedGroup ?: section.title, fontWeight = FontWeight.SemiBold, maxLines = 1) },
             navigationIcon = {
                 if (selectedGroup != null) {
-                    IconButton(onClick = { selectedGroup = null; search = "" }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                    IconButton(onClick = { selectedGroup = null; search = ""; searchExpanded = false }) {
+                        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                    }
                 }
             },
             actions = {
+                if (section == FavoriteSection.BOARDS || selectedGroup != null) {
+                    IconButton(onClick = {
+                        searchExpanded = !searchExpanded
+                        if (!searchExpanded) search = ""
+                    }) {
+                        Icon(
+                            if (searchExpanded) androidx.compose.material.icons.Icons.Filled.Close
+                            else androidx.compose.material.icons.Icons.Filled.Search,
+                            contentDescription = "Поиск"
+                        )
+                    }
+                }
                 when {
                     selectedGroup != null -> TextButton(onClick = { showBoardPicker = true; pickerSearch = "" }) { Text("Добавить") }
-                    section == FavoriteSection.BOARDS -> TextButton(onClick = { showBoardPicker = true; pickerSearch = "" }) { Text("＋") }
-                    section == FavoriteSection.GROUPS -> TextButton(onClick = { groupName = ""; showGroupDialog = true }) { Text("＋") }
+                    section == FavoriteSection.BOARDS -> IconButton(onClick = { showBoardPicker = true; pickerSearch = "" }) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.Add, contentDescription = "Добавить доски")
+                    }
+                    section == FavoriteSection.GROUPS -> IconButton(onClick = { groupName = ""; showGroupDialog = true }) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.Add, contentDescription = "Создать группу")
+                    }
                 }
             }
         )
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             if (selectedGroup == null && visibleSections.size > 1) {
-                PrimaryTabRow(selectedTabIndex = visibleSections.indexOf(section).coerceAtLeast(0)) {
-                    visibleSections.forEach { item ->
-                        Tab(selected = section == item, onClick = { section = item; search = "" },
-                            text = { Text(item.title, maxLines = 1) })
+                SingleChoiceSegmentedButtonRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    visibleSections.forEachIndexed { index, item ->
+                        SegmentedButton(
+                            selected = section == item,
+                            onClick = { section = item; search = ""; searchExpanded = false },
+                            shape = SegmentedButtonDefaults.itemShape(index, visibleSections.size),
+                            label = { Text(item.title, maxLines = 1) }
+                        )
                     }
                 }
+            }
+            if ((section == FavoriteSection.BOARDS || selectedGroup != null) && searchExpanded) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).height(52.dp),
+                    singleLine = true,
+                    placeholder = { Text(if (selectedGroup == null) "Поиск по избранным доскам" else "Поиск по доскам группы") },
+                    trailingIcon = {
+                        IconButton(onClick = { search = ""; searchExpanded = false }) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = "Закрыть поиск")
+                        }
+                    }
+                )
             }
             when {
                 selectedGroup != null -> {
@@ -161,9 +187,6 @@ fun FavoritesScreen(
                     }
                 }
                 section == FavoriteSection.BOARDS -> {
-                    OutlinedTextField(search, { search = it },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        singleLine = true, label = { Text("Поиск по избранным доскам") })
                     if (visibleBoards.isEmpty()) FavoriteEmptyState(
                         if (favoriteBoards.isEmpty()) "Избранных досок пока нет" else "Ничего не найдено",
                         if (favoriteBoards.isEmpty()) "Нажмите +, найдите доски из обоих каталогов и добавьте их сюда." else "Измените поисковый запрос."
