@@ -179,6 +179,49 @@ fun ThreadReaderScreen(
     var mediaOnly by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val translatedHtmlByPost = remember(state.boardId, state.threadNumber) { mutableStateMapOf<Int, String>() }
+    var translatingPostNumber by rememberSaveable(state.boardId, state.threadNumber) { mutableIntStateOf(0) }
+    var translationNotice by remember(state.boardId, state.threadNumber) { mutableStateOf<String?>(null) }
+
+    fun togglePostTranslation(post: ThreadPost) {
+        if (translatedHtmlByPost.remove(post.number) != null) {
+            translationNotice = null
+            return
+        }
+        if (translatingPostNumber != 0) return
+        if (Build.VERSION.SDK_INT < 31) {
+            translationNotice = "Встроенный офлайн-перевод доступен начиная с Android 12."
+            return
+        }
+        val pieces = ThreadTranslationPlan.pieces(post.html.ifBlank { post.plainText })
+        val requests = ThreadTranslationPlan.requests(post.number, pieces)
+        if (requests.isEmpty()) {
+            translationNotice = "В этом посте нет текста для перевода."
+            return
+        }
+        translatingPostNumber = post.number
+        translationNotice = null
+        scope.launch {
+            try {
+                val translated = AndroidSystemPostTranslator.translate(context, requests)
+                val current = viewModel.state.value.posts.firstOrNull { it.number == post.number }
+                if (current != null && current.html == post.html && current.plainText == post.plainText) {
+                    translatedHtmlByPost[post.number] = ThreadTranslationPlan.assemble(post.number, pieces, translated)
+                    translationNotice = "Пост №" + post.number + " переведён на русский."
+                } else {
+                    translationNotice = "Пост изменился во время перевода. Повторите попытку."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                translationNotice = error.message ?: "Не удалось выполнить офлайн-перевод."
+            } finally {
+                translatingPostNumber = 0
+            }
+        }
+    }
+    LaunchedEffect(state.posts) { translatedHtmlByPost.clear() }
+
     var pendingGalleryItems by remember { mutableStateOf<List<ThreadMediaItem>>(emptyList()) }
     var gallerySaveInProgress by remember { mutableStateOf(false) }
     fun performGallerySave(items: List<ThreadMediaItem>) {
@@ -466,6 +509,10 @@ fun ThreadReaderScreen(
                     IconButton(onClick = { searchIndex = (searchIndex + 1) % visiblePosts.size; scope.launch { listState.animateScrollToItem(searchIndex) } }) { Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown, contentDescription = "Следующее") }
                 }
             }
+            if (translatingPostNumber != 0) {
+                Text("Перевод поста №" + translatingPostNumber + "…", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            translationNotice?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
             bulkSaveStatus?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
             if (state.isLoading && state.posts.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -522,7 +569,10 @@ fun ThreadReaderScreen(
             ) {
                 items(visiblePosts, key = { it.number }) { post ->
                     PostCard(
-                        post = post,
+                        post = translatedHtmlByPost[post.number]?.let { post.copy(html = it) } ?: post,
+                        isTranslated = translatedHtmlByPost.containsKey(post.number),
+                        isTranslating = translatingPostNumber == post.number,
+                        onTranslate = { togglePostTranslation(post) },
                         boardId = state.boardId,
                         threadNumber = state.threadNumber,
                         allowCopyLink = !state.isShowingCache,
@@ -745,7 +795,10 @@ fun ThreadReaderScreen(
                             val post = postLookup.byNumber[number]
                             if (post != null) {
                                 PostCard(
-                                    post = post,
+                                    post = translatedHtmlByPost[post.number]?.let { post.copy(html = it) } ?: post,
+                                    isTranslated = translatedHtmlByPost.containsKey(post.number),
+                                    isTranslating = translatingPostNumber == post.number,
+                                    onTranslate = { togglePostTranslation(post) },
                                     boardId = state.boardId,
                                     threadNumber = state.threadNumber,
                                     allowCopyLink = !state.isShowingCache,
@@ -843,6 +896,9 @@ fun ThreadReaderScreen(
 @Composable
 private fun PostCard(
     post: ThreadPost,
+    isTranslated: Boolean,
+    isTranslating: Boolean,
+    onTranslate: () -> Unit,
     boardId: String,
     threadNumber: Int,
     allowCopyLink: Boolean,
@@ -992,22 +1048,18 @@ private fun PostCard(
                                 listOf(post.subject, post.plainText).filter { it.isNotBlank() }.joinToString("\n")
                             ))
                         })
-                        if (boardId.startsWith("4:") && post.plainText.isNotBlank()) {
-                            ModernDropdownMenuItem(text = { Text("Перевести") }, onClick = {
-                                postMenuExpanded = false
-                                val translateUrl = android.net.Uri.parse("https://translate.google.com/").buildUpon()
-                                    .appendQueryParameter("sl", "auto")
-                                    .appendQueryParameter("tl", "ru")
-                                    .appendQueryParameter("op", "translate")
-                                    .appendQueryParameter("text", post.plainText.take(1500))
-                                    .build()
-                                runCatching {
-                                    postContext.startActivity(
-                                        android.content.Intent(android.content.Intent.ACTION_VIEW, translateUrl)
-                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            })
+                        if (boardId.startsWith("4:") && (post.html.isNotBlank() || post.plainText.isNotBlank())) {
+                            ModernDropdownMenuItem(
+                                text = {
+                                    Text(when {
+                                        isTranslating -> "Перевод…"
+                                        isTranslated -> "Показать оригинал"
+                                        else -> "Перевести на русский"
+                                    })
+                                },
+                                enabled = !isTranslating,
+                                onClick = { postMenuExpanded = false; onTranslate() }
+                            )
                         }
                         if (allowCopyLink && postLink != null) {
                             ModernDropdownMenuItem(text = { Text("Скопировать ссылку на пост") }, onClick = {

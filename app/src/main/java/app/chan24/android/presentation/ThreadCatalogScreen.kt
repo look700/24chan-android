@@ -85,7 +85,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     var privacyRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(settings) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "paranoia" || key == "hideTopBar") privacyRevision++
+            if (key in setOf("paranoia", "hideTopBar", "autoRefreshCatalog", "slowConnection", "catalogColumns", "thumbSize")) privacyRevision++
         }
         settings.registerOnSharedPreferenceChangeListener(listener)
         onDispose { settings.unregisterOnSharedPreferenceChangeListener(listener) }
@@ -101,13 +101,16 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     val contentFilters by contentFilterStore.state.collectAsStateWithLifecycle()
     val savedSearchStore = remember { SavedCatalogSearchStore.getInstance(context) }
     val savedSearches by savedSearchStore.state.collectAsStateWithLifecycle()
-    val autoRefreshCatalog = settings.getBoolean("autoRefreshCatalog", false)
-    val slowConnection = settings.getBoolean("slowConnection", false)
+    val autoRefreshCatalog = remember(privacyRevision) { settings.getBoolean("autoRefreshCatalog", false) }
+    val slowConnection = remember(privacyRevision) { settings.getBoolean("slowConnection", false) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(autoRefreshCatalog, slowConnection, boardId) {
         if (autoRefreshCatalog && !slowConnection) {
-            while (true) {
-                delay(30_000)
-                if (!viewModel.state.value.isLoading) viewModel.refresh()
+            lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(30_000)
+                    if (!viewModel.state.value.isLoading) viewModel.refresh()
+                }
             }
         }
     }

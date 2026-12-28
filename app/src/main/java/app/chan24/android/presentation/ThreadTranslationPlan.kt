@@ -54,7 +54,7 @@ internal object ThreadTranslationPlan {
             tokenRegex.findAll(safe).forEach { tokenMatch ->
                 val token = tokenMatch.value
                 if (!token.startsWith("<")) {
-                    decodeEntities(token).split('\n').forEachIndexed { index, line ->
+                    token.split('\n').forEachIndexed { index, line ->
                         if (index > 0) result += TranslationPiece.LineBreak
                         addPlainText(line)
                     }
@@ -111,7 +111,7 @@ internal object ThreadTranslationPlan {
 
     fun requests(postNumber: Int, pieces: List<TranslationPiece>): List<TranslationText> =
         pieces.mapNotNull { piece ->
-            (piece as? TranslationPiece.Text)?.let { TranslationText(id = "$postNumber#\${it.index}", value = it.source) }
+            (piece as? TranslationPiece.Text)?.let { TranslationText(id = postNumber.toString() + "#" + it.index, value = it.source) }
         }
 
     fun batches(requests: List<TranslationText>, batchSize: Int = DEFAULT_BATCH_SIZE): List<List<TranslationText>> {
@@ -124,7 +124,7 @@ internal object ThreadTranslationPlan {
             pieces.forEach { piece ->
                 when (piece) {
                     is TranslationPiece.Text -> {
-                        val value = translated["$postNumber#\${piece.index}"] ?: piece.source
+                        val value = translated[postNumber.toString() + "#" + piece.index] ?: piece.source
                         append(escapeHtml(piece.leadingWhitespace)); append(escapeHtml(value)); append(escapeHtml(piece.trailingWhitespace))
                     }
                     is TranslationPiece.Fixed -> append(escapeHtml(piece.value))

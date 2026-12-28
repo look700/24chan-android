@@ -225,6 +225,7 @@ private fun CombinedCatalogFeed(
     var usedOfflineCache by remember(catalog.id) { mutableStateOf(false) }
     val feedListState = rememberLazyListState()
     val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val settings = remember(context) { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
     var refreshSettingsRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(settings) {
@@ -336,9 +337,11 @@ private fun CombinedCatalogFeed(
     LaunchedEffect(catalog.id, catalog.boardIds, boardById, revision, autoRefresh, slowConnection) {
         reloadCatalogs()
         if (autoRefresh && !slowConnection) {
-            while (isActive) {
-                delay(30_000)
-                reloadCatalogs()
+            lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(30_000)
+                    reloadCatalogs()
+                }
             }
         }
     }

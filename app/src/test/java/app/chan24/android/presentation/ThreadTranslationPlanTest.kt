@@ -19,7 +19,7 @@ class ThreadTranslationPlanTest {
         val requests = ThreadTranslationPlan.requests(3, pieces)
         assertEquals(listOf("Hello", "world"), requests.map { it.value })
         assertEquals("<b>Привет</b> <i>мир</i>", ThreadTranslationPlan.assemble(
-            3, pieces, mapOf("3#0" to "Привет", "3#2" to "мир")
+            3, pieces, mapOf("3#1" to "Привет", "3#5" to "мир")
         ))
     }
 
@@ -49,7 +49,7 @@ class ThreadTranslationPlanTest {
         val pieces = ThreadTranslationPlan.pieces(
             "<span class='unkfunc extra' onclick='evil()'>Quoted</span> and <span class=\"spoiler\" style=\"color:red\">secret</span>"
         )
-        val result = ThreadTranslationPlan.assemble(8, pieces, mapOf("8#1" to "Цитата", "8#3" to "секрет"))
+        val result = ThreadTranslationPlan.assemble(8, pieces, mapOf("8#1" to "Цитата", "8#5" to "секрет"))
         assertTrue(result.contains("<span class=\"unkfunc\">Цитата</span>"))
         assertTrue(result.contains("<span class=\"spoiler\">секрет</span>"))
         assertFalse(result.contains("onclick")); assertFalse(result.contains("style="))
