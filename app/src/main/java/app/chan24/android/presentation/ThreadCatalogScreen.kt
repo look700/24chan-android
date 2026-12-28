@@ -74,11 +74,6 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     val state by viewModel.state.collectAsStateWithLifecycle()
     val catalogListState = rememberLazyListState()
     val catalogGridState = rememberLazyGridState()
-    val hideTopBar = remember(privacyRevision) { settings.getBoolean("hideTopBar", true) }
-    val catalogTopBarState = rememberTopAppBarState()
-    val catalogScrollBehavior = if (hideTopBar) {
-        TopAppBarDefaults.enterAlwaysScrollBehavior(catalogTopBarState)
-    } else null
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val boardLibrary by boardLibraryStore.state.collectAsStateWithLifecycle()
     val archiveJobs by offlineDownloadManager.jobs.collectAsStateWithLifecycle()
@@ -96,6 +91,12 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
         onDispose { settings.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     val paranoia = remember(privacyRevision) { settings.getBoolean("paranoia", false) }
+
+    val hideTopBar = remember(privacyRevision) { settings.getBoolean("hideTopBar", true) }
+    val catalogTopBarState = rememberTopAppBarState()
+    val catalogScrollBehavior = if (hideTopBar) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior(catalogTopBarState)
+    } else null
     val contentFilterStore = remember { ContentFilterStore.getInstance(context) }
     val contentFilters by contentFilterStore.state.collectAsStateWithLifecycle()
     val savedSearchStore = remember { SavedCatalogSearchStore.getInstance(context) }
