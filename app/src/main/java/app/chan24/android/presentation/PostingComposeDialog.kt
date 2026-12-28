@@ -17,6 +17,10 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Close
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -111,6 +115,7 @@ private fun TwoChanPostingDialog(
     var clicks by remember { mutableStateOf(0) }
     var cooldown by remember { mutableStateOf(0) }
     var canRetry by remember { mutableStateOf(false) }
+    var acceptedNotice by remember { mutableStateOf(false) }
     LaunchedEffect(cooldown > 0) {
         while (cooldown > 0) { kotlinx.coroutines.delay(1000); cooldown -= 1 }
     }
@@ -220,6 +225,7 @@ private fun TwoChanPostingDialog(
                 PostingResult.AcceptedWithoutNumber -> {
                     uncertain=true; prefs.edit().putBoolean(reviewKey,true).apply()
                     message="Сайт принял запрос, но не вернул номер поста. Проверьте тред перед закрытием."
+                    acceptedNotice=true
                 }
             }
         } catch(cancelled: CancellationException) {
@@ -294,6 +300,12 @@ private fun TwoChanPostingDialog(
         }
     }
 
+    if(acceptedNotice) AlertDialog(
+        onDismissRequest={ acceptedNotice=false },
+        title={ Text("Пост принят") },
+        text={ Text("Двач подтвердил отправку, но не вернул номер поста. Найдите сообщение в треде вручную; повторно отправлять его не нужно.") },
+        confirmButton={ TextButton(onClick={ acceptedNotice=false }) { Text("Понятно") } }
+    )
     Dialog(onDismissRequest = {
         if (!busy) scope.launch {
             val result = runCatching { persistDraftNow() }
@@ -350,9 +362,27 @@ private fun TwoChanPostingDialog(
                     Row { Checkbox(sage,{sage=it}); Text("Sage",Modifier.padding(top=12.dp)) }
                     Text("Файлы (до 4, общий размер до 40 МБ)",style=MaterialTheme.typography.titleSmall)
                     files.forEach { f ->
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                            Text(f.name+" · "+(f.bytes.size/1024)+" КБ",Modifier.weight(1f))
-                            TextButton(onClick={files=files-f}) { Text("Убрать") }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                            val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,f.id) {
+                                value = if(f.mime.startsWith("image/")) withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                    runCatching {
+                                        val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+                                        BitmapFactory.decodeByteArray(f.bytes,0,f.bytes.size,bounds)
+                                        var sample=1
+                                        while(bounds.outWidth/sample>256 || bounds.outHeight/sample>256) sample*=2
+                                        BitmapFactory.decodeByteArray(f.bytes,0,f.bytes.size,BitmapFactory.Options().apply { inSampleSize=sample })?.asImageBitmap()
+                                    }.getOrNull()
+                                } else null
+                            }
+                            Box(Modifier.size(54.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center) {
+                                thumb?.let { Image(it,null,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop) }
+                                    ?: Text(if(f.mime.startsWith("video/")) "🎞" else "📄",style=MaterialTheme.typography.titleLarge)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(f.name,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(if(f.bytes.size>=1024*1024) "%.1f МБ".format(f.bytes.size/1048576.0) else (f.bytes.size/1024).toString()+" КБ",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick={files=files-f}) { Icon(androidx.compose.material.icons.Icons.Filled.Close,contentDescription="Убрать") }
                         }
                     }
                     OutlinedButton(onClick={picker.launch(arrayOf("image/*","video/*","audio/*","application/octet-stream"))},enabled=files.size<4 && !busy) { Text("Добавить файлы") }
