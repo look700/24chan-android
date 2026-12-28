@@ -12,7 +12,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -458,7 +457,7 @@ fun MediaLibraryScreen(
                     }
                     if (section == "cache") {
                         IconButton(onClick = { cacheRefresh++ }, enabled = !cacheScanning) {
-                            Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить")
+                            Text("Обновить", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                     if (section == "downloaded") {
