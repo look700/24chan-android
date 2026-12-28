@@ -1,5 +1,8 @@
 package app.chan24.android.presentation
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -66,7 +69,7 @@ fun MyPostsScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, String) ->
                             }
                             Box(Modifier.align(Alignment.TopEnd)) {
                                 IconButton(onClick = { actionsExpanded = true }, modifier = Modifier.size(40.dp)) {
-                                    Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия")
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Действия")
                                 }
                                 ModernDropdownMenu(expanded = actionsExpanded, onDismissRequest = { actionsExpanded = false }) {
                                     ModernDropdownMenuItem(text = { Text("Скопировать ссылку") }, onClick = {

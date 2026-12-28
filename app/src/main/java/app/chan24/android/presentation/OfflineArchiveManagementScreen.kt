@@ -1,5 +1,8 @@
 package app.chan24.android.presentation
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 
 import androidx.compose.foundation.clickable
@@ -304,7 +307,7 @@ private fun ArchiveActionsMenu(
 ) {
     Box {
         IconButton(onClick = { onExpandedChange(true) }, modifier = Modifier.size(40.dp)) {
-            Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия с архивами")
+            Icon(Icons.Filled.MoreVert, contentDescription = "Действия с архивами")
         }
         ModernDropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
             if (selectionMode && selectedCount > 0) {
