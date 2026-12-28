@@ -290,9 +290,14 @@ fun SettingsCategoryScreen(
     val entry = settingsEntries.firstOrNull { it.id == category } ?: settingsEntries.last()
     Scaffold(topBar = {
         if (!showOfflineArchives && !showMediaLibrarySettings) {
-            TopAppBar(title = { Text(entry.title) }, navigationIcon = {
-                IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
-            })
+            CenterAlignedTopAppBar(
+                title = { Text(entry.title, maxLines = 1) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                    }
+                }
+            )
         }
     }) { insets ->
         Column(

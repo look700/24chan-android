@@ -290,3 +290,5 @@ Reference checked against iOS commit `160ccac91f85fb07cd18bda5c07dc61ab8a2a3a6` 
 
 - [x] Media Library toolbar now mirrors the iOS arrangement: filters at leading edge, centered title, search/sort/refresh at trailing edge, with balanced toolbar slots.
 - [~] Final device visual check of toolbar symmetry and dynamic actions across Saved / Downloaded / Cache sections.
+
+- [x] Settings category pages use a centered inline title, matching the rest of the navigation hierarchy.
