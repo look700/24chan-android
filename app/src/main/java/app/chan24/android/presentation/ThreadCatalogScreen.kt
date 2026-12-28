@@ -285,9 +285,19 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                             val downloading = archiveJobs.any { it.boardId == boardId && it.threadNumber == thread.id }
                             val preparing = threadKey in preparingArchives
                             var menuExpanded by remember(thread.id) { mutableStateOf(false) }
+                            // Match the iOS catalog: show up to four available file previews,
+                            // not only attachments whose original filename looks like an image.
                             val previews = remember(thread.attachments) {
-                                thread.attachments.filter { attachment -> attachment.name.substringAfterLast(".", "").lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "avif") }
-                                    .take(4).map { attachment -> MediaAttachment(path = attachment.url, thumbnail = attachment.thumbnailUrl, name = attachment.name, sizeKb = attachment.sizeKb, width = attachment.width, height = attachment.height) }
+                                thread.attachments.take(4).map { attachment ->
+                                    MediaAttachment(
+                                        path = attachment.url,
+                                        thumbnail = attachment.thumbnailUrl,
+                                        name = attachment.name,
+                                        sizeKb = attachment.sizeKb,
+                                        width = attachment.width,
+                                        height = attachment.height
+                                    )
+                                }
                             }
                             val readerStyle = LocalReaderStyle.current
                             val modernStyle = readerStyle == ReaderStyle.MODERN
