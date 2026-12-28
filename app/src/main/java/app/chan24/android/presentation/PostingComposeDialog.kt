@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -106,6 +107,13 @@ private fun TwoChanPostingDialog(
     var captchaVisible by remember { mutableStateOf(false) }
     var challenge by remember { mutableStateOf<PostingChallenge?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var emojiBase by remember { mutableStateOf(0) }
+    var clicks by remember { mutableStateOf(0) }
+    var cooldown by remember { mutableStateOf(0) }
+    var canRetry by remember { mutableStateOf(false) }
+    LaunchedEffect(cooldown > 0) {
+        while (cooldown > 0) { kotlinx.coroutines.delay(1000); cooldown -= 1 }
+    }
     var message by remember { mutableStateOf<String?>(null) }
     var uncertain by remember { mutableStateOf(prefs.getBoolean(reviewKey,false)) }
     var posted by remember { mutableIntStateOf(0) }
@@ -194,7 +202,7 @@ private fun TwoChanPostingDialog(
         draftReady = true
     }
     suspend fun send(token:String, proof:Int?) {
-        busy=true; message=null
+        busy=true; message=null; canRetry=false
         try {
             when(val result=api.submit(board,thread,name,if(sage) "sage" else "",subject,comment,opMark,token,proof,files)) {
                 is PostingResult.Posted -> {
@@ -218,7 +226,13 @@ private fun TwoChanPostingDialog(
             throw cancelled
         } catch(e:PostingUncertain) {
             uncertain=true; prefs.edit().putBoolean(reviewKey,true).apply(); message=e.localizedMessage
-        } catch(e:Exception) { message=e.localizedMessage ?: "Не удалось отправить пост." }
+        } catch(e:Exception) {
+            message=e.localizedMessage ?: "Не удалось отправить пост."
+            // токен капчи уже потрачен — при повторе нужна новая
+            captcha=null; captchaStep=null; captchaVisible=false; challenge=null; clicks=0
+            canRetry=true
+            Regex("(\\d{1,3})\\s*(?:сек|с\\b|c\\b|sec)", RegexOption.IGNORE_CASE).find(message.orEmpty())?.groupValues?.get(1)?.toIntOrNull()?.let { cooldown=it.coerceAtMost(300) }
+        }
         finally { busy=false }
     }
 
@@ -343,16 +357,32 @@ private fun TwoChanPostingDialog(
                     }
                     OutlinedButton(onClick={picker.launch(arrayOf("image/*","video/*","audio/*","application/octet-stream"))},enabled=files.size<4 && !busy) { Text("Добавить файлы") }
                     if(captchaVisible && captchaStep!=null) {
-                        Text("Выберите эмодзи с картинки",style=MaterialTheme.typography.titleSmall)
+                        Text("Выберите эмодзи с картинки (нажато: $clicks)",style=MaterialTheme.typography.titleSmall)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                            OutlinedButton(onClick={
+                                scope.launch {
+                                    busy=true; message=null
+                                    try {
+                                        when(val fresh=api.beginCaptcha()) {
+                                            is PostingCaptchaStart.Captcha -> { captcha=fresh; captchaStep=fresh.step; challenge=fresh.challenge; clicks=0 }
+                                            is PostingCaptchaStart.NoCaptcha -> { captcha=fresh; challenge=fresh.challenge; captchaStep=null; captchaVisible=false }
+                                        }
+                                    } catch(cancelled: CancellationException) { throw cancelled }
+                                    catch(e:Exception) { message=e.localizedMessage }
+                                    finally { busy=false }
+                                }
+                            },enabled=!busy) { Text("Новая капча") }
+                            OutlinedButton(onClick={ emojiBase = 1 - emojiBase }) { Text("Нумерация: с $emojiBase") }
+                        }
                         captchaStep?.image?.let { bytes -> BitmapFactory.decodeByteArray(bytes,0,bytes.size)?.let { Image(it.asImageBitmap(),null,Modifier.fillMaxWidth().heightIn(max=180.dp)) } }
                         LazyVerticalGrid(columns=GridCells.Fixed(5),modifier=Modifier.fillMaxWidth().heightIn(max=260.dp)) {
                             itemsIndexed(captchaStep?.keyboard.orEmpty()) { index, bytes ->
                                 val bmp=remember(bytes) { BitmapFactory.decodeByteArray(bytes,0,bytes.size)?.asImageBitmap() }
                                 if(bmp!=null) IconButton(onClick={
                                     scope.launch {
-                                        busy=true
+                                        busy=true; clicks+=1
                                         try {
-                                            val (token,next)=api.clickCaptcha((captcha as? PostingCaptchaStart.Captcha)?.id ?: return@launch,index)
+                                            val (token,next)=api.clickCaptcha((captcha as? PostingCaptchaStart.Captcha)?.id ?: return@launch,index+emojiBase)
                                             if(token!=null) { captchaStep=null; captchaVisible=false; val proof=challenge?.let { api.solve(it) }; send(token,proof) }
                                             else captchaStep=next
                                         } catch(cancelled: CancellationException) {
@@ -397,7 +427,14 @@ private fun TwoChanPostingDialog(
                             }
                         }
                     }
-                },Modifier.fillMaxWidth(),enabled=!busy && posted==0 && !uncertain) { Text(if(busy) "Отправка…" else "Отправить") }
+                },Modifier.fillMaxWidth(),enabled=!busy && posted==0 && !uncertain && cooldown==0) {
+                    Text(when {
+                        busy -> "Отправка…"
+                        cooldown>0 -> "Повторить через $cooldown с"
+                        canRetry -> "Повторить отправку"
+                        else -> "Отправить"
+                    })
+                }
             }
         }
     }
