@@ -37,6 +37,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -235,7 +237,7 @@ fun MediaLibraryScreen(
                 compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() }
             )
         } finally {
-            archiveScanning = false
+            if (currentCoroutineContext().isActive) archiveScanning = false
         }
     }
 
@@ -247,6 +249,8 @@ fun MediaLibraryScreen(
         }
         cacheScanning = true
         try {
+            val archiveKeys = archives.mapTo(hashSetOf()) { "${it.boardId}/${it.threadNumber}" }
+            val bookmarkKeys = library.bookmarks.mapTo(hashSetOf()) { "${it.boardId}/${it.number}" }
             val threads = (archives.map { Triple(it.boardId, it.threadNumber, it.title) } +
                 library.bookmarks.map { Triple(it.boardId, it.number, it.title) } +
                 library.history.map { Triple(it.boardId, it.number, it.title) })
@@ -281,13 +285,13 @@ fun MediaLibraryScreen(
                                         sources = listOf(MediaSourceReference(
                                             board, number, title, post.number, post.timestamp,
                                             when {
-                                                archives.any { it.boardId == board && it.threadNumber == number } -> 0
-                                                library.bookmarks.any { it.boardId == board && it.number == number } -> 1
+                                                "${board}/${number}" in archiveKeys -> 0
+                                                "${board}/${number}" in bookmarkKeys -> 1
                                                 else -> 3
                                             },
                                             when {
-                                                archives.any { it.boardId == board && it.threadNumber == number } -> "Офлайн"
-                                                library.bookmarks.any { it.boardId == board && it.number == number } -> "Закладки"
+                                                "${board}/${number}" in archiveKeys -> "Офлайн"
+                                                "${board}/${number}" in bookmarkKeys -> "Закладки"
                                                 else -> "История"
                                             }
                                         )),
@@ -304,7 +308,7 @@ fun MediaLibraryScreen(
                 compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() }
             )
         } finally {
-            cacheScanning = false
+            if (currentCoroutineContext().isActive) cacheScanning = false
         }
     }
 
