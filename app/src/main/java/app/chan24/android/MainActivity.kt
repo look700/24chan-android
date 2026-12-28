@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import app.chan24.android.data.*
 import app.chan24.android.domain.Board
@@ -254,7 +255,7 @@ class MainActivity : FragmentActivity() {
                                             }
                                         },
                                         icon = { androidx.compose.material3.Icon(tabIcon(tab), contentDescription = tab.title) },
-                                        label = { Text(tab.title, maxLines = 1) },
+                                        label = { Text(tab.title, maxLines = 1, fontSize = 10.sp, softWrap = false) },
                                         alwaysShowLabel = true
                                     )
                                 }
