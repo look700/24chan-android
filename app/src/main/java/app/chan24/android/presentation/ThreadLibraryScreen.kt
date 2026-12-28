@@ -234,7 +234,7 @@ fun ThreadLibraryScreen(
                     if (selectingBookmarks) {
                         Box {
                             IconButton(onClick = { folderMenuExpanded = true }) {
-                                Icon(androidx.compose.material.icons.Icons.Filled.Folder, contentDescription = "Действия с выбранными")
+                                Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия с выбранными")
                             }
                             DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
                                 DropdownMenuItem(text = { Text("Выбрать все на экране") }, onClick = {
