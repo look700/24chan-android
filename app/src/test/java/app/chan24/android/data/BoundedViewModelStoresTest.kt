@@ -31,12 +31,12 @@ class BoundedViewModelStoresTest {
         val firstModel = TrackingViewModel()
         firstStore.put("model", firstModel)
 
-        assertSame(firstStore, stores.storeFor("first", maxEntries = 2))
+        assertSame(firstStore, stores.storeFor("catalog:first", maxEntries = 2))
         stores.storeFor("catalog:second", maxEntries = 2)
         stores.storeFor("catalog:third", maxEntries = 2)
 
         assertTrue(firstModel.cleared)
         assertEquals(2, stores.trackedStoreCount())
-        assertFalse(stores.storeFor("third", maxEntries = 2) === firstStore)
+        assertFalse(stores.storeFor("catalog:third", maxEntries = 2) === firstStore)
     }
 }
