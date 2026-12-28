@@ -118,6 +118,8 @@ class HttpClient(
             }
         }
         throw IOException("Сетевая ошибка")
+            }
+        } ?: throw SocketTimeoutException("Превышено время ожидания ответа сервера")
     }
 
     private suspend fun execute(request: Request): Response = suspendCancellableCoroutine { continuation ->

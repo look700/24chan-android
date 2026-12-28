@@ -33,6 +33,7 @@ import app.chan24.android.data.MyPostEntry
 import app.chan24.android.data.MyPostReplyEntry
 import app.chan24.android.data.ThreadLibraryReducer
 import app.chan24.android.data.ThreadLibraryStore
+import app.chan24.android.data.HttpStatusException
 import app.chan24.android.domain.ThreadRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope

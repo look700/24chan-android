@@ -50,7 +50,8 @@ class MainActivity : FragmentActivity() {
     private val boardRepository by lazy { DefaultBoardRepository(BoardsRemoteDataSource(httpClient), BoardCache(applicationContext)) }
     private val catalogRepository by lazy { DefaultCatalogRepository(CatalogRemoteDataSource(httpClient), CatalogCache(applicationContext)) }
     private val threadRepository by lazy { DefaultThreadRepository(applicationContext, ThreadRemoteDataSource(httpClient)) }
-    private val mediaRepository by lazy { MediaRepository(applicationContext) }
+    private val mediaRepositoryLazy = lazy { MediaRepository(applicationContext) }
+    private val mediaRepository by mediaRepositoryLazy
     private val boardLibraryStore by lazy { BoardLibraryStore(applicationContext) }
     private val combinedCatalogStore by lazy { CombinedCatalogStore.getInstance(applicationContext) }
     private val threadLibraryStore by lazy { ThreadLibraryStore.getInstance(applicationContext) }
@@ -163,7 +164,7 @@ class MainActivity : FragmentActivity() {
             level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ->
                 MediaPreviewBitmapCache.trimToSize(4 * 1024 * 1024)
         }
-        if (this::mediaRepository.isInitialized) mediaRepository.trimMemory(level)
+        if (mediaRepositoryLazy.isInitialized()) mediaRepository.trimMemory(level)
     }
 
     override fun onDestroy() {

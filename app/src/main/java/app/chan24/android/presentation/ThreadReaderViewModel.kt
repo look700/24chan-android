@@ -8,6 +8,7 @@ import app.chan24.android.domain.ThreadRepository
 import app.chan24.android.data.OfflineArchiveStore
 import app.chan24.android.data.MyPostsStore
 import app.chan24.android.data.MyPostsState
+import app.chan24.android.data.HttpStatusException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
