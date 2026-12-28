@@ -203,9 +203,62 @@ class MainActivity : FragmentActivity() {
             var favoritesReselectionSignal by rememberSaveable { mutableIntStateOf(0) }
             var openCatalogRequest by rememberSaveable { mutableIntStateOf(0) }
             var pendingTargetPost by rememberSaveable { mutableIntStateOf(0) }
+            // Each bottom tab owns an independent route, just like the iOS NavigationStacks.
+            var tabRoutes by rememberSaveable(stateSaver = tabRouteSnapshotsSaver) {
+                mutableStateOf(emptyMap<String, TabRouteSnapshot>())
+            }
+
+            fun captureCurrentRoute() = TabRouteSnapshot(
+                selectedBoard = selectedBoard,
+                selectedThread = selectedThread,
+                settingsCategory = settingsCategory,
+                showThreadCollections = showThreadCollections,
+                returnToCollectionsAfterReader = returnToCollectionsAfterReader,
+                returnToFavoritesFeed = returnToFavoritesFeed,
+                readerOpenedFromLibrary = readerOpenedFromLibrary,
+                readerReturnTab = readerReturnTab,
+                readerReturnSettingsCategory = readerReturnSettingsCategory,
+                pendingTargetPost = pendingTargetPost
+            )
+
+            fun applyRoute(route: TabRouteSnapshot?) {
+                val restored = route ?: TabRouteSnapshot()
+                selectedBoard = restored.selectedBoard
+                selectedThread = restored.selectedThread
+                settingsCategory = restored.settingsCategory
+                showThreadCollections = restored.showThreadCollections
+                returnToCollectionsAfterReader = restored.returnToCollectionsAfterReader
+                returnToFavoritesFeed = restored.returnToFavoritesFeed
+                readerOpenedFromLibrary = restored.readerOpenedFromLibrary
+                readerReturnTab = restored.readerReturnTab
+                readerReturnSettingsCategory = restored.readerReturnSettingsCategory
+                pendingTargetPost = restored.pendingTargetPost
+            }
+
+            fun switchTab(tab: AppTab) {
+                if (tab == selectedTab) return
+                tabRoutes = tabRoutes + (selectedTab.name to captureCurrentRoute())
+                applyRoute(tabRoutes[tab.name])
+                selectedTab = tab
+            }
+
+            fun resetCurrentTabRoute() {
+                applyRoute(null)
+                tabRoutes = tabRoutes + (selectedTab.name to TabRouteSnapshot())
+            }
+
+            LaunchedEffect(selectedTab, selectedBoard, selectedThread, settingsCategory,
+                showThreadCollections, returnToCollectionsAfterReader, returnToFavoritesFeed,
+                readerOpenedFromLibrary, readerReturnTab, readerReturnSettingsCategory, pendingTargetPost) {
+                tabRoutes = tabRoutes + (selectedTab.name to captureCurrentRoute())
+            }
 
             LaunchedEffect(selectedTab, visibleTabs) {
-                if (selectedTab !in visibleTabs) selectedTab = visibleTabs.firstOrNull() ?: AppTab.BOARDS
+                if (selectedTab !in visibleTabs) {
+                    val fallback = visibleTabs.firstOrNull() ?: AppTab.BOARDS
+                    applyRoute(tabRoutes[fallback.name])
+                    selectedTab = fallback
+                }
             }
 
             val openLibraryThread: (String, Int, String) -> Unit = { boardId, number, title ->
@@ -281,23 +334,10 @@ class MainActivity : FragmentActivity() {
                                                 if (tab == AppTab.BOARDS) boardReselectionSignal++
                                                 if (navigationState.reselectTabReturnsToRoot) {
                                                     if (tab == AppTab.FAVORITES) favoritesReselectionSignal++
-                                                    selectedBoard = null
-                                                    selectedThread = 0
-                                                    readerOpenedFromLibrary = false
-                                                    returnToFavoritesFeed = false
-                                                    settingsCategory = null
-                                                    showThreadCollections = false
-                                                    returnToCollectionsAfterReader = false
+                                                    resetCurrentTabRoute()
                                                 }
                                             } else {
-                                                selectedTab = tab
-                                                selectedBoard = null
-                                                selectedThread = 0
-                                                readerOpenedFromLibrary = false
-                                                returnToFavoritesFeed = false
-                                                settingsCategory = null
-                                                showThreadCollections = false
-                                                returnToCollectionsAfterReader = false
+                                                switchTab(tab)
                                             }
                                         },
                                         icon = { androidx.compose.material3.Icon(tabIcon(tab), contentDescription = tab.title, modifier = Modifier.size(18.dp)) },
@@ -352,7 +392,7 @@ class MainActivity : FragmentActivity() {
                                 archiveStore = offlineArchiveStore,
                                 downloadManager = offlineDownloadManager,
                                 onOpenThread = openLibraryThread,
-                                onOpenMediaLibrary = { selectedTab = AppTab.MEDIA; settingsCategory = null }
+                                onOpenMediaLibrary = { switchTab(AppTab.MEDIA) }
                             )
                             board != null && selectedThread > 0 -> {
                                 val title = if (board.service == BoardService.FOUR_CHAN)
@@ -390,7 +430,7 @@ class MainActivity : FragmentActivity() {
                                         boardLibraryStore.visit(selected.id, allowHistory = navigationState.historyEnabled)
                                         selectedBoard = selected
                                     },
-                                    onOpenCombinedCatalog = { selectedTab = AppTab.FAVORITES; openCatalogRequest++ },
+                                    onOpenCombinedCatalog = { switchTab(AppTab.FAVORITES); openCatalogRequest++ },
                                     reselectSignal = boardReselectionSignal
                                 )
                                 AppTab.FAVORITES -> FavoritesScreen(
@@ -484,6 +524,66 @@ private fun tabIcon(tab: AppTab) = when (tab) {
     AppTab.HISTORY -> androidx.compose.material.icons.Icons.Filled.History
     AppTab.SETTINGS -> androidx.compose.material.icons.Icons.Filled.Tune
 }
+
+private data class TabRouteSnapshot(
+    val selectedBoard: Board? = null,
+    val selectedThread: Int = 0,
+    val settingsCategory: String? = null,
+    val showThreadCollections: Boolean = false,
+    val returnToCollectionsAfterReader: Boolean = false,
+    val returnToFavoritesFeed: Boolean = false,
+    val readerOpenedFromLibrary: Boolean = false,
+    val readerReturnTab: AppTab = AppTab.BOOKMARKS,
+    val readerReturnSettingsCategory: String? = null,
+    val pendingTargetPost: Int = 0
+)
+
+private val tabRouteSnapshotsSaver = androidx.compose.runtime.saveable.Saver<
+    Map<String, TabRouteSnapshot>, Map<String, List<String>>
+>(
+    save = { routes ->
+        routes.mapValues { (_, route) ->
+            val board = route.selectedBoard
+            listOf(
+                board?.id.orEmpty(), board?.name.orEmpty(), board?.category.orEmpty(),
+                board?.info.orEmpty(), board?.service?.name.orEmpty(),
+                board?.isNsfw?.toString().orEmpty(), board?.supportsLikes?.toString().orEmpty(),
+                route.selectedThread.toString(), route.settingsCategory.orEmpty(),
+                route.showThreadCollections.toString(), route.returnToCollectionsAfterReader.toString(),
+                route.returnToFavoritesFeed.toString(), route.readerOpenedFromLibrary.toString(),
+                route.readerReturnTab.name, route.readerReturnSettingsCategory.orEmpty(),
+                route.pendingTargetPost.toString()
+            )
+        }
+    },
+    restore = { saved ->
+        saved.mapValues { (_, values) ->
+            val board = if (values.size >= 7 && values[0].isNotEmpty()) {
+                runCatching {
+                    Board(
+                        id = values[0], name = values[1], category = values[2], info = values[3],
+                        service = BoardService.valueOf(values[4]), isNsfw = values[5].toBoolean(),
+                        supportsLikes = values[6].toBoolean()
+                    )
+                }.getOrNull()
+            } else null
+            TabRouteSnapshot(
+                selectedBoard = board,
+                selectedThread = values.getOrNull(7)?.toIntOrNull() ?: 0,
+                settingsCategory = values.getOrNull(8)?.takeIf(String::isNotEmpty),
+                showThreadCollections = values.getOrNull(9)?.toBoolean() ?: false,
+                returnToCollectionsAfterReader = values.getOrNull(10)?.toBoolean() ?: false,
+                returnToFavoritesFeed = values.getOrNull(11)?.toBoolean() ?: false,
+                readerOpenedFromLibrary = values.getOrNull(12)?.toBoolean() ?: false,
+                readerReturnTab = values.getOrNull(13)?.let { name ->
+                    runCatching { AppTab.valueOf(name) }.getOrNull()
+                } ?: AppTab.BOOKMARKS,
+                readerReturnSettingsCategory = values.getOrNull(14)?.takeIf(String::isNotEmpty),
+                pendingTargetPost = values.getOrNull(15)?.toIntOrNull() ?: 0
+            )
+        }
+    }
+)
 
 private val boardStateSaver = androidx.compose.runtime.saveable.Saver<Board?, List<String>>(
     save = { board ->
