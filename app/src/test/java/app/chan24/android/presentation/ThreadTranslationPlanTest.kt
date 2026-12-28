@@ -55,6 +55,13 @@ class ThreadTranslationPlanTest {
         assertFalse(result.contains("onclick")); assertFalse(result.contains("style="))
     }
 
+    @Test fun closesBlockFormattingBeforeAddingParagraphBreak() {
+        val pieces = ThreadTranslationPlan.pieces("<blockquote>quoted</blockquote> after <pre>code</pre>")
+        val html = ThreadTranslationPlan.assemble(9, pieces, emptyMap())
+        assertTrue(html.contains("<blockquote>quoted</blockquote><br>"))
+        assertTrue(html.contains("<pre>code</pre><br>"))
+    }
+
     @Test fun removesScriptAndStylePayloads() {
         val pieces = ThreadTranslationPlan.pieces("Visible<script>window.secret = 'bad';</script><style>.x { color:red }</style> text")
         val requested = ThreadTranslationPlan.requests(5, pieces).joinToString(" ") { it.value }

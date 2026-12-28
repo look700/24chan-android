@@ -66,7 +66,10 @@ internal object ThreadTranslationPlan {
                 val attributes = tag.groupValues[3]
                 when {
                     name == "br" || name == "hr" -> result += TranslationPiece.LineBreak
-                    closing && name in blockTags -> result += TranslationPiece.LineBreak
+                    closing && name in blockTags -> {
+                        if (name in formattingTags) result += TranslationPiece.Markup("</$name>")
+                        result += TranslationPiece.LineBreak
+                    }
                     name == "script" || name == "style" -> Unit
                     name in formattingTags -> {
                         if (name == "span") {

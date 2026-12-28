@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.chan24.android.data.BoardThreadCatalog
 import app.chan24.android.data.CombinedCatalogStore
 import app.chan24.android.data.MediaRepository
@@ -43,7 +44,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 
 private data class CombinedThreadItem(val board: Board, val thread: CatalogThread)
 private enum class CombinedSort(val title: String) {
