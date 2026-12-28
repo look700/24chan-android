@@ -26,6 +26,7 @@ import coil3.compose.AsyncImage
 import app.chan24.android.data.MediaRepository
 import app.chan24.android.domain.CatalogThread
 import app.chan24.android.domain.MediaAttachment
+import app.chan24.android.domain.MediaKind
 import kotlinx.coroutines.CancellationException
 
 @Composable
