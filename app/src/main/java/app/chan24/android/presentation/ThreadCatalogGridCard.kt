@@ -170,7 +170,7 @@ fun ThreadCatalogGridCard(
             }
             Text(
                 thread.title,
-                style = MaterialTheme.typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 2,
                 minLines = 2
             )
