@@ -1,5 +1,7 @@
 # Handoff notes for the next agent
 
+> Полный порядок работы по переносу: [PORTING_GUIDE.md](PORTING_GUIDE.md).
+
 Written 2026-12-27 after a session that worked alongside another agent (GPT) and the owner on branch
 `feature/thread-reader-foundation`. The reference is the iOS app https://github.com/look700/24chan-ios.
 
