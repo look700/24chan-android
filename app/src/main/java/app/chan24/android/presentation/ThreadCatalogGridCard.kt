@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -68,7 +69,7 @@ fun ThreadCatalogGridCard(
     val cardColor = if (readerStyle == ReaderStyle.MODERN) MaterialTheme.colorScheme.surface else postPalette.opSurface
 
     Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).drawWithContent {
+        modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = if (visited) 0.6f else 1f }.clickable(onClick = onOpen).drawWithContent {
             drawContent()
             drawLine(
                 postPalette.separator,
