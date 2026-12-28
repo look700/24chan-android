@@ -18,6 +18,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +36,7 @@ import app.chan24.android.data.SavedMediaStore
 import app.chan24.android.domain.MediaKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -61,8 +66,10 @@ fun ThreadGalleryScreen(
     var selecting by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var filterMenu by remember { mutableStateOf(false) }
+    var saveMenuExpanded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var saveJob by remember { mutableStateOf<Job?>(null) }
     var pendingDeviceItems by remember { mutableStateOf<List<GalleryCell>>(emptyList()) }
 
     val displayed = remember(mediaItems, filter) {
@@ -141,8 +148,9 @@ fun ThreadGalleryScreen(
     ) { granted ->
         val queued = pendingDeviceItems
         pendingDeviceItems = emptyList()
-        if (granted && queued.isNotEmpty()) scope.launch { saveToDevice(queued) }
-        else if (!granted) status = "Разрешите доступ к хранилищу, чтобы сохранить файлы на устройство."
+        if (granted && queued.isNotEmpty()) {
+            launchSave { saveToDevice(queued) }
+        } else if (!granted) status = "Разрешите доступ к хранилищу, чтобы сохранить файлы на устройство."
     }
 
     fun requestDeviceSave(cells: List<GalleryCell>) {
@@ -152,7 +160,32 @@ fun ThreadGalleryScreen(
             pendingDeviceItems = cells
             permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         } else {
-            scope.launch { saveToDevice(cells) }
+            launchSave { saveToDevice(cells) }
+        }
+    }
+
+    fun launchSave(operation: suspend () -> Unit) {
+        if (saving) return
+        saveJob = scope.launch {
+            try {
+                operation()
+            } catch (cancelled: CancellationException) {
+                status = "Сохранение отменено."
+            } finally {
+                saving = false
+                saveJob = null
+            }
+        }
+    }
+
+    fun cancelSave() {
+        pendingDeviceItems = emptyList()
+        saveJob?.cancel()
+        if (saveJob == null) {
+            saving = false
+            status = "Сохранение отменено."
+        } else {
+            status = "Отменяю сохранение…"
         }
     }
 
@@ -162,34 +195,84 @@ fun ThreadGalleryScreen(
                 CenterAlignedTopAppBar(
                     title = {
                         Text(
-                            if (selecting) "Выбрано: ${selected.size}" else "Галерея · ${displayed.size} / ${mediaItems.size}",
+                            if (selecting) "Выбрано: ${selected.size} · файлов: ${displayed.size}"
+                            else "Файлы: ${displayed.size} / ${mediaItems.size}",
                             maxLines = 1
                         )
                     },
                     navigationIcon = {
-                        TextButton(onClick = {
-                            if (selecting) {
-                                selecting = false
-                                selected = emptySet()
-                            } else onDismiss()
-                        }) { Text(if (selecting) "Отмена" else "Закрыть") }
+                        Box {
+                            TextButton(onClick = { saveMenuExpanded = true }) {
+                                Text("Сохранить")
+                                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                            }
+                            ModernDropdownMenu(
+                                expanded = saveMenuExpanded,
+                                onDismissRequest = { saveMenuExpanded = false }
+                            ) {
+                                if (saving) {
+                                    ModernDropdownMenuItem(
+                                        text = { Text("Отменить сохранение", color = MaterialTheme.colorScheme.error) },
+                                        onClick = { saveMenuExpanded = false; cancelSave() }
+                                    )
+                                } else {
+                                    ModernDropdownMenuItem(
+                                        text = { Text(if (selecting) "Выбранное в медиатеку (${selectedCells.size})" else "Все в медиатеку (${savable.size})") },
+                                        enabled = if (selecting) selectedCells.isNotEmpty() else savable.isNotEmpty(),
+                                        onClick = {
+                                            val targets = if (selecting) selectedCells else savable
+                                            saveMenuExpanded = false
+                                            launchSave { saveToLibrary(targets) }
+                                        }
+                                    )
+                                    ModernDropdownMenuItem(
+                                        text = { Text(if (selecting) "Выбранное в галерею телефона (${selectedCells.size})" else "Все в галерею телефона (${savable.size})") },
+                                        enabled = if (selecting) selectedCells.isNotEmpty() else savable.isNotEmpty(),
+                                        onClick = {
+                                            val targets = if (selecting) selectedCells else savable
+                                            saveMenuExpanded = false
+                                            requestDeviceSave(targets)
+                                        }
+                                    )
+                                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                    ModernDropdownMenuItem(
+                                        text = { Text(if (selecting) "Снять выбор" else "Выбрать файлы") },
+                                        onClick = {
+                                            selecting = !selecting
+                                            selected = emptySet()
+                                            saveMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     },
                     actions = {
                         Box {
-                            TextButton(onClick = { filterMenu = true }) { Text("Фильтр") }
-                            ModernDropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
+                            IconButton(onClick = { filterMenu = true }) {
+                                Icon(Icons.Filled.FilterList, contentDescription = "Фильтры")
+                            }
+                            ModernDropdownMenu(
+                                expanded = filterMenu,
+                                onDismissRequest = { filterMenu = false }
+                            ) {
                                 MediaGalleryFilter.entries.forEach { option ->
                                     ModernDropdownMenuItem(
-                                        text = { Text((if (filter == option) "✓ " else "") + option.title) },
+                                        text = { Text(option.title) },
+                                        trailingIcon = {
+                                            if (filter == option) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        },
                                         onClick = { filter = option; selected = emptySet(); filterMenu = false }
                                     )
                                 }
                             }
                         }
                         TextButton(onClick = {
-                            selecting = !selecting
-                            selected = emptySet()
-                        }) { Text(if (selecting) "Готово" else "Выбрать") }
+                            if (selecting) {
+                                selecting = false
+                                selected = emptySet()
+                            } else onDismiss()
+                        }) { Text(if (selecting) "Готово" else "Закрыть") }
                     }
                 )
                 if (displayed.isEmpty()) {
@@ -215,87 +298,14 @@ fun ThreadGalleryScreen(
                             Card(
                                 onClick = {
                                     if (selecting) {
-                                        selected = if (cell.key in selected) selected - cell.key else selected + cell.key
-                                    } else onOpenMedia(cell.originalIndex)
-                                },
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Box(
-                                    Modifier.fillMaxWidth().aspectRatio(tileAspect)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                ) {
-                                    if (hasThumbnail) {
-                                        MediaThumbnail(
-                                            boardId, file, repository,
-                                            expanded = expanded,
-                                            thumbSize = metrics.thumbSize,
-                                            blur = metrics.blurThumbs,
-                                            fillBounds = true,
-                                            crop = !expanded,
-                                            onClick = {
-                                                if (selecting) {
-                                                    selected = if (cell.key in selected) selected - cell.key else selected + cell.key
-                                                } else onOpenMedia(cell.originalIndex)
-                                            }
-                                        )
-                                    } else {
-                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            Text(
-                                                when (file.kind) {
-                                                    MediaKind.VIDEO, MediaKind.VLC -> "▶"
-                                                    MediaKind.AUDIO -> "♫"
-                                                    else -> "▧"
-                                                },
-                                                style = MaterialTheme.typography.headlineLarge,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    if (isVideo && hasThumbnail) {
-                                        Box(
-                                            Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                                                .size(30.dp).background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(50)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text("▶", color = Color.White, style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
-                                    if (selecting && file.kind != MediaKind.OTHER) {
-                                        Text(
-                                            if (cell.key in selected) "✓" else "○",
-                                            modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
-                                            color = if (cell.key in selected) MaterialTheme.colorScheme.primary else Color.White,
-                                            style = MaterialTheme.typography.titleLarge
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if (selecting) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                        horizontalArrangement = Arrangement.Start
                     ) {
                         TextButton(onClick = {
                             selected = if (selected.size == savable.size) emptySet() else savable.map { it.key }.toSet()
-                        }) { Text(if (selected.size == savable.size) "Снять выбор" else "Все") }
-                        TextButton(onClick = { scope.launch { saveToLibrary(selectedCells) } },
-                            enabled = selectedCells.isNotEmpty() && !saving) { Text("В медиатеку") }
-                        TextButton(onClick = { requestDeviceSave(selectedCells) },
-                            enabled = selectedCells.isNotEmpty() && !saving) { Text("В галерею") }
-                    }
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = { scope.launch { saveToLibrary(savable) } },
-                            enabled = savable.isNotEmpty() && !saving) { Text("Сохранить все в медиатеку") }
-                        TextButton(onClick = { requestDeviceSave(savable) },
-                            enabled = savable.isNotEmpty() && !saving) { Text("В галерею") }
+                        }) { Text(if (selected.size == savable.size) "Снять выбор" else "Выбрать все") }
                     }
                 }
                 status?.let {
