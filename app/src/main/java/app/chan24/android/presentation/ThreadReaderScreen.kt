@@ -858,11 +858,11 @@ private fun PostCard(
     }
     val currentNavigate = rememberUpdatedState(onNavigateToPost)
     val richText by produceState(
-        initialValue = AnnotatedString(post.plainText),
-        key1 = post.html,
-        key2 = post.plainText,
-        key3 = spoilersRevealed,
-        key4 = colors
+        AnnotatedString(post.plainText),
+        post.html,
+        post.plainText,
+        spoilersRevealed,
+        colors
     ) {
         val navigate = currentNavigate
         val html = post.html.ifBlank { post.plainText }
