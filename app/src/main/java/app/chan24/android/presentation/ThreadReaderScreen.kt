@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.chan24.android.presentation
 
 import androidx.compose.material.icons.filled.PlayArrow
@@ -35,6 +37,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -841,6 +845,12 @@ private fun PostCard(
                                 clipboard.setText(AnnotatedString(postLink))
                             })
                         }
+                        post.files.forEachIndexed { i, file ->
+                            DropdownMenuItem(text = { Text(if (post.files.size > 1) "Сохранить файл ${i + 1}" else "Сохранить файл") }, onClick = {
+                                postMenuExpanded = false
+                                onSaveMedia(file, post.number)
+                            })
+                        }
                         if (filtered) {
                             DropdownMenuItem(text = { Text("Не скрывать этот пост") }, onClick = {
                                 postMenuExpanded = false
@@ -888,6 +898,75 @@ private fun PostCard(
             if (post.subject.isNotBlank()) {
                 Text(post.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
+            if (post.files.isNotEmpty() && !hideMediaInFeed) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    post.files.forEach { file ->
+                        val isStill = file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF
+                        val hasPreview = file.thumbnail.isNotBlank() && file.kind != MediaKind.AUDIO
+                        val mediaIndex = mediaItems.indexOfFirst { it.postNumber == post.number && it.file.path == file.path }
+                        if (videoInline && file.kind == MediaKind.VIDEO) {
+                            Box(Modifier.fillMaxWidth()) {
+                                ThreadInlineMediaPlayer(
+                                    boardId, file, mediaRepository,
+                                    onOpenFullScreen = { if (mediaIndex >= 0) onOpenMedia(mediaIndex) }
+                                )
+                            }
+                        } else {
+                            val tile = metrics.thumbSize
+                            Box(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))) {
+                                if (isStill || hasPreview) {
+                                    MediaThumbnail(
+                                        boardId, file, mediaRepository,
+                                        expanded = expandMedia,
+                                        thumbSize = tile,
+                                        blur = metrics.blurThumbs,
+                                        square = !expandMedia
+                                    ) { if (mediaIndex >= 0) onOpenMedia(mediaIndex) }
+                                } else {
+                                    Surface(
+                                        modifier = Modifier.size(tile.dp).clickable { if (mediaIndex >= 0) onOpenMedia(mediaIndex) },
+                                        color = colors.surfaceVariant
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(androidx.compose.material.icons.Icons.Filled.PlayArrow, contentDescription = file.kind.name)
+                                        }
+                                    }
+                                }
+                                val badge = when (file.kind) {
+                                    MediaKind.VIDEO, MediaKind.VLC, MediaKind.AUDIO -> "▶" + if (file.duration.isNotBlank()) " ${file.duration}" else ""
+                                    MediaKind.GIF -> "GIF"
+                                    else -> null
+                                }
+                                if (badge != null) {
+                                    Text(
+                                        badge,
+                                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f), androidx.compose.foundation.shape.CircleShape)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = androidx.compose.ui.graphics.Color.White
+                                    )
+                                }
+                                val caption = listOfNotNull(
+                                    if (showMediaExt) file.extension.uppercase().ifBlank { null } else null,
+                                    if (showMediaSize && file.sizeKb > 0) "${file.sizeKb} КБ" else null
+                                ).joinToString(" · ")
+                                if (caption.isNotEmpty()) {
+                                    Text(
+                                        caption,
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
+                                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f), androidx.compose.foundation.shape.CircleShape)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = androidx.compose.ui.graphics.Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if (richText.isNotEmpty()) {
                 SelectionContainer {
                     Text(
@@ -904,72 +983,6 @@ private fun PostCard(
             if (hasSpoilers) {
                 TextButton(onClick = { spoilersRevealed = !spoilersRevealed }) {
                     Text(if (spoilersRevealed) "Скрыть спойлеры" else "Показать спойлеры")
-                }
-            }
-            if (post.files.isNotEmpty() && !hideMediaInFeed) {
-                HorizontalDivider()
-                post.files.forEach { file ->
-                    val isStill = file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF
-                    // iOS shows a preview for every kind that has one; videos get a play badge.
-                    val isVideoPreview = (file.kind == MediaKind.VIDEO || file.kind == MediaKind.VLC) &&
-                        file.thumbnail.isNotBlank() && !(videoInline && file.kind == MediaKind.VIDEO)
-                    if (isStill || isVideoPreview) {
-                        val mediaIndex = mediaItems.indexOfFirst {
-                            it.postNumber == post.number && it.file.path == file.path
-                        }
-                        Box {
-                            MediaThumbnail(
-                                boardId, file, mediaRepository,
-                                expanded = expandMedia,
-                                thumbSize = metrics.thumbSize,
-                                blur = metrics.blurThumbs
-                            ) {
-                                if (mediaIndex >= 0) onOpenMedia(mediaIndex)
-                            }
-                            if (isVideoPreview) {
-                                Surface(
-                                    modifier = Modifier.align(Alignment.Center).size(36.dp),
-                                    shape = androidx.compose.foundation.shape.CircleShape,
-                                    color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)
-                                ) {
-                                    Icon(
-                                        androidx.compose.material.icons.Icons.Filled.PlayArrow, contentDescription = "Видео",
-                                        tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.padding(6.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    val mediaIndex = mediaItems.indexOfFirst { it.postNumber == post.number && it.file.path == file.path }
-                    if (videoInline && file.kind == MediaKind.VIDEO) {
-                        ThreadInlineMediaPlayer(
-                            boardId, file, mediaRepository,
-                            onOpenFullScreen = { if (mediaIndex >= 0) onOpenMedia(mediaIndex) }
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        val displayName = if (showMediaExt) file.name else file.name.substringBeforeLast('.', file.name)
-                        Text(displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                        if (mediaIndex >= 0 && file.kind in setOf(MediaKind.VIDEO, MediaKind.VLC, MediaKind.AUDIO) &&
-                            !(videoInline && file.kind == MediaKind.VIDEO)) {
-                            TextButton(onClick = { onOpenMedia(mediaIndex) }) { Text(if (file.kind == MediaKind.AUDIO) "Слушать" else "Смотреть") }
-                        }
-                        TextButton(onClick = { onSaveMedia(file, post.number) }) { Text("Сохранить") }
-                        if (showMediaSize) {
-                            Text(
-                                buildString {
-                                    if (file.width > 0 && file.height > 0) append("${file.width}×${file.height}")
-                                    if (file.sizeKb > 0) {
-                                        if (isNotEmpty()) append(" · ")
-                                        append("${file.sizeKb} КБ")
-                                    }
-                                    if (isEmpty()) append(file.kind.name)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                    }
                 }
             }
             if (metrics.showReactions && !boardId.startsWith("4:") && (post.likes != null || post.dislikes != null)) {
@@ -1010,6 +1023,7 @@ internal fun MediaThumbnail(
     expanded: Boolean,
     thumbSize: Int,
     blur: Boolean,
+    square: Boolean = false,
     onClick: () -> Unit
 ) {
     val imagePath = file.thumbnail.ifBlank { file.path }
@@ -1031,10 +1045,10 @@ internal fun MediaThumbnail(
         Image(
             bitmap = bitmap!!.asImageBitmap(),
             contentDescription = file.name,
-            modifier = Modifier.sizeIn(maxWidth = displaySize.dp, maxHeight = displaySize.dp)
+            modifier = (if (square) Modifier.size(displaySize.dp) else Modifier.sizeIn(maxWidth = displaySize.dp, maxHeight = displaySize.dp))
                 .then(if (blur) Modifier.blur(14.dp) else Modifier)
                 .clickable(onClick = onClick),
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+            contentScale = if (square) androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit
         )
     } else {
         Surface(
