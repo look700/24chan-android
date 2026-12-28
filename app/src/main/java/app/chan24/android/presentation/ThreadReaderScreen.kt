@@ -946,32 +946,6 @@ private fun PostCard(
             if (post.subject.isNotBlank()) {
                 Text(post.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
-            if (visibleReferences.isNotEmpty()) {
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    visibleReferences.forEach { number ->
-                        TextButton(
-                            onClick = { onNavigateToPost(number) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                        ) { Text(">>$number") }
-                    }
-                }
-            }
-            if (richText.isNotEmpty()) {
-                SelectionContainer {
-                    Text(
-                        richText,
-                        modifier = if (hasSpoilers && !spoilersRevealed) Modifier.clickable { spoilersRevealed = true } else Modifier,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = metrics.postFontSize.sp,
-                            fontFamily = metrics.fontFamily,
-                            fontWeight = if (metrics.lightFont) FontWeight.Light else FontWeight.Normal
-                        )
-                    )
-                }
-            }
             if (post.files.isNotEmpty() && !hideMediaInFeed) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     post.files.forEach { file ->
@@ -1039,6 +1013,32 @@ private fun PostCard(
                             }
                         }
                     }
+                }
+            }
+            if (visibleReferences.isNotEmpty()) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    visibleReferences.forEach { number ->
+                        TextButton(
+                            onClick = { onNavigateToPost(number) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) { Text(">>$number") }
+                    }
+                }
+            }
+            if (richText.isNotEmpty()) {
+                SelectionContainer {
+                    Text(
+                        richText,
+                        modifier = if (hasSpoilers && !spoilersRevealed) Modifier.clickable { spoilersRevealed = true } else Modifier,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = metrics.postFontSize.sp,
+                            fontFamily = metrics.fontFamily,
+                            fontWeight = if (metrics.lightFont) FontWeight.Light else FontWeight.Normal
+                        )
+                    )
                 }
             }
             if (hasSpoilers) {
