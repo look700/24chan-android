@@ -318,8 +318,8 @@ fun ThreadMediaViewer(
                                 onClick = { searchMenu = true },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                             ) { Text("Поиск", color = Color.White) }
-                            ModernDropdownMenu(expanded = searchMenu, onDismissRequest = { searchMenu = false }) {
-                                ModernDropdownMenuItem(text = { Text("Найти похожее в Google") }, onClick = {
+                            ModernModernDropdownMenu(expanded = searchMenu, onDismissRequest = { searchMenu = false }) {
+                                ModernModernDropdownMenuItem(text = { Text("Найти похожее в Google") }, onClick = {
                                     searchMenu = false
                                     openReverseSearch(viewerContext, boardId, current, google = true)
                                 })
@@ -352,7 +352,7 @@ fun ThreadMediaViewer(
                             )
                             if (current.file.kind in setOf(MediaKind.IMAGE, MediaKind.GIF, MediaKind.VIDEO, MediaKind.VLC)) {
                                 DropdownMenuItem(
-                                    text = { Text("Сохранить в галерею") },
+                                    text = { Text("Сохранить в галерею телефона") },
                                     onClick = {
                                         actionsMenu = false
                                         requestGallerySave(current)
@@ -1053,7 +1053,7 @@ private fun uniqueMediaFile(directory: File, fileName: String): File {
     return File(directory, uniqueName)
 }
 
-private suspend fun saveMediaToGallery(
+suspend fun saveMediaToGallery(
     context: Context,
     boardId: String,
     item: ThreadMediaItem,

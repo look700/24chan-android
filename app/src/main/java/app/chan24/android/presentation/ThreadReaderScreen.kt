@@ -31,6 +31,12 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Reply
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -156,6 +162,48 @@ fun ThreadReaderScreen(
     var mediaOnly by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    var pendingGalleryItems by remember { mutableStateOf<List<ThreadMediaItem>>(emptyList()) }
+    var gallerySaveInProgress by remember { mutableStateOf(false) }
+    fun performGallerySave(items: List<ThreadMediaItem>) {
+        scope.launch {
+            gallerySaveInProgress = true
+            var saved = 0
+            var failed = 0
+            val supported = items.filter { it.file.kind in setOf(MediaKind.IMAGE, MediaKind.GIF, MediaKind.VIDEO, MediaKind.VLC) }
+            supported.forEach { item ->
+                try {
+                    saveMediaToGallery(context, state.boardId, item, mediaRepository)
+                    saved++
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    failed++
+                }
+            }
+            bulkSaveStatus = "В галерею телефона сохранено: $saved из ${supported.size}" +
+                if (failed > 0) " · ошибок: $failed" else ""
+            gallerySaveInProgress = false
+        }
+    }
+    val gallerySavePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val queued = pendingGalleryItems
+        pendingGalleryItems = emptyList()
+        if (granted && queued.isNotEmpty()) performGallerySave(queued)
+        else if (!granted) bulkSaveStatus = "Нет разрешения на сохранение в галерею телефона."
+    }
+    fun requestGallerySave(items: List<ThreadMediaItem>) {
+        if (items.isEmpty()) return
+        if (Build.VERSION.SDK_INT <= 28 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingGalleryItems = items
+            gallerySavePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            performGallerySave(items)
+        }
+    }
     // Filter evaluation and reply indexing depend on thread data, not on the
     // current search text. Build this base once per thread/filter revision.
     val readerBaseData by produceState(
@@ -288,7 +336,7 @@ fun ThreadReaderScreen(
                         }
                     }
                     ModernDropdownMenu(expanded = readerMenuExpanded, onDismissRequest = { readerMenuExpanded = false }) {
-                        ModernDropdownMenuItem(text = { Text("Информация о треде") }, onClick = { infoDialogVisible = true; readerMenuExpanded = false })
+                        ModernModernDropdownMenuItem(text = { Text("Информация о треде") }, onClick = { infoDialogVisible = true; readerMenuExpanded = false })
                         DropdownMenuItem(text = { Text("Галерея (${mediaItems.size})") }, enabled = mediaItems.isNotEmpty(), onClick = { galleryVisible = true; readerMenuExpanded = false })
                         DropdownMenuItem(text = { Text(if (mediaOnly) "Показать весь тред" else "Только медиа") }, onClick = { mediaOnly = !mediaOnly; readerMenuExpanded = false })
                         DropdownMenuItem(text = { Text(if (hideMediaInFeed) "Показывать медиа при чтении" else "Скрывать медиа при чтении") }, onClick = {
@@ -320,7 +368,7 @@ fun ThreadReaderScreen(
                             else offlineDownloadManager.request(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject ?: "Тред №${state.threadNumber}")
                             readerMenuExpanded = false
                         })
-                        DropdownMenuItem(text = { Text(if (bulkSaveInProgress) "Сохраняю медиа…" else "Сохранить медиа в медиатеку") }, enabled = mediaItems.isNotEmpty() && !bulkSaveInProgress, onClick = {
+                        ModernDropdownMenuItem(text = { Text(if (bulkSaveInProgress) "Сохраняю медиа…" else "Сохранить медиа в приложении") }, enabled = mediaItems.isNotEmpty() && !bulkSaveInProgress, onClick = {
                             readerMenuExpanded = false
                             bulkSaveInProgress = true
                             bulkSaveStatus = null
@@ -340,6 +388,14 @@ fun ThreadReaderScreen(
                                 bulkSaveInProgress = false
                             }
                         })
+                        ModernDropdownMenuItem(
+                            text = { Text(if (gallerySaveInProgress) "Сохраняю в галерею…" else "Сохранить медиа в галерею телефона") },
+                            enabled = mediaItems.any { it.file.kind in setOf(MediaKind.IMAGE, MediaKind.GIF, MediaKind.VIDEO, MediaKind.VLC) } && !gallerySaveInProgress,
+                            onClick = {
+                                readerMenuExpanded = false
+                                requestGallerySave(mediaItems)
+                            }
+                        )
                         DropdownMenuItem(text = { Text("Копировать ссылку на тред") }, onClick = {
                             val url = PostWebLinkBuilder.url(state.boardId, state.threadNumber, state.threadNumber)
                             if (url != null) clipboard.setText(AnnotatedString(url))
@@ -484,7 +540,8 @@ fun ThreadReaderScreen(
                                     )
                                 }
                             }
-                        }
+                        },
+                        onSaveMediaToGallery = { file, postNumber -> requestGallerySave(listOf(ThreadMediaItem(postNumber, file))) }
                     )
                 }
             }
@@ -693,7 +750,8 @@ fun ThreadReaderScreen(
                                                 )
                                             }
                                         }
-                                    }
+                                    },
+                                    onSaveMediaToGallery = { file, postNumber -> requestGallerySave(listOf(ThreadMediaItem(postNumber, file))) }
                                 )
                             }
                         }
@@ -778,7 +836,8 @@ private fun PostCard(
     onReplies: () -> Unit,
     onNavigateToPost: (Int) -> Unit,
     onOpenMedia: (Int) -> Unit,
-    onSaveMedia: (app.chan24.android.domain.MediaAttachment, Int) -> Unit
+    onSaveMedia: (app.chan24.android.domain.MediaAttachment, Int) -> Unit,
+    onSaveMediaToGallery: (app.chan24.android.domain.MediaAttachment, Int) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val metrics = LocalReaderMetrics.current
@@ -882,7 +941,7 @@ private fun PostCard(
                     IconButton(onClick = { postMenuExpanded = true }, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Действия с постом")
                     }
-                    DropdownMenu(expanded = postMenuExpanded, onDismissRequest = { postMenuExpanded = false }) {
+                    ModernDropdownMenu(expanded = postMenuExpanded, onDismissRequest = { postMenuExpanded = false }) {
                         DropdownMenuItem(text = { Text("Ответить") }, onClick = {
                             postMenuExpanded = false
                             onReply()
@@ -921,10 +980,16 @@ private fun PostCard(
                             })
                         }
                         post.files.forEachIndexed { i, file ->
-                            DropdownMenuItem(text = { Text(if (post.files.size > 1) "Сохранить файл ${i + 1}" else "Сохранить файл") }, onClick = {
+                            ModernDropdownMenuItem(text = { Text(if (post.files.size > 1) "Сохранить файл ${i + 1} в приложении" else "Сохранить в приложении") }, onClick = {
                                 postMenuExpanded = false
                                 onSaveMedia(file, post.number)
                             })
+                            if (file.kind in setOf(MediaKind.IMAGE, MediaKind.GIF, MediaKind.VIDEO, MediaKind.VLC)) {
+                                ModernDropdownMenuItem(text = { Text(if (post.files.size > 1) "Файл ${i + 1} в галерею телефона" else "Сохранить в галерею телефона") }, onClick = {
+                                    postMenuExpanded = false
+                                    onSaveMediaToGallery(file, post.number)
+                                })
+                            }
                         }
                         if (filtered) {
                             DropdownMenuItem(text = { Text("Не скрывать этот пост") }, onClick = {
