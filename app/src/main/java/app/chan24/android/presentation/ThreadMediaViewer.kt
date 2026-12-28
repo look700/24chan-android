@@ -73,7 +73,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.AspectRatioFrameLayout
-import android.view.TextureView
 import coil3.compose.AsyncImage
 import app.chan24.android.data.MediaRepository
 import app.chan24.android.data.SavedMediaStore
@@ -801,7 +800,6 @@ private fun Media3PlayerPage(
                     PlayerView(viewContext).apply {
                         useController = false
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        setVideoTextureView(TextureView(viewContext))
                         setShutterBackgroundColor(android.graphics.Color.BLACK)
                         setKeepContentOnPlayerReset(true)
                         player = exoPlayer
