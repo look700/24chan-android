@@ -29,6 +29,14 @@ class MyPostsReducerTest {
         assertEquals(20, updated.entries.single().threadNumber)
         assertEquals(1, updated.replies.size)
     }
+    @Test fun repeatedThreadLoadsDoNotDuplicateReplyRows() {
+        val state = MyPostsReducer.add(MyPostsState(), "b", 10, 10)
+        val posts = listOf(ThreadPost(number = 11, references = listOf(10, 10), timestamp = 100))
+        val first = MyPostsReducer.recordReplies(state, "b", 10, posts)
+        val second = MyPostsReducer.recordReplies(first, "b", 10, posts)
+        assertEquals(first.replies, second.replies)
+    }
+
     @Test fun removingOwnPostAlsoRemovesRepliesToIt() {
         val entry = MyPostEntry("b", 10, 10)
         val state = MyPostsState(listOf(entry), listOf(MyPostReplyEntry("b", 10, 11, 10, 100)))

@@ -79,6 +79,11 @@ import java.util.Date
 import java.util.Locale
 import java.text.SimpleDateFormat
 
+private data class ReaderMediaIndex(
+    val items: List<ThreadMediaItem>,
+    val indicesByPost: Map<Int, Map<String, Int>>
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.media3.common.util.UnstableApi
 @Composable
@@ -132,16 +137,23 @@ fun ThreadReaderScreen(
     // "N новых" capsule (iOS ThreadVM.newCount/firstNew): posts after the read mark that existed when the thread was opened.
     val readAtOpen = remember(progressKey) { if (paranoia) 0 else library.readProgress[progressKey] ?: 0 }
     var seenMax by remember(progressKey) { mutableIntStateOf(readAtOpen) }
-    val mediaItems = remember(state.posts) {
-        state.posts.flatMap { post -> post.files.map { ThreadMediaItem(post.number, it) } }
-    }
-    val mediaIndicesByPost = remember(mediaItems) {
-        val index = mutableMapOf<Int, MutableMap<String, Int>>()
-        mediaItems.forEachIndexed { mediaIndex, item ->
-            index.getOrPut(item.postNumber) { linkedMapOf() }.putIfAbsent(item.file.path, mediaIndex)
+    val readerMediaIndex by produceState(
+        initialValue = ReaderMediaIndex(emptyList(), emptyMap()),
+        state.posts
+    ) {
+        value = withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val items = state.posts.flatMap { post ->
+                post.files.map { ThreadMediaItem(post.number, it) }
+            }
+            val index = mutableMapOf<Int, MutableMap<String, Int>>()
+            items.forEachIndexed { mediaIndex, item ->
+                index.getOrPut(item.postNumber) { linkedMapOf() }.putIfAbsent(item.file.path, mediaIndex)
+            }
+            ReaderMediaIndex(items, index.mapValues { (_, paths) -> paths.toMap() })
         }
-        index.mapValues { (_, paths) -> paths.toMap() }
     }
+    val mediaItems = readerMediaIndex.items
+    val mediaIndicesByPost = readerMediaIndex.indicesByPost
     var viewerIndex by rememberSaveable(state.boardId, state.threadNumber) { mutableIntStateOf(-1) }
     var galleryVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var composeVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
@@ -550,7 +562,15 @@ fun ThreadReaderScreen(
                     )
                 }
             }
-            val freshPosts = remember(state.posts, readAtOpen) { if (readAtOpen > 0) state.posts.filter { it.number > readAtOpen } else emptyList() }
+            val freshPosts by produceState(
+                initialValue = emptyList<ThreadPost>(),
+                state.posts,
+                readAtOpen
+            ) {
+                value = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    if (readAtOpen > 0) state.posts.filter { it.number > readAtOpen } else emptyList()
+                }
+            }
             val firstNew = freshPosts.firstOrNull()?.number
             if (firstNew != null && seenMax < firstNew) {
                 Surface(
@@ -1184,15 +1204,38 @@ internal fun MediaThumbnail(
     crop: Boolean = false,
     onClick: () -> Unit
 ) {
+    val isVideo = isVideoMedia(file.kind, file.extension)
     val imagePath = file.thumbnail.ifBlank { file.path }
     val displaySize = if (fillBounds) maxOf(thumbSize, 640) else if (expanded) maxOf(thumbSize, 320) else thumbSize
     val maxDimensionPx = with(LocalDensity.current) { displaySize.dp.roundToPx() }
-    val bitmap by produceState<android.graphics.Bitmap?>(null, boardId, imagePath, maxDimensionPx, repository) {
+    val cacheKey = if (isVideo && file.thumbnail.isBlank()) {
+        "video:$boardId:${file.path}:$maxDimensionPx"
+    } else {
+        "image:$boardId:$imagePath:$maxDimensionPx"
+    }
+    val bitmap by produceState<android.graphics.Bitmap?>(null, cacheKey, repository) {
+        val cached = MediaPreviewBitmapCache.get(cacheKey)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
         value = try {
-            val bytes = repository.loadThumbnail(boardId, imagePath)
-            withContext(kotlinx.coroutines.Dispatchers.Default) {
-                decodeThumbnail(bytes, maxDimensionPx)
+            val decoded = if (isVideo && file.thumbnail.isBlank()) {
+                val localFile = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    repository.localOriginalFile(boardId, file.path)
+                }
+                localFile?.let {
+                    withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        VideoPosterFactory.create(it, maxDimensionPx)
+                    }
+                }
+            } else {
+                val bytes = repository.loadThumbnail(boardId, imagePath)
+                withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    decodeThumbnail(bytes, maxDimensionPx)
+                }
             }
+            decoded?.also { MediaPreviewBitmapCache.put(cacheKey, it) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -1219,7 +1262,7 @@ internal fun MediaThumbnail(
             color = MaterialTheme.colorScheme.surfaceVariant
         ) {
             Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                Text("Миниатюра", style = MaterialTheme.typography.labelSmall)
+                Text(if (isVideo) "Видео" else if (file.kind == MediaKind.AUDIO || file.kind == MediaKind.VLC) "Аудио" else "Миниатюра", style = MaterialTheme.typography.labelSmall)
             }
         }
     }

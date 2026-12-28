@@ -50,7 +50,10 @@ class SavedMediaStore(context: Context) {
         val url = MediaUrlResolver.resolve(boardId, file.path)
             ?: throw IOException("Недопустимый адрес вложения")
         val id = url.toString()
-        if (mutableEntries.value.any { it.id == id && resolveLocalFile(it) != null }) return@withLock false
+        val alreadySaved = withContext(Dispatchers.IO) {
+            mutableEntries.value.any { it.id == id && resolveLocalFile(it) != null }
+        }
+        if (alreadySaved) return@withLock false
 
         val bytes = repository.loadOriginal(boardId, file.path)
         if (bytes.isEmpty() || bytes.size > MAX_SAVED_MEDIA_BYTES) throw IOException("Недопустимый размер файла")
@@ -87,14 +90,14 @@ class SavedMediaStore(context: Context) {
         )
         mutableEntries.value = (listOf(entry) + mutableEntries.value.filterNot { it.id == id })
             .sortedByDescending { it.savedAt }
-        persist()
+        withContext(Dispatchers.IO) { persist() }
         true
     }
 
     suspend fun remove(entry: SavedMediaEntry) = mutex.withLock {
         withContext(Dispatchers.IO) { resolveLocalFile(entry)?.delete() }
         mutableEntries.value = mutableEntries.value.filterNot { it.id == entry.id }
-        persist()
+        withContext(Dispatchers.IO) { persist() }
     }
 
     suspend fun reconcile() = mutex.withLock {
@@ -103,7 +106,7 @@ class SavedMediaStore(context: Context) {
         }
         if (valid.size != mutableEntries.value.size) {
             mutableEntries.value = valid
-            persist()
+            withContext(Dispatchers.IO) { persist() }
         }
     }
 
@@ -164,7 +167,7 @@ class SavedMediaStore(context: Context) {
                     savedAt = item.optLong("savedAt"),
                     localPath = item.getString("localPath")
                 )
-            }.filter { resolveLocalFile(it) != null }.sortedByDescending { it.savedAt }
+            }.sortedByDescending { it.savedAt }
         }.getOrDefault(emptyList())
     }
 

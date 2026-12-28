@@ -47,6 +47,8 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.Locale
 
+private data class GalleryDisplayData(val displayed: List<GalleryCell>, val savable: List<GalleryCell>)
+
 private data class GalleryCell(val originalIndex: Int, val item: ThreadMediaItem) {
     val key: String get() = item.postNumber.toString() + ":" + item.file.path
 }
@@ -78,13 +80,29 @@ fun ThreadGalleryScreen(
     var saveJob by remember { mutableStateOf<Job?>(null) }
     var pendingDeviceItems by remember { mutableStateOf<List<GalleryCell>>(emptyList()) }
 
-    val displayed = remember(mediaItems, filter) {
-        mediaItems.mapIndexedNotNull { index, item ->
-            if (MediaGalleryFilterPolicy.includes(item.file.kind, item.file.extension, filter)) GalleryCell(index, item) else null
+    val galleryData by produceState(
+        initialValue = GalleryDisplayData(emptyList(), emptyList()),
+        mediaItems,
+        filter
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val displayed = mediaItems.mapIndexedNotNull { index, item ->
+                if (MediaGalleryFilterPolicy.includes(item.file.kind, item.file.extension, filter)) GalleryCell(index, item) else null
+            }
+            GalleryDisplayData(displayed, displayed.filter { it.item.file.kind != MediaKind.OTHER })
         }
     }
-    val savable = displayed.filter { it.item.file.kind != MediaKind.OTHER }
-    val selectedCells = displayed.filter { it.key in selected }
+    val displayed = galleryData.displayed
+    val savable = galleryData.savable
+    val selectedCells by produceState(
+        initialValue = emptyList<GalleryCell>(),
+        displayed,
+        selected
+    ) {
+        value = withContext(Dispatchers.Default) {
+            displayed.filter { it.key in selected }
+        }
+    }
 
     suspend fun saveToLibrary(cells: List<GalleryCell>) {
         val valid = cells.filter { it.item.file.kind != MediaKind.OTHER }
@@ -297,7 +315,7 @@ fun ThreadGalleryScreen(
                     ) {
                         items(displayed, key = { it.key }) { cell ->
                             val file = cell.item.file
-                            val isVideo = file.kind == MediaKind.VIDEO || file.kind == MediaKind.VLC
+                            val isVideo = isVideoMedia(file.kind, file.extension)
                             val hasThumbnail = file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF ||
                                 (isVideo && file.thumbnail.isNotBlank())
                             val tileAspect = if (expanded && file.width > 0 && file.height > 0) {
@@ -392,19 +410,37 @@ private fun GalleryThumbnail(
 ) {
     val file = item.file
     val isVideo = file.kind == MediaKind.VIDEO || file.kind == MediaKind.VLC
+    val isAudio = file.kind == MediaKind.AUDIO || (file.kind == MediaKind.VLC && !isVideo)
     val path = if (isVideo) file.thumbnail else file.thumbnail.ifBlank { file.path }
-    val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = "$boardId:$path") {
+    val cacheKey = if (isVideo && path.isBlank()) {
+        "video:$boardId:${file.path}:720"
+    } else {
+        "image:$boardId:$path:720"
+    }
+    val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = cacheKey) {
+        val cached = MediaPreviewBitmapCache.get(cacheKey)
+        if (cached != null) {
+            value = cached.asImageBitmap()
+            return@produceState
+        }
         value = withContext(Dispatchers.IO) {
             runCatching {
-                val bytes = repository.loadThumbnail(boardId, path)
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
-                val sample = if (maxDimension > 1440) (maxDimension / 1440).coerceAtLeast(1) else 1
-                BitmapFactory.decodeByteArray(
-                    bytes, 0, bytes.size,
-                    BitmapFactory.Options().apply { inSampleSize = sample }
-                )?.asImageBitmap()
+                val bitmap = if (isVideo && path.isBlank()) {
+                    repository.localOriginalFile(boardId, file.path)?.let {
+                        VideoPosterFactory.create(it, 720)
+                    }
+                } else {
+                    val bytes = repository.loadThumbnail(boardId, path)
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
+                    val sample = if (maxDimension > 1440) (maxDimension / 1440).coerceAtLeast(1) else 1
+                    BitmapFactory.decodeByteArray(
+                        bytes, 0, bytes.size,
+                        BitmapFactory.Options().apply { inSampleSize = sample }
+                    )
+                }
+                bitmap?.also { MediaPreviewBitmapCache.put(cacheKey, it) }?.asImageBitmap()
             }.getOrNull()
         }
     }
@@ -412,7 +448,7 @@ private fun GalleryThumbnail(
         Image(bitmap = image!!, contentDescription = file.name, modifier = modifier, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
     } else {
         Box(modifier, contentAlignment = Alignment.Center) {
-            Text(if (isVideo) "VIDEO" else "IMAGE", color = Color.White.copy(alpha = 0.72f))
+            Text(if (isVideo) "VIDEO" else if (isAudio) "AUDIO" else "IMAGE", color = Color.White.copy(alpha = 0.72f))
         }
     }
 }

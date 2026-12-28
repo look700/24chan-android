@@ -5,6 +5,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import app.chan24.android.domain.ThreadPost
 import java.util.UUID
 
@@ -193,10 +200,70 @@ class ThreadLibraryStore(context: Context) {
     /** Paranoia mode: no history, visit marks, read marks or scroll positions are recorded. */
     private fun paranoia() = settings.getBoolean("paranoia", false) || settings.getBoolean("paranoia_cleanup_pending", false)
     private val lock = Any()
+    private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val persistenceRequests = Channel<Unit>(Channel.CONFLATED)
+    private var mutationVersion = 0L
+    private var reloadGeneration = 0L
+    private val pendingLock = Any()
+    private val pendingReadProgress = mutableMapOf<String, Int>()
+    private val pendingScrollPositions = mutableMapOf<String, Int>()
     private val mutableState = MutableStateFlow(readState())
     val state = mutableState.asStateFlow()
 
-    fun reload() { synchronized(lock) { mutableState.value = readState() } }
+    init {
+        persistenceScope.launch {
+            for (ignored in persistenceRequests) {
+                delay(120)
+                while (persistenceRequests.tryReceive().isSuccess) delay(120)
+                val generation = synchronized(lock) { reloadGeneration }
+                val pending = synchronized(pendingLock) {
+                    pendingReadProgress.toMap() to pendingScrollPositions.toMap()
+                }
+                synchronized(pendingLock) {
+                    pendingReadProgress.clear()
+                    pendingScrollPositions.clear()
+                }
+                if (paranoia()) continue
+                val snapshot = synchronized(lock) {
+                    if (generation != reloadGeneration) {
+                        null
+                    } else {
+                        var next = mutableState.value
+                        pending.first.forEach { (key, postNumber) ->
+                            val separator = key.lastIndexOf('/')
+                            val boardId = key.takeIf { separator > 0 }?.substring(0, separator) ?: return@forEach
+                            val number = key.substringAfterLast('/').toIntOrNull() ?: return@forEach
+                            next = ThreadLibraryReducer.markRead(next, boardId, number, postNumber)
+                        }
+                        pending.second.forEach { (key, postNumber) ->
+                            val separator = key.lastIndexOf('/')
+                            val boardId = key.takeIf { separator > 0 }?.substring(0, separator) ?: return@forEach
+                            val number = key.substringAfterLast('/').toIntOrNull() ?: return@forEach
+                            next = ThreadLibraryReducer.setScrollPosition(next, boardId, number, postNumber)
+                        }
+                        if (next != mutableState.value) {
+                            mutableState.value = next
+                            mutationVersion++
+                        }
+                        mutationVersion to mutableState.value
+                    }
+                }
+                snapshot?.let { persist(it.first, it.second) }
+            }
+        }
+    }
+
+    fun reload() {
+        synchronized(lock) {
+            reloadGeneration++
+            mutationVersion++
+            mutableState.value = readState()
+        }
+        synchronized(pendingLock) {
+            pendingReadProgress.clear()
+            pendingScrollPositions.clear()
+        }
+    }
 
     fun toggleBookmark(boardId: String, number: Int, title: String) =
         update { ThreadLibraryReducer.toggleBookmark(it, boardId, number, title) }
@@ -219,22 +286,52 @@ class ThreadLibraryStore(context: Context) {
     }
 
     fun markRead(boardId: String, number: Int, postNumber: Int) {
-        if (paranoia()) return
-        update { ThreadLibraryReducer.markRead(it, boardId, number, postNumber) }
+        if (paranoia() || postNumber <= 0) return
+        val key = "$boardId/$number"
+        synchronized(pendingLock) {
+            pendingReadProgress[key] = maxOf(pendingReadProgress[key] ?: 0, postNumber)
+        }
+        persistenceRequests.trySend(Unit)
     }
 
     fun setScrollPosition(boardId: String, number: Int, postNumber: Int) {
-        if (paranoia() || !navigationSettings.getBoolean("history_enabled", true)) return
-        update { ThreadLibraryReducer.setScrollPosition(it, boardId, number, postNumber) }
+        if (paranoia() || !navigationSettings.getBoolean("history_enabled", true) || postNumber <= 0) return
+        synchronized(pendingLock) {
+            pendingScrollPositions["$boardId/$number"] = postNumber
+        }
+        persistenceRequests.trySend(Unit)
     }
 
-    fun updateBookmarkActivity(boardId: String, number: Int, posts: List<ThreadPost>) {
+    suspend fun updateBookmarkActivity(boardId: String, number: Int, posts: List<ThreadPost>) {
         if (paranoia()) return
-        update {
-            ThreadLibraryReducer.updateBookmarkActivity(
-                it, boardId, number, posts.map { post -> post.number to post.timestamp }, System.currentTimeMillis()
-            )
+        val checkedAt = System.currentTimeMillis()
+        var changed = false
+        while (true) {
+            val snapshot = synchronized(lock) { mutationVersion to mutableState.value }
+            val next = withContext(Dispatchers.Default) {
+                ThreadLibraryReducer.updateBookmarkActivity(
+                    snapshot.second,
+                    boardId,
+                    number,
+                    posts.map { post -> post.number to post.timestamp },
+                    checkedAt
+                )
+            }
+            val applied = synchronized(lock) {
+                if (snapshot.first != mutationVersion) {
+                    false
+                } else {
+                    if (next != mutableState.value) {
+                        mutableState.value = next
+                        mutationVersion++
+                        changed = true
+                    }
+                    true
+                }
+            }
+            if (applied) break
         }
+        if (changed) persistenceRequests.trySend(Unit)
     }
 
     fun createFolder(rawName: String): String? {
@@ -262,18 +359,30 @@ class ThreadLibraryStore(context: Context) {
     fun clearReadProgress() = update(ThreadLibraryReducer::clearReadProgress)
 
     private fun update(transform: (ThreadLibraryState) -> ThreadLibraryState) {
+        val changed = synchronized(lock) {
+            val current = mutableState.value
+            val next = transform(current)
+            if (next == current) false else {
+                mutableState.value = next
+                mutationVersion++
+                true
+            }
+        }
+        if (changed) persistenceRequests.trySend(Unit)
+    }
+
+    private fun persist(version: Long, snapshot: ThreadLibraryState) {
+        if (paranoia()) return
+        val editor = preferences.edit()
+            .putString(KEY_BOOKMARKS, encodeBookmarks(snapshot.bookmarks))
+            .putString(KEY_FOLDERS, encodeFolders(snapshot.folders))
+            .putString(KEY_ASSIGNMENTS, JSONObject(snapshot.folderAssignments).toString())
+            .putString(KEY_HISTORY, encodeHistory(snapshot.history))
+            .putString(KEY_READ, JSONObject(snapshot.readProgress).toString())
+            .putString(KEY_SCROLL, JSONObject(snapshot.scrollPositions).toString())
         synchronized(lock) {
-            val next = transform(mutableState.value)
-            if (next == mutableState.value) return
-            mutableState.value = next
-            preferences.edit()
-                .putString(KEY_BOOKMARKS, encodeBookmarks(next.bookmarks))
-                .putString(KEY_FOLDERS, encodeFolders(next.folders))
-                .putString(KEY_ASSIGNMENTS, JSONObject(next.folderAssignments).toString())
-                .putString(KEY_HISTORY, encodeHistory(next.history))
-                .putString(KEY_READ, JSONObject(next.readProgress).toString())
-                .putString(KEY_SCROLL, JSONObject(next.scrollPositions).toString())
-                .apply()
+            if (version != mutationVersion || paranoia()) return
+            editor.apply()
         }
     }
 
@@ -384,12 +493,18 @@ class ThreadLibraryStore(context: Context) {
     private fun JSONObject.intOrNull(key: String): Int? =
         if (isNull(key)) null else optInt(key).takeIf { it > 0 }
 
-    private companion object {
-        const val KEY_BOOKMARKS = "bookmarks"
-        const val KEY_FOLDERS = "folders"
-        const val KEY_ASSIGNMENTS = "folder_assignments"
-        const val KEY_HISTORY = "history"
-        const val KEY_READ = "read_progress"
-        const val KEY_SCROLL = "scroll_positions"
+    companion object {
+        @Volatile private var instance: ThreadLibraryStore? = null
+
+        fun getInstance(context: Context): ThreadLibraryStore = instance ?: synchronized(this) {
+            instance ?: ThreadLibraryStore(context.applicationContext).also { instance = it }
+        }
+
+        private const val KEY_BOOKMARKS = "bookmarks"
+        private const val KEY_FOLDERS = "folders"
+        private const val KEY_ASSIGNMENTS = "folder_assignments"
+        private const val KEY_HISTORY = "history"
+        private const val KEY_READ = "read_progress"
+        private const val KEY_SCROLL = "scroll_positions"
     }
 }

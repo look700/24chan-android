@@ -1,8 +1,5 @@
 package app.chan24.android.presentation
 
-import android.graphics.Bitmap
-import android.media.MediaMetadataRetriever
-import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -373,20 +370,23 @@ fun MediaLibraryScreen(
         val favoriteSnapshot = favoriteIds
         val boardSnapshot = selectedBoard
         val result = withContext(Dispatchers.Default) {
-            fun matchesType(kind: MediaKind, id: String): Boolean = when (filterSnapshot) {
-                "images" -> kind == MediaKind.IMAGE || kind == MediaKind.GIF
-                "video" -> kind == MediaKind.VIDEO || kind == MediaKind.VLC
-                "audio" -> kind == MediaKind.AUDIO
-                "other" -> kind == MediaKind.OTHER
-                "favorites" -> id in favoriteSnapshot
-                else -> true
+            fun matchesType(kind: MediaKind, id: String, name: String): Boolean {
+                val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                return when (filterSnapshot) {
+                    "images" -> kind == MediaKind.IMAGE || kind == MediaKind.GIF
+                    "video" -> MediaGalleryFilterPolicy.isVideoLike(kind, extension)
+                    "audio" -> MediaGalleryFilterPolicy.isAudioLike(kind, extension)
+                    "other" -> kind == MediaKind.OTHER
+                    "favorites" -> id in favoriteSnapshot
+                    else -> true
+                }
             }
             val savedResult = saved.filter { item ->
                 (boardSnapshot.isBlank() || item.boardId == boardSnapshot) &&
                     (querySnapshot.isBlank() || item.name.contains(querySnapshot, true) ||
                         item.boardId.contains(querySnapshot, true) || item.threadTitle.contains(querySnapshot, true) ||
                         item.threadNumber.toString().contains(querySnapshot) || item.postNumber.toString().contains(querySnapshot)) &&
-                    matchesType(item.kind, item.id)
+                    matchesType(item.kind, item.id, item.name)
             }.let { values ->
                 when (sortSnapshot) {
                     "oldest" -> values.sortedBy { it.savedAt }
@@ -879,7 +879,8 @@ private fun MediaLibraryTile(
     onOpen: () -> Unit,
     trailing: @Composable (() -> Unit)? = null
 ) {
-    val isVideo = kind == MediaKind.VIDEO || kind == MediaKind.VLC
+    val extension = name.substringAfterLast('.', "").lowercase()
+    val isVideo = isVideoMedia(kind, extension)
     val videoPoster = rememberVideoPoster(thumbnail.takeIf { isVideo })
     ElevatedCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -913,7 +914,8 @@ private fun MediaLibraryTile(
                         when (kind) {
                             MediaKind.IMAGE -> "IMAGE"
                             MediaKind.GIF -> "GIF"
-                            MediaKind.VIDEO, MediaKind.VLC -> "VIDEO"
+                            MediaKind.VIDEO -> "VIDEO"
+                            MediaKind.VLC -> if (isVideo) "VIDEO" else "AUDIO"
                             MediaKind.AUDIO -> "AUDIO"
                             else -> "FILE"
                         },
@@ -932,31 +934,14 @@ private fun MediaLibraryTile(
 
 @Composable
 private fun rememberVideoPoster(file: File?): androidx.compose.ui.graphics.ImageBitmap? {
-    val path = file?.takeIf { it.isFile }?.absolutePath
-    val poster by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = path) {
-        value = if (path == null) null else withContext(Dispatchers.IO) {
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(path)
-                val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                    retriever.getScaledFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 720)
-                } else {
-                    retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                }
-                frame?.let { bitmap ->
-                    val maxDimension = maxOf(bitmap.width, bitmap.height)
-                    val scaled = if (maxDimension > 720) {
-                        val scale = 720f / maxDimension
-                        Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
-                            (bitmap.height * scale).toInt().coerceAtLeast(1), true).also { if (it !== bitmap) bitmap.recycle() }
-                    } else bitmap
-                    scaled.asImageBitmap()
-                }
-            } catch (_: Exception) {
-                null
-            } finally {
-                runCatching { retriever.release() }
-            }
+    val source = file?.takeIf { it.isFile }
+    val fileKey = source?.let { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
+    val cacheKey = fileKey?.let { "poster:$it:720" }
+    val poster by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = cacheKey) {
+        value = if (source == null || cacheKey == null) null else withContext(Dispatchers.IO) {
+            val bitmap = MediaPreviewBitmapCache.get(cacheKey)
+                ?: VideoPosterFactory.create(source, 720)?.also { MediaPreviewBitmapCache.put(cacheKey, it) }
+            bitmap?.asImageBitmap()
         }
     }
     return poster

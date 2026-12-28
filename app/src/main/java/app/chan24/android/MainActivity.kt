@@ -51,7 +51,7 @@ class MainActivity : FragmentActivity() {
     private val mediaRepository by lazy { MediaRepository(applicationContext) }
     private val boardLibraryStore by lazy { BoardLibraryStore(applicationContext) }
     private val combinedCatalogStore by lazy { CombinedCatalogStore.getInstance(applicationContext) }
-    private val threadLibraryStore by lazy { ThreadLibraryStore(applicationContext) }
+    private val threadLibraryStore by lazy { ThreadLibraryStore.getInstance(applicationContext) }
     private val threadCollectionsStore by lazy { ThreadCollectionsStore.getInstance(applicationContext) }
     private val savedMediaStore by lazy { SavedMediaStore.getInstance(applicationContext) }
     private val offlineArchiveStore by lazy { OfflineArchiveStore.getInstance(applicationContext) }
@@ -152,6 +152,15 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         if (appPrefs.getBoolean("appLock", false)) locked = true
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        when {
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> MediaPreviewBitmapCache.clear()
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ->
+                MediaPreviewBitmapCache.trimToSize(4 * 1024 * 1024)
+        }
     }
 
     override fun onDestroy() {

@@ -5,6 +5,13 @@ import android.content.SharedPreferences
 import app.chan24.android.domain.ThreadPost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -51,18 +58,55 @@ class MyPostsStore private constructor(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("my-posts", Context.MODE_PRIVATE)
     private val settings = context.applicationContext.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
     private val lock = Any()
+    private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val persistenceRequests = Channel<Unit>(Channel.CONFLATED)
+    private var mutationVersion = 0L
     private var storedState = readState()
     private val mutableState = MutableStateFlow(visible(storedState))
     val state = mutableState.asStateFlow()
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "paranoia") synchronized(lock) { mutableState.value = visible(storedState) }
     }
-    init { settings.registerOnSharedPreferenceChangeListener(settingsListener) }
+    init {
+        settings.registerOnSharedPreferenceChangeListener(settingsListener)
+        persistenceScope.launch {
+            for (ignored in persistenceRequests) {
+                delay(120)
+                while (persistenceRequests.tryReceive().isSuccess) delay(120)
+                val snapshot = synchronized(lock) { mutationVersion to storedState }
+                persist(snapshot.first, snapshot.second)
+            }
+        }
+    }
     fun add(boardId: String, number: Int, threadNumber: Int) {
         if (!isParanoia()) mutate { MyPostsReducer.add(it, boardId, number, threadNumber) }
     }
-    fun recordReplies(boardId: String, threadNumber: Int, posts: List<ThreadPost>) {
-        if (!isParanoia()) mutate { MyPostsReducer.recordReplies(it, boardId, threadNumber, posts) }
+    suspend fun recordReplies(boardId: String, threadNumber: Int, posts: List<ThreadPost>) {
+        if (isParanoia()) return
+        var changed = false
+        while (true) {
+            val snapshot = synchronized(lock) { mutationVersion to storedState }
+            val next = withContext(Dispatchers.Default) {
+                MyPostsReducer.recordReplies(snapshot.second, boardId, threadNumber, posts)
+            }
+            val applied = synchronized(lock) {
+                if (snapshot.first != mutationVersion) {
+                    false
+                } else if (isParanoia()) {
+                    true
+                } else {
+                    if (next != storedState) {
+                        storedState = next
+                        mutationVersion++
+                        mutableState.value = visible(storedState)
+                        changed = true
+                    }
+                    true
+                }
+            }
+            if (applied) break
+        }
+        if (changed) persistenceRequests.trySend(Unit)
     }
     fun contains(boardId: String, number: Int): Boolean =
         !isParanoia() && state.value.entries.any { it.boardId == boardId && it.number == number }
@@ -71,14 +115,22 @@ class MyPostsStore private constructor(context: Context) {
     fun clearReplies() = mutate(MyPostsReducer::clearReplies)
     fun clear() = mutate(MyPostsReducer::clear)
     fun reload() {
-        synchronized(lock) { storedState = readState(); mutableState.value = visible(storedState) }
-    }
-    private fun mutate(transform: (MyPostsState) -> MyPostsState) {
         synchronized(lock) {
-            val next = transform(storedState)
-            if (next != storedState) { storedState = next; persist(next) }
+            mutationVersion++
+            storedState = readState()
             mutableState.value = visible(storedState)
         }
+    }
+    private fun mutate(transform: (MyPostsState) -> MyPostsState) {
+        val changed = synchronized(lock) {
+            val next = transform(storedState)
+            if (next == storedState) false else {
+                storedState = next
+                mutationVersion++
+                true
+            }.also { mutableState.value = visible(storedState) }
+        }
+        if (changed) persistenceRequests.trySend(Unit)
     }
     private fun isParanoia() = settings.getBoolean("paranoia", false)
     private fun visible(value: MyPostsState) = if (isParanoia()) MyPostsState() else value
@@ -103,7 +155,7 @@ class MyPostsStore private constructor(context: Context) {
         }.getOrDefault(emptyList())
         return MyPostsState(entries, replies)
     }
-    private fun persist(value: MyPostsState) {
+    private fun persist(version: Long, value: MyPostsState) {
         val entries = JSONArray().apply {
             value.entries.forEach { put(JSONObject().put("board", it.boardId).put("number", it.number).put("thread", it.threadNumber)) }
         }
@@ -113,7 +165,11 @@ class MyPostsStore private constructor(context: Context) {
                     .put("target", it.targetPostNumber).put("timestamp", it.timestamp))
             }
         }
-        preferences.edit().putString(KEY_ENTRIES, entries.toString()).putString(KEY_REPLIES, replies.toString()).apply()
+        val editor = preferences.edit().putString(KEY_ENTRIES, entries.toString()).putString(KEY_REPLIES, replies.toString())
+        synchronized(lock) {
+            if (version != mutationVersion) return
+            editor.apply()
+        }
     }
     companion object {
         @Volatile private var instance: MyPostsStore? = null
