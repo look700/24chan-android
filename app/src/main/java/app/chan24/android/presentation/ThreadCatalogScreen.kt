@@ -107,6 +107,8 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     var optionsExpanded by remember { mutableStateOf(false) }
     var searchVisible by rememberSaveable(boardId) { mutableStateOf(false) }
     val catalogColumns = settings.getInt("catalogColumns", 2).coerceIn(2, 4)
+    // iOS uses 75% of the configured thumbnail size in catalog list rows.
+    val catalogThumbSize = settings.getFloat("thumbSize", 110f).coerceIn(80f, 180f) * 0.75f
     var composeVisible by rememberSaveable(boardId) { mutableStateOf(false) }
     var threads by remember(boardId) {
         mutableStateOf<List<app.chan24.android.domain.CatalogThread>>(emptyList())
@@ -375,7 +377,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                         }
                                         if (previews.isNotEmpty()) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                previews.forEach { file -> CatalogGridThumb(boardId, file, mediaRepository, Modifier.size(86.dp)) }
+                                                previews.forEach { file -> CatalogGridThumb(boardId, file, mediaRepository, Modifier.size(catalogThumbSize.dp)) }
                                             }
                                         }
                                         if (thread.comment.isNotBlank()) {
