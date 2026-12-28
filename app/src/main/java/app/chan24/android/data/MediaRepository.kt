@@ -9,9 +9,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.HttpUrl
+import okhttp3.Callback
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -37,6 +43,7 @@ class MediaRepository(context: Context) {
         .cookieJar(okhttp3.CookieJar.NO_COOKIES)
         .build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val fetchSemaphore = Semaphore(permits = 4)
     private val inFlight = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<ByteArray>>()
     private val memory = object : LruCache<String, ByteArray>(MEMORY_CACHE_BYTES) {
         override fun sizeOf(key: String, value: ByteArray): Int = value.size
@@ -162,25 +169,26 @@ class MediaRepository(context: Context) {
         maxBytes: Int,
         requireImage: Boolean,
         referer: String
-    ): ByteArray = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(url)
-            .header("Accept", if (requireImage) "image/avif,image/webp,image/apng,image/*" else "*/*")
-            .header("User-Agent", "24chan-android/0.1.0")
-            .header("Referer", referer)
-            .get()
-            .build()
+    ): ByteArray = fetchSemaphore.withPermit {
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", if (requireImage) "image/avif,image/webp,image/apng,image/*" else "*/*")
+                .header("User-Agent", "24chan-android/0.1.0")
+                .header("Referer", referer)
+                .get()
+                .build()
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("Не удалось загрузить медиа (HTTP " + response.code + ")")
-            }
-            val body = response.body ?: throw IOException("Пустой ответ с медиа")
-            if (body.contentLength() > maxBytes.toLong()) throw IOException("Файл слишком большой")
-            val mime = body.contentType()?.type
-            if (requireImage && mime != null && mime != "image") {
-                throw IOException("Сервер вернул не изображение")
-            }
+            executeCancellable(request).use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("Не удалось загрузить медиа (HTTP " + response.code + ")")
+        }
+                val body = response.body ?: throw IOException("Пустой ответ с медиа")
+                if (body.contentLength() > maxBytes.toLong()) throw IOException("Файл слишком большой")
+                val mime = body.contentType()?.type
+                if (requireImage && mime != null && mime != "image") {
+                    throw IOException("Сервер вернул не изображение")
+    }
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(8 * 1024)
             var total = 0
@@ -198,7 +206,25 @@ class MediaRepository(context: Context) {
             writeDisk(key, bytes)
             bytes
         }
+        }
     }
+
+    private suspend fun executeCancellable(request: Request): Response =
+        suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, error: IOException) {
+                    val token = continuation.tryResumeWithException(error)
+                    if (token != null) continuation.completeResume(token)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val token = continuation.tryResume(response)
+                    if (token != null) continuation.completeResume(token) else response.close()
+                }
+            })
+        }
 
     private fun diskCacheBlocked(): Boolean =
         appSettings.getBoolean("paranoia", false) || appSettings.getBoolean("paranoia_cleanup_pending", false)

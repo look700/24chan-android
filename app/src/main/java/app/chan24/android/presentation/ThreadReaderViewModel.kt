@@ -46,7 +46,16 @@ class ThreadReaderViewModel(
         generation++
         loadJob?.cancel()
         loadJob = null
-        mutableState.value = mutableState.value.copy(isLoading = false)
+        // Large post lists are reloadable from the HTTP cache/archive. Release them when
+        // the reader leaves composition; SaveableStateHolder retains the UI scroll state.
+        mutableState.value = mutableState.value.copy(
+            posts = emptyList(),
+            isLoading = false,
+            isGone = false,
+            isShowingCache = false,
+            errorMessage = null,
+            notice = null
+        )
     }
 
     fun refresh(forceFull: Boolean = false) {

@@ -16,6 +16,15 @@ internal object ThreadParser {
     private val dataNumRegex = Regex("""data-num\s*=\s*["'](\d+)["']""", RegexOption.IGNORE_CASE)
     private val replyRegex = Regex(""">>(\d+)""")
     private val iconRegex = Regex("""(?i)<img[^>]*src\s*=\s*["']([^"']+)["']""")
+    private val idMarkerRegex = Regex("ID:", RegexOption.IGNORE_CASE)
+    private val numericEntityRegex = Regex("&#([xX]?)([0-9a-fA-F]+);")
+    private val inlineSpaceRegex = Regex("[\\t\\r ]+")
+    private val lineSpaceRegex = Regex(" *\\n *")
+    private val namedEntities = mapOf(
+        "&gt;" to ">", "&lt;" to "<", "&quot;" to "\"",
+        "&apos;" to "'", "&nbsp;" to " ", "&hellip;" to "…",
+        "&mdash;" to "—", "&ndash;" to "–"
+    )
 
     fun parseTwoChan(payload: String): List<ThreadPost> {
         val root = json.parseToJsonElement(payload)
@@ -82,7 +91,7 @@ internal object ThreadParser {
     private fun parseCommon(item: JsonObject, number: Int, isOp: Boolean): ThreadPost {
         val rawName = item.string("name").orEmpty()
         val cleanedName = cleanHtml(rawName).trim()
-        val idMarker = Regex("ID:", RegexOption.IGNORE_CASE).find(cleanedName)
+        val idMarker = idMarkerRegex.find(cleanedName)
         val nameBeforeId = idMarker?.let { cleanedName.substring(0, it.range.first).trim() }.orEmpty()
         val generatedId = rawName.contains("id_tag_") ||
             nameBeforeId.equals("Аноним", true) || nameBeforeId.equals("Anonymous", true)
@@ -171,25 +180,19 @@ internal object ThreadParser {
         var text = breakRegex.replace(value, "\n")
         text = tagRegex.replace(text, "")
         text = decodeEntities(text)
-        return text.replace(Regex("[\\t\\r ]+"), " ")
-            .replace(Regex(" *\\n *"), "\n").trim()
+        return text.replace(inlineSpaceRegex, " ")
+            .replace(lineSpaceRegex, "\n").trim()
     }
 
     private fun decodeEntities(value: String): String {
         if ('&' !in value) return value
-        val numeric = Regex("&#([xX]?)([0-9a-fA-F]+);")
-        var output = numeric.replace(value) { match ->
+        var output = numericEntityRegex.replace(value) { match ->
             val radix = if (match.groupValues[1].equals("x", true)) 16 else 10
             val codePoint = match.groupValues[2].toIntOrNull(radix)
             if (codePoint != null && Character.isValidCodePoint(codePoint) &&
                 codePoint !in 0xD800..0xDFFF) String(Character.toChars(codePoint)) else match.value
         }
-        val named = mapOf(
-            "&gt;" to ">", "&lt;" to "<", "&quot;" to "\"",
-            "&apos;" to "'", "&nbsp;" to " ", "&hellip;" to "…",
-            "&mdash;" to "—", "&ndash;" to "–"
-        )
-        named.forEach { (entity, replacement) -> output = output.replace(entity, replacement) }
+        namedEntities.forEach { (entity, replacement) -> output = output.replace(entity, replacement) }
         return output.replace("&amp;", "&")
     }
 

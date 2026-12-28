@@ -887,10 +887,7 @@ private fun PostCard(
     // References already present in the server HTML are rendered as part of the post body.
     // Show only references omitted from HTML, and place them before attachments/body.
     val visibleReferences = remember(post.references, richText.text) {
-        post.references.distinct().filter { number ->
-            !Regex(">>\\s*${Regex.escape(number.toString())}(?!\\d)")
-                .containsMatchIn(richText.text)
-        }
+        RenderedPostReferences.missing(post.references, richText.text)
     }
 
     val mediaIndexByPath = mediaIndicesByPost[post.number].orEmpty()

@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 
 internal data class CachedThread(val rawPayload: String, val lastModified: String?, val lastFullRefreshAt: Long)
 
@@ -12,6 +13,8 @@ internal class ThreadCache(context: Context) {
     private val directory = File(context.filesDir, "thread-http-cache").apply { mkdirs() }
     private val preferences = context.getSharedPreferences("thread-http-cache-metadata", Context.MODE_PRIVATE)
     private val settings = context.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
+    private val maintenanceLock = Any()
+    private var writesSincePrune = 0
     private fun paranoia() = settings.getBoolean("paranoia", false) || settings.getBoolean("paranoia_cleanup_pending", false)
     private fun key(boardId: String, number: Int) = "${boardId}_$number"
     private fun file(boardId: String, number: Int) = File(directory, key(boardId, number) + ".json")
@@ -21,6 +24,7 @@ internal class ThreadCache(context: Context) {
         val target = file(boardId, number)
         if (!target.isFile || target.length() !in 1L..MAX_CACHE_BYTES.toLong()) return@withContext null
         val raw = runCatching { target.readText(Charsets.UTF_8) }.getOrNull() ?: return@withContext null
+        target.setLastModified(System.currentTimeMillis())
         CachedThread(raw, preferences.getString("lm:${key(boardId, number)}", null),
             preferences.getLong("full:${key(boardId, number)}", 0L))
     }
@@ -29,7 +33,8 @@ internal class ThreadCache(context: Context) {
                       fullRefreshAt: Long? = null) = withContext(Dispatchers.IO) {
         if (paranoia()) return@withContext
         val bytes = rawPayload.toByteArray(Charsets.UTF_8)
-        require(bytes.isNotEmpty() && bytes.size <= MAX_CACHE_BYTES) { "Размер кэша треда недопустим" }
+        // The network result is still usable even when it is too large for the disposable disk cache.
+        if (bytes.isEmpty() || bytes.size > MAX_CACHE_BYTES) return@withContext
         val destination = file(boardId, number)
         val temporary = File(directory, destination.name + ".tmp")
         try {
@@ -37,7 +42,7 @@ internal class ThreadCache(context: Context) {
             if (paranoia()) { temporary.delete(); return@withContext }
             if (!temporary.renameTo(destination)) {
                 destination.delete()
-                if (!temporary.renameTo(destination)) throw java.io.IOException("Не удалось атомарно сохранить кэш треда")
+                if (!temporary.renameTo(destination)) throw IOException("Не удалось атомарно сохранить кэш треда")
             }
             if (paranoia()) {
                 destination.delete()
@@ -52,9 +57,44 @@ internal class ThreadCache(context: Context) {
             if (paranoia()) {
                 destination.delete()
                 preferences.edit().remove("lm:${key(boardId, number)}").remove("full:${key(boardId, number)}").apply()
+                return@withContext
             }
+            synchronized(maintenanceLock) {
+                writesSincePrune++
+                if (writesSincePrune >= 4) {
+                    writesSincePrune = 0
+                    pruneCache()
+                }
+            }
+        } catch (error: IOException) {
+            // Cache failures must never turn a successfully loaded thread into a reader error.
+            AppLog.add("Кэш тредов", error.javaClass.simpleName)
         } finally { temporary.delete() }
     }
 
-    companion object { private const val MAX_CACHE_BYTES = 4 * 1024 * 1024 }
+    private fun pruneCache() {
+        val files = directory.listFiles()?.filter { it.isFile && it.extension == "json" } ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= MAX_TOTAL_CACHE_BYTES) return
+        files.sortedBy { it.lastModified() }.forEach { cachedFile ->
+            if (total <= MAX_TOTAL_CACHE_BYTES) return
+            val size = cachedFile.length()
+            if (cachedFile.delete()) {
+                total -= size
+                val rawKey = cachedFile.nameWithoutExtension
+                val separator = rawKey.lastIndexOf('_')
+                val boardId = rawKey.takeIf { separator > 0 }?.substring(0, separator)
+                val number = rawKey.substringAfterLast('_').toIntOrNull()
+                if (boardId != null && number != null) {
+                    preferences.edit().remove("lm:${key(boardId, number)}")
+                        .remove("full:${key(boardId, number)}").apply()
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val MAX_CACHE_BYTES = 16 * 1024 * 1024
+        private const val MAX_TOTAL_CACHE_BYTES = 128L * 1024 * 1024
+    }
 }

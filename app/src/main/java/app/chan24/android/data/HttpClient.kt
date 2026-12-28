@@ -12,8 +12,6 @@ import java.net.URI
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlin.math.min
 
 data class HttpResult(val statusCode: Int, val body: String?, val lastModified: String?)
@@ -120,10 +118,12 @@ class HttpClient(
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, error: IOException) {
-                if (continuation.isActive) continuation.resumeWithException(error)
+                val token = continuation.tryResumeWithException(error)
+                if (token != null) continuation.completeResume(token)
             }
             override fun onResponse(call: Call, response: Response) {
-                if (continuation.isActive) continuation.resume(response) else response.close()
+                val token = continuation.tryResume(response)
+                if (token != null) continuation.completeResume(token) else response.close()
             }
         })
     }
@@ -142,7 +142,7 @@ class HttpClient(
         const val TWO_CHAN_HOST = "2ch.su"
         const val FOUR_CHAN_API_HOST = "a.4cdn.org"
         private const val MAX_ATTEMPTS = 3
-        private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+        private const val MAX_RESPONSE_BYTES = 16 * 1024 * 1024
         private val RETRYABLE = setOf(408, 425, 429, 500, 502, 503, 504)
     }
 }

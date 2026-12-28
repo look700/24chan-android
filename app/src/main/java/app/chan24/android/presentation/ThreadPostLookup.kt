@@ -41,6 +41,18 @@ object BranchNavigationPath {
     }
 }
 
+object RenderedPostReferences {
+    private val referenceRegex = Regex(">>\\s*(\\d+)(?!\\d)")
+
+    fun missing(references: List<Int>, renderedText: String): List<Int> {
+        if (references.isEmpty()) return emptyList()
+        val rendered = referenceRegex.findAll(renderedText)
+            .mapNotNull { it.groupValues[1].toIntOrNull() }
+            .toHashSet()
+        return references.distinct().filterNot(rendered::contains)
+    }
+}
+
 object ThreadPostSearch {
     fun matches(post: ThreadPost, rawQuery: String): Boolean {
         val query = rawQuery.trim()

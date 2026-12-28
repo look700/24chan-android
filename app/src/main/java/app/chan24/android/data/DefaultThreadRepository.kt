@@ -5,15 +5,12 @@ import app.chan24.android.domain.ThreadRepository
 import app.chan24.android.domain.ThreadSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
 class DefaultThreadRepository(context: Context, private val remote: ThreadRemoteDataSource) : ThreadRepository {
     private val cache = ThreadCache(context.applicationContext)
-    private val locks = mutableMapOf<String, Mutex>()
-    private fun lockFor(key: String): Mutex = synchronized(locks) { locks.getOrPut(key) { Mutex() } }
+    private val locks = KeyedMutex<String>()
 
     override suspend fun cachedThread(boardId: String, threadNumber: Int): ThreadSnapshot? {
         val cached = cache.read(boardId, threadNumber) ?: return null
@@ -23,7 +20,7 @@ class DefaultThreadRepository(context: Context, private val remote: ThreadRemote
     }
 
     override suspend fun loadThread(boardId: String, threadNumber: Int, forceFullRefresh: Boolean): ThreadSnapshot =
-        lockFor("$boardId/$threadNumber").withLock {
+        locks.withLock("$boardId/$threadNumber") {
             val now = System.currentTimeMillis()
             val cached = cache.read(boardId, threadNumber)
             val cachedPosts = cached?.let { runCatching { parse(boardId, it.rawPayload) }.getOrNull() }

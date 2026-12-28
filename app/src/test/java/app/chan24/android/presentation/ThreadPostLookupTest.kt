@@ -20,6 +20,15 @@ class ThreadPostLookupTest {
     }
 
     @Test
+    fun renderedReplyReferencesAreMatchedInOnePassAndDeduplicated() {
+        assertEquals(
+            listOf(102, 103),
+            RenderedPostReferences.missing(listOf(101, 102, 101, 103), ">>101 and >> 1010")
+        )
+        assertTrue(RenderedPostReferences.missing(emptyList(), ">>101").isEmpty())
+    }
+
+    @Test
     fun branchNavigationDoesNotAccumulateCycles() {
         val initial = BranchNode(100, BranchMode.POST)
         val a = BranchNode(110, BranchMode.POST)

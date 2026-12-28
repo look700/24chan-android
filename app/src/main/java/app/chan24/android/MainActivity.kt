@@ -59,18 +59,25 @@ class MainActivity : FragmentActivity() {
         OfflineDownloadManager.getInstance(applicationContext, threadRepository, mediaRepository, offlineArchiveStore)
     }
     private val navigationStore by lazy { AppNavigationStore(applicationContext) }
+    private val screenViewModelStores by lazy {
+        ViewModelProvider(this)[BoundedViewModelStores::class.java]
+    }
     private val myPostsStore by lazy { MyPostsStore.getInstance(applicationContext) }
     private val boardViewModel: BoardCatalogViewModel by lazy {
         ViewModelProvider(this, BoardCatalogViewModelFactory(boardRepository))[BoardCatalogViewModel::class.java]
     }
 
     private fun threadCatalogViewModel(boardId: String): ThreadCatalogViewModel =
-        ViewModelProvider(this, ThreadCatalogViewModelFactory(boardId, catalogRepository))
-            .get("catalog:$boardId", ThreadCatalogViewModel::class.java)
+        ViewModelProvider(
+            screenViewModelStores.storeFor("catalog:$boardId", maxEntries = 4),
+            ThreadCatalogViewModelFactory(boardId, catalogRepository)
+        ).get("catalog", ThreadCatalogViewModel::class.java)
 
     private fun threadReaderViewModel(boardId: String, number: Int): ThreadReaderViewModel =
-        ViewModelProvider(this, ThreadReaderViewModelFactory(boardId, number, threadRepository, offlineArchiveStore, myPostsStore))
-            .get("reader:$boardId:$number", ThreadReaderViewModel::class.java)
+        ViewModelProvider(
+            screenViewModelStores.storeFor("reader:$boardId/$number", maxEntries = 1),
+            ThreadReaderViewModelFactory(boardId, number, threadRepository, offlineArchiveStore, myPostsStore)
+        ).get("reader", ThreadReaderViewModel::class.java)
 
     /** Hide the recents snapshot independently on Android 13+; FLAG_SECURE also blocks screenshots. */
     private fun applyPrivacyShield() {

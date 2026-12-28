@@ -5,6 +5,7 @@ import app.chan24.android.domain.ThreadRepository
 import app.chan24.android.domain.ThreadSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -125,7 +126,7 @@ class OfflineDownloadManager(
         persistJobs()
         val pause = MutableStateFlow(false)
         pauseSignals[id] = pause
-        val task = scope.launch(Dispatchers.IO) {
+        val task = scope.launch(context = Dispatchers.IO, start = CoroutineStart.LAZY) {
             var archiveSessionStarted = false
             try {
                 archiveStore.beginDownload()
@@ -210,6 +211,7 @@ class OfflineDownloadManager(
             }
         }
         running[id] = task
+        task.start()
     }
 
     fun pause(id: String) {
