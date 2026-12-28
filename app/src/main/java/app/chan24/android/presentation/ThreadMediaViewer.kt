@@ -116,9 +116,13 @@ fun ThreadMediaViewer(
 ) {
     if (items.isEmpty()) return
     val safeInitial = initialIndex.coerceIn(items.indices)
+    // Keep pager identity compact: joining every path creates a large temporary string
+    // whenever a library/gallery list is rebuilt.
     val pagerIdentity = remember(items) {
-        items.joinToString("|") { item ->
-            item.sourceBoardId.orEmpty() + ":" + item.postNumber + ":" + item.file.path
+        items.fold(1) { hash, item ->
+            var next = 31 * hash + item.sourceBoardId.orEmpty().hashCode()
+            next = 31 * next + item.postNumber
+            31 * next + item.file.path.hashCode()
         }
     }
     val pagerState = key(pagerIdentity) {

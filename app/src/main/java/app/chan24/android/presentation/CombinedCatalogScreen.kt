@@ -348,6 +348,8 @@ private fun CombinedCatalogFeed(
         val source = items
         val query = search.trim()
         val ordering = sort
+        // Avoid sorting/filtering a large catalog for every keystroke.
+        if (query.isNotBlank()) delay(120)
         visible = withContext(Dispatchers.Default) {
             val filtered = source.filter { item ->
                 query.isBlank() || item.thread.title.contains(query, true) ||
