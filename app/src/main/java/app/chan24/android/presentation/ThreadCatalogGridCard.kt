@@ -26,7 +26,6 @@ import coil3.compose.AsyncImage
 import app.chan24.android.data.MediaRepository
 import app.chan24.android.domain.CatalogThread
 import app.chan24.android.domain.MediaAttachment
-import app.chan24.android.domain.MediaKind
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -46,9 +45,10 @@ fun ThreadCatalogGridCard(
     onDownload: () -> Unit
 ) {
     var menuExpanded by remember(thread.id) { mutableStateOf(false) }
-    // Match iOS GridCard: use the first attachment, including video thumbnails.
-    val preview = remember(thread.attachments) {
-        thread.attachments.firstOrNull()?.let {
+    // Keep every available preview visible in the grid card (up to the same four
+    // attachments used by the iOS catalog's compact list cards).
+    val previews = remember(thread.attachments) {
+        thread.attachments.take(4).map {
             MediaAttachment(
                 path = it.url,
                 thumbnail = it.thumbnailUrl,
@@ -89,8 +89,20 @@ fun ThreadCatalogGridCard(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                if (preview != null && !collapsed) {
-                    CatalogGridThumb(boardId, preview, mediaRepository, Modifier.fillMaxSize())
+                if (previews.isNotEmpty() && !collapsed) {
+                    Row(
+                        Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        previews.forEach { preview ->
+                            CatalogGridThumb(
+                                boardId,
+                                preview,
+                                mediaRepository,
+                                Modifier.weight(1f).fillMaxHeight()
+                            )
+                        }
+                    }
                 } else {
                     Box(
                         Modifier.fillMaxSize()
@@ -218,8 +230,11 @@ internal fun CatalogGridThumb(
     repository: MediaRepository,
     modifier: Modifier
 ) {
+    val isVideo = file.name.substringAfterLast(".", "").lowercase() in
+        setOf("mp4", "webm", "mov", "m4v", "avi", "mkv")
     val bytes by produceState<ByteArray?>(initialValue = null, key1 = boardId, key2 = file.path, key3 = file.thumbnail) {
-        value = try {
+        // Never try to decode a video file as an image when the server has no poster.
+        value = if (isVideo && file.thumbnail.isBlank()) null else try {
             repository.loadThumbnail(boardId, file.thumbnail.ifBlank { file.path })
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -242,7 +257,11 @@ internal fun CatalogGridThumb(
             )
         } else {
             Text(
-                if (file.kind == MediaKind.GIF) "GIF" else "▧",
+                when {
+                    isVideo -> "▶"
+                    file.kind == MediaKind.GIF -> "GIF"
+                    else -> "▧"
+                },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall
             )
