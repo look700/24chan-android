@@ -27,13 +27,13 @@ class BoundedViewModelStoresTest {
     @Test
     fun reusesExistingStoreAndEvictsLeastRecentlyUsedStore() {
         val stores = BoundedViewModelStores()
-        val firstStore = stores.storeFor("first", maxEntries = 2)
+        val firstStore = stores.storeFor("catalog:first", maxEntries = 2)
         val firstModel = TrackingViewModel()
         firstStore.put("model", firstModel)
 
         assertSame(firstStore, stores.storeFor("first", maxEntries = 2))
-        stores.storeFor("second", maxEntries = 2)
-        stores.storeFor("third", maxEntries = 2)
+        stores.storeFor("catalog:second", maxEntries = 2)
+        stores.storeFor("catalog:third", maxEntries = 2)
 
         assertTrue(firstModel.cleared)
         assertEquals(2, stores.trackedStoreCount())
