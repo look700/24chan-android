@@ -336,7 +336,7 @@ fun ThreadReaderScreen(
                         }
                     }
                     ModernDropdownMenu(expanded = readerMenuExpanded, onDismissRequest = { readerMenuExpanded = false }) {
-                        ModernModernDropdownMenuItem(text = { Text("Информация о треде") }, onClick = { infoDialogVisible = true; readerMenuExpanded = false })
+                        ModernDropdownMenuItem(text = { Text("Информация о треде") }, onClick = { infoDialogVisible = true; readerMenuExpanded = false })
                         DropdownMenuItem(text = { Text("Галерея (${mediaItems.size})") }, enabled = mediaItems.isNotEmpty(), onClick = { galleryVisible = true; readerMenuExpanded = false })
                         DropdownMenuItem(text = { Text(if (mediaOnly) "Показать весь тред" else "Только медиа") }, onClick = { mediaOnly = !mediaOnly; readerMenuExpanded = false })
                         DropdownMenuItem(text = { Text(if (hideMediaInFeed) "Показывать медиа при чтении" else "Скрывать медиа при чтении") }, onClick = {
