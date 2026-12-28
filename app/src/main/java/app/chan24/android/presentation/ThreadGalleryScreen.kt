@@ -18,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -65,6 +66,7 @@ fun ThreadGalleryScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val galleryGridState = rememberLazyGridState()
     val metrics = LocalReaderMetrics.current
     var filter by remember { mutableStateOf(MediaGalleryFilter.ALL) }
     var selecting by remember { mutableStateOf(false) }
@@ -284,9 +286,11 @@ fun ThreadGalleryScreen(
                         Text("Нет файлов этого типа", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyVerticalGrid(
+                        state = galleryGridState,
                         columns = if (expanded) GridCells.Fixed(1) else GridCells.Adaptive(minSize = maxOf(88, metrics.thumbSize).dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -355,6 +359,8 @@ fun ThreadGalleryScreen(
                                 }
                             }
                         }
+                    }
+                    FastScrollArrows(galleryGridState)
                     }
                 }
                 if (selecting) {

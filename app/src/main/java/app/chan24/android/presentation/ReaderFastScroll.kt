@@ -4,6 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -101,6 +111,64 @@ fun BoxScope.FastScrollThumb(
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface
             ) {
                 Text(label(index), Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+
+/** Compact jump controls for long vertical lists and grids. */
+@Composable
+fun BoxScope.FastScrollArrows(listState: LazyListState, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val canGoUp by remember { derivedStateOf { listState.canScrollBackward } }
+    val canGoDown by remember { derivedStateOf { listState.canScrollForward } }
+    if (canGoUp || canGoDown) {
+        Surface(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).then(modifier),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 3.dp,
+            shadowElevation = 4.dp
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (canGoUp) IconButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.ArrowUpward, contentDescription = "В начало списка")
+                }
+                if (canGoDown) IconButton(onClick = {
+                    scope.launch { listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+                }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.ArrowDownward, contentDescription = "В конец списка")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BoxScope.FastScrollArrows(gridState: LazyGridState, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val canGoUp by remember { derivedStateOf { gridState.canScrollBackward } }
+    val canGoDown by remember { derivedStateOf { gridState.canScrollForward } }
+    if (canGoUp || canGoDown) {
+        Surface(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).then(modifier),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 3.dp,
+            shadowElevation = 4.dp
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (canGoUp) IconButton(onClick = { scope.launch { gridState.animateScrollToItem(0) } }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.ArrowUpward, contentDescription = "В начало списка")
+                }
+                if (canGoDown) IconButton(onClick = {
+                    scope.launch { gridState.animateScrollToItem((gridState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+                }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.ArrowDownward, contentDescription = "В конец списка")
+                }
             }
         }
     }

@@ -364,10 +364,6 @@ fun ThreadMediaViewer(
                             }
                         }
                     }
-                    TextButton(
-                        onClick = onDismiss,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) { Text("Закрыть", color = Color.White) }
                 }
                 HorizontalPager(
                     state = pagerState,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -44,6 +45,7 @@ fun BoardCatalogScreen(
     reselectSignal: Int = 0
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val boardListState = rememberLazyListState()
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val preferences = remember {
@@ -155,7 +157,9 @@ fun BoardCatalogScreen(
                 onRefresh = { viewModel.refresh(selectedService) },
                 modifier = Modifier.fillMaxSize()
             ) {
+                Box(Modifier.fillMaxSize()) {
                 LazyColumn(
+                    state = boardListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
@@ -274,6 +278,8 @@ fun BoardCatalogScreen(
                             }
                         }
                     }
+                }
+                FastScrollArrows(boardListState)
                 }
             }
         }
