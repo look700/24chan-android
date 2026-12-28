@@ -85,3 +85,5 @@ catalog thumbnails grouped at the leading edge; collapse eye only for the Modern
 
 - Combined catalog refresh uses bounded per-board and total deadlines; preserve cached catalogs and report unavailable boards rather than leaving Favorites in a loading state.
 - Individual thread catalog refresh also has a bounded timeout and keeps the last cached list available.
+
+- ThreadMarkupParser must stay linear in post HTML length. Do not call toAnnotatedString() just to inspect the trailing character inside the tag loop; track paragraph boundary state directly. Parse AnnotatedString on Dispatchers.Default.

@@ -19,6 +19,14 @@ class ThreadMarkupParserTest {
         assertTrue(result.spanStyles.any { it.item.fontWeight != null })
     }
 
+    @Test fun repeatedParagraphsKeepSingleLineBreaks() {
+        val html = buildString {
+            repeat(500) { index -> append("<p>post ").append(index).append("</p>") }
+        }
+        val result = parse(html)
+        assertEquals((0 until 500).joinToString("\n") { "post $it" } + "\n", result.text)
+    }
+
     @Test fun keepsSpoilersHiddenUntilRevealed() {
         val hidden = ThreadMarkupParser.parse(
             "<span class=\"spoiler\">secret</span>",

@@ -33,6 +33,7 @@ internal object ThreadMarkupParser {
     ): AnnotatedString = AnnotatedString.Builder().apply {
         val open = ArrayList<OpenTag>()
         var cursor = 0
+        var lastWasLineBreak = false
 
         fun decode(raw: String): String = entityRegex.replace(raw) { match ->
             when (val entity = match.groupValues[1].lowercase()) {
@@ -58,7 +59,11 @@ internal object ThreadMarkupParser {
         fun appendLinked(text: String) {
             // Под скрытым спойлером и внутри <a> ссылок не создаём.
             if (text.isEmpty()) return
-            if (open.any { (it.spoiler && !revealSpoilers) || it.link }) { append(text); return }
+            if (open.any { (it.spoiler && !revealSpoilers) || it.link }) {
+                append(text)
+                lastWasLineBreak = text.lastOrNull() == '\n'
+                return
+            }
             var last = 0
             linkRegex.findAll(text).forEach { m ->
                 var end = m.range.last + 1
@@ -90,6 +95,7 @@ internal object ThreadMarkupParser {
                 last = end
             }
             if (last < text.length) append(text.substring(last))
+            lastWasLineBreak = text.lastOrNull() == '\n'
         }
 
         // В отличие от HTML-парсера браузера, здесь поддерживается только
@@ -98,7 +104,10 @@ internal object ThreadMarkupParser {
             val decoded = decode(raw)
             val lines = decoded.split('\n')
             lines.forEachIndexed { index, line ->
-                if (index > 0) append('\n')
+                if (index > 0) {
+                    append('\n')
+                    lastWasLineBreak = true
+                }
                 val isGreentext = line.startsWith(">") && !line.startsWith(">>")
                 if (isGreentext && line.isNotEmpty()) {
                     pushStyle(SpanStyle(color = quoteColor))
@@ -111,7 +120,10 @@ internal object ThreadMarkupParser {
         }
 
         fun appendLineBreak() {
-            if (length > 0 && !toAnnotatedString().text.endsWith("\n")) append('\n')
+            if (length > 0 && !lastWasLineBreak) {
+                append('\n')
+                lastWasLineBreak = true
+            }
         }
 
         tagRegex.findAll(html).forEach { match ->

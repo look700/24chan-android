@@ -856,17 +856,31 @@ private fun PostCard(
     val hasSpoilers = remember(post.html) {
         post.html.contains("spoiler", ignoreCase = true)
     }
-    val currentNavigate by rememberUpdatedState(onNavigateToPost)
-    val richText = remember(post.html, post.plainText, spoilersRevealed, colors) {
-        ThreadMarkupParser.parse(
-            post.html.ifBlank { post.plainText },
-            quoteColor = colors.tertiary,
-            linkColor = colors.primary,
-            normalColor = colors.onSurface,
-            spoilerBackground = colors.onSurface.copy(alpha = 0.12f).compositeOver(colors.surface), // opaque, as iOS b33f3d4: translucent lets glyphs bleed through
-            revealSpoilers = spoilersRevealed,
-            onReplyLink = { number -> currentNavigate(number) }
-        )
+    val currentNavigate = rememberUpdatedState(onNavigateToPost)
+    val richText by produceState(
+        initialValue = AnnotatedString(post.plainText),
+        key1 = post.html,
+        key2 = post.plainText,
+        key3 = spoilersRevealed,
+        key4 = colors
+    ) {
+        val navigate = currentNavigate
+        val html = post.html.ifBlank { post.plainText }
+        val quoteColor = colors.tertiary
+        val linkColor = colors.primary
+        val normalColor = colors.onSurface
+        val spoilerBackground = colors.onSurface.copy(alpha = 0.12f).compositeOver(colors.surface)
+        value = withContext(kotlinx.coroutines.Dispatchers.Default) {
+            ThreadMarkupParser.parse(
+                html,
+                quoteColor = quoteColor,
+                linkColor = linkColor,
+                normalColor = normalColor,
+                spoilerBackground = spoilerBackground,
+                revealSpoilers = spoilersRevealed,
+                onReplyLink = { number -> navigate.value(number) }
+            )
+        }
     }
 
     // References already present in the server HTML are rendered as part of the post body.

@@ -284,3 +284,6 @@ Reference checked against iOS commit `160ccac91f85fb07cd18bda5c07dc61ab8a2a3a6` 
 
 - [x] Favorites → combined catalog and individual board catalogs have bounded refresh deadlines; cached thread catalogs remain visible when a selected source is unavailable.
 - [~] Device verification still required for opening Favorites with multiple unavailable catalog domains and switching repeatedly between 2ch and 4chan.
+
+- [x] Thread HTML-to-Compose markup parsing now runs on Dispatchers.Default; paragraph boundary tracking is O(1) per tag instead of repeatedly copying the accumulated AnnotatedString.
+- [~] Verify scroll smoothness on threads with long posts and many paragraph tags on a physical device.
