@@ -194,6 +194,11 @@ class MainActivity : FragmentActivity() {
             var showThreadCollections by rememberSaveable { mutableStateOf(false) }
             var returnToCollectionsAfterReader by rememberSaveable { mutableStateOf(false) }
             var returnToFavoritesFeed by rememberSaveable { mutableStateOf(false) }
+            // Library-origin readers must return to the exact section that opened them
+            // (media, bookmarks, history, or a settings category), not the boards root.
+            var readerOpenedFromLibrary by rememberSaveable { mutableStateOf(false) }
+            var readerReturnTab by rememberSaveable { mutableStateOf(AppTab.BOOKMARKS) }
+            var readerReturnSettingsCategory by rememberSaveable { mutableStateOf<String?>(null) }
             var boardReselectionSignal by rememberSaveable { mutableIntStateOf(0) }
             var favoritesReselectionSignal by rememberSaveable { mutableIntStateOf(0) }
             var openCatalogRequest by rememberSaveable { mutableIntStateOf(0) }
@@ -204,6 +209,9 @@ class MainActivity : FragmentActivity() {
             }
 
             val openLibraryThread: (String, Int, String) -> Unit = { boardId, number, title ->
+                readerOpenedFromLibrary = true
+                readerReturnTab = selectedTab
+                readerReturnSettingsCategory = settingsCategory
                 val found = boardViewModel.state.value.boards.firstOrNull { it.id == boardId }
                 selectedBoard = found ?: Board(
                     id = boardId,
@@ -216,7 +224,6 @@ class MainActivity : FragmentActivity() {
                 boardLibraryStore.visit(boardId)
                 threadLibraryStore.visitThread(boardId, number, title, allowHistory = navigationState.historyEnabled)
                 selectedThread = number
-                selectedTab = AppTab.BOARDS
                 returnToFavoritesFeed = false
                 settingsCategory = null
                 showThreadCollections = false
@@ -229,19 +236,32 @@ class MainActivity : FragmentActivity() {
             }
 
             val inReader = selectedThread > 0
+            val closeReader: () -> Unit = {
+                selectedThread = 0
+                when {
+                    returnToCollectionsAfterReader -> {
+                        selectedBoard = null
+                        selectedTab = AppTab.BOOKMARKS
+                        showThreadCollections = true
+                        returnToCollectionsAfterReader = false
+                    }
+                    returnToFavoritesFeed -> {
+                        selectedBoard = null
+                        returnToFavoritesFeed = false
+                    }
+                    readerOpenedFromLibrary -> {
+                        selectedBoard = null
+                        selectedTab = readerReturnTab
+                        settingsCategory = readerReturnSettingsCategory
+                        readerOpenedFromLibrary = false
+                    }
+                }
+            }
             BackHandler(enabled = showThreadCollections || settingsCategory != null || inReader || selectedBoard != null) {
                 when {
                     showThreadCollections -> showThreadCollections = false
                     settingsCategory != null -> settingsCategory = null
-                    inReader -> {
-                        selectedThread = 0
-                        if (returnToCollectionsAfterReader) {
-                            selectedBoard = null
-                            selectedTab = AppTab.BOOKMARKS
-                            showThreadCollections = true
-                            returnToCollectionsAfterReader = false
-                        } else if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
-                    }
+                    inReader -> closeReader()
                     selectedBoard != null -> selectedBoard = null
                 }
             }
@@ -263,6 +283,7 @@ class MainActivity : FragmentActivity() {
                                                     if (tab == AppTab.FAVORITES) favoritesReselectionSignal++
                                                     selectedBoard = null
                                                     selectedThread = 0
+                                                    readerOpenedFromLibrary = false
                                                     returnToFavoritesFeed = false
                                                     settingsCategory = null
                                                     showThreadCollections = false
@@ -272,6 +293,7 @@ class MainActivity : FragmentActivity() {
                                                 selectedTab = tab
                                                 selectedBoard = null
                                                 selectedThread = 0
+                                                readerOpenedFromLibrary = false
                                                 returnToFavoritesFeed = false
                                                 settingsCategory = null
                                                 showThreadCollections = false
@@ -343,15 +365,7 @@ class MainActivity : FragmentActivity() {
                                     savedMediaStore = savedMediaStore,
                                     offlineDownloadManager = offlineDownloadManager,
                                     threadCollectionsStore = threadCollectionsStore,
-                                    onBack = {
-                                        selectedThread = 0
-                                        if (returnToCollectionsAfterReader) {
-                                            selectedBoard = null
-                                            selectedTab = AppTab.BOOKMARKS
-                                            showThreadCollections = true
-                                            returnToCollectionsAfterReader = false
-                                        } else if (returnToFavoritesFeed) { selectedBoard = null; returnToFavoritesFeed = false }
-                                    },
+                                    onBack = closeReader,
                                     initialTargetPost = pendingTargetPost,
                                     onTargetHandled = { pendingTargetPost = 0 }
                                 )
