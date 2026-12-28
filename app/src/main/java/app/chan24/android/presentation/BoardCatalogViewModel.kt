@@ -47,7 +47,8 @@ class BoardCatalogViewModel(private val repository: BoardRepository) : ViewModel
                     BoardService.entries.map { service ->
                         async {
                             try {
-                                service to repository.refreshBoards(service)
+                                // iOS b33f3d4: a dead domain must not hold the boards screen hostage.
+                                service to kotlinx.coroutines.withTimeoutOrNull(12_000L) { repository.refreshBoards(service) }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -388,19 +389,37 @@ fun ThreadReaderScreen(
             }
             bulkSaveStatus?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
             if (state.isLoading && state.posts.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(40.dp)) { CircularProgressIndicator() }
+                Column(Modifier.fillMaxWidth().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator()
+                    Text("Загрузка…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             state.errorMessage?.let { message ->
-                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(message, color = MaterialTheme.colorScheme.error)
-                    Button(onClick = { viewModel.refresh() }) { Text("Повторить") }
+                    Button(onClick = { viewModel.refresh(true) }, enabled = !state.isLoading) { Text("Повторить") }
+                    if (state.posts.isEmpty()) {
+                        val webUrl = PostWebLinkBuilder.url(state.boardId, state.threadNumber, state.threadNumber)
+                        if (webUrl != null) {
+                            TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(webUrl))) } }) {
+                                Text("Открыть на сайте (там может быть архив)", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                 }
             }
             state.notice?.let {
                 Text(it, Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.error)
             }
             if (state.posts.isNotEmpty() && visiblePosts.isEmpty()) {
-                Text("По запросу ничего не найдено", Modifier.fillMaxWidth().padding(24.dp))
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Нет подходящих постов", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Попробуйте изменить поиск или отключить фильтр «Только с медиа». Посты также могут скрываться правилами фильтрации.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(onClick = { query = ""; mediaOnly = false }) { Text("Сбросить поиск и фильтр") }
+                }
             }
             var pulling by remember { mutableStateOf(false) }
             LaunchedEffect(pulling) {
@@ -775,7 +794,7 @@ private fun PostCard(
             quoteColor = colors.tertiary,
             linkColor = colors.primary,
             normalColor = colors.onSurface,
-            spoilerBackground = colors.onSurface.copy(alpha = 0.12f),
+            spoilerBackground = colors.onSurface.copy(alpha = 0.12f).compositeOver(colors.surface), // opaque, as iOS b33f3d4: translucent lets glyphs bleed through
             revealSpoilers = spoilersRevealed,
             onReplyLink = { number -> currentNavigate(number) }
         )
