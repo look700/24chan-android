@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.*
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -93,7 +94,8 @@ data class ThreadMediaItem(
     val file: MediaAttachment,
     val sourceBoardId: String? = null,
     val sourceThreadNumber: Int? = null,
-    val sourceThreadTitle: String? = null
+    val sourceThreadTitle: String? = null,
+    val localFilePath: String? = null
 )
 
 @androidx.media3.common.util.UnstableApi
@@ -114,7 +116,14 @@ fun ThreadMediaViewer(
 ) {
     if (items.isEmpty()) return
     val safeInitial = initialIndex.coerceIn(items.indices)
-    val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { items.size })
+    val pagerIdentity = remember(items) {
+        items.joinToString("|") { item ->
+            item.sourceBoardId.orEmpty() + ":" + item.postNumber + ":" + item.file.path
+        }
+    }
+    val pagerState = key(pagerIdentity) {
+        rememberPagerState(initialPage = safeInitial, pageCount = { items.size })
+    }
     val current = items.getOrNull(pagerState.currentPage)
     val currentBoardId = current?.sourceBoardId ?: boardId
     val scope = rememberCoroutineScope()
@@ -220,11 +229,11 @@ fun ThreadMediaViewer(
                             velocityTracker.addPosition(down.uptimeMillis, down.position)
                             var totalY = 0f
                             var accepted = false
-                            val dragStart = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
+                            val dragStart = awaitVerticalTouchSlopOrCancellation(down.id) { change, overSlop ->
                                 val singlePointer = currentEvent.changes.count { it.pressed } == 1
-                                if (singlePointer && overSlop.y > 0f && overSlop.y > abs(overSlop.x) * 1.15f) {
+                                if (singlePointer && overSlop > 0f) {
                                     accepted = true
-                                    totalY = overSlop.y
+                                    totalY = overSlop
                                     dismissOffset = totalY
                                     change.consume()
                                 }
@@ -375,9 +384,9 @@ fun ThreadMediaViewer(
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    userScrollEnabled = !isZoomed,
+                    userScrollEnabled = !isZoomed && items.size > 1,
                     beyondViewportPageCount = 1,
-                    key = { index -> items[index].postNumber.toString() + ":" + items[index].file.path }
+                    key = { index -> (items[index].sourceBoardId ?: boardId) + ":" + items[index].postNumber + ":" + items[index].file.path }
                 ) { page ->
                     MediaViewerPage(
                         items[page].sourceBoardId ?: boardId,
@@ -447,7 +456,9 @@ private fun StaticImagePage(
         failed = false
         bitmap = null
         try {
-            val bytes = repository.loadOriginal(boardId, item.file.path)
+            val bytes = item.localFilePath?.let { path ->
+                withContext(Dispatchers.IO) { File(path).takeIf { it.isFile }?.readBytes() }
+            } ?: repository.loadOriginal(boardId, item.file.path)
             bitmap = withContext(Dispatchers.Default) { decodeViewerImage(bytes, 2048) }
             failed = bitmap == null
         } catch (cancelled: CancellationException) {
@@ -563,7 +574,9 @@ private fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository: 
         failed = false
         bytes = null
         try {
-            bytes = repository.loadOriginal(boardId, item.file.path)
+            bytes = item.localFilePath?.let { path ->
+                withContext(Dispatchers.IO) { File(path).takeIf { it.isFile }?.readBytes() }
+            } ?: repository.loadOriginal(boardId, item.file.path)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -630,8 +643,10 @@ private fun Media3PlayerPage(
     var speedMenu by remember(item.file.path) { mutableStateOf(false) }
     var controlsVisible by remember(item.file.path) { mutableStateOf(true) }
     val effectiveMuted = (item.file.kind != MediaKind.AUDIO && muteByDefault && !muteOverride) || muted
-    val uri = remember(boardId, item.file.path, repository) {
-        repository.localOriginalFile(boardId, item.file.path)?.let { Uri.fromFile(it) }
+    val uri = remember(boardId, item.file.path, item.localFilePath, repository) {
+        item.localFilePath?.let { path ->
+            File(path).takeIf { it.isFile }?.let(Uri::fromFile)
+        } ?: repository.localOriginalFile(boardId, item.file.path)?.let { Uri.fromFile(it) }
             ?: repository.resolveMediaUrl(boardId, item.file.path)?.let(Uri::parse)
     }
     var retry by remember(item.file.path) { mutableIntStateOf(0) }

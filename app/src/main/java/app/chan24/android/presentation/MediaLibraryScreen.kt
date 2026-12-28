@@ -585,7 +585,8 @@ fun MediaLibraryScreen(
                                             ),
                                             sourceBoardId = entry.boardId,
                                             sourceThreadNumber = entry.threadNumber,
-                                            sourceThreadTitle = entry.threadTitle
+                                            sourceThreadTitle = entry.threadTitle,
+                                            localFilePath = entry.localPath
                                         )
                                     }
                                     selectedMedia = SelectedMedia(
@@ -654,7 +655,8 @@ fun MediaLibraryScreen(
                                             file = MediaAttachment(path = row.path, name = row.name, sizeKb = row.sizeKb),
                                             sourceBoardId = origin.boardId,
                                             sourceThreadNumber = origin.threadNumber,
-                                            sourceThreadTitle = origin.threadTitle
+                                            sourceThreadTitle = origin.threadTitle,
+                                            localFilePath = row.localFilePath
                                         )
                                     }
                                     selectedMedia = SelectedMedia(
