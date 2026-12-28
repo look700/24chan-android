@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class ThreadCatalogUiState(
     val boardId: String,
@@ -53,7 +54,8 @@ class ThreadCatalogViewModel(private val boardId: String, private val repository
                 mutableState.value = mutableState.value.copy(threads = cached, isOffline = true)
             }
             try {
-                val result = repository.loadCatalog(boardId, byNumber)
+                val result = withTimeoutOrNull(20_000L) { repository.loadCatalog(boardId, byNumber) }
+                    ?: throw java.net.SocketTimeoutException("Истекло время ожидания каталога /$boardId/")
                 if (request == requestId) mutableState.value =
                     mutableState.value.copy(threads = result, isLoading = false, errorMessage = null, isOffline = false)
             } catch (cancelled: CancellationException) {

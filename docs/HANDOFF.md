@@ -82,3 +82,6 @@ catalog thumbnails grouped at the leading edge; collapse eye only for the Modern
 - Thread media-to-post lookup is precomputed once for the whole thread. Avoid building a full media index inside each PostCard.
 - 2ch CAPTCHA follows iOS sizing: main image up to 360dp wide, four keyboard columns; decode CAPTCHA bitmaps on Dispatchers.Default with sampling.
 - Board source refresh is bounded; an unavailable API must produce a recoverable error/cached state rather than an indefinite spinner. Verify on device with 4chan unavailable and on a large thread/gallery.
+
+- Combined catalog refresh uses bounded per-board and total deadlines; preserve cached catalogs and report unavailable boards rather than leaving Favorites in a loading state.
+- Individual thread catalog refresh also has a bounded timeout and keeps the last cached list available.

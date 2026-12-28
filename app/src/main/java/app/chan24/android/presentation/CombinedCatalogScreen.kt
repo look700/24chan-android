@@ -39,6 +39,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -251,32 +252,46 @@ private fun CombinedCatalogFeed(
                 usedOfflineCache = true
             }
 
-            val results = coroutineScope {
-                val semaphore = Semaphore(3)
-                selected.map { board ->
-                    async {
-                        board to semaphore.withPermit {
-                            runCatching { repository.loadCatalog(board.id, false) }
+            val requestTimeoutMs = if (slowConnection) 30_000L else 12_000L
+            val results = withTimeoutOrNull(if (slowConnection) 60_000L else 30_000L) {
+                coroutineScope {
+                    val semaphore = Semaphore(3)
+                    selected.map { board ->
+                        async {
+                            board to semaphore.withPermit {
+                                runCatching {
+                                    withTimeoutOrNull(requestTimeoutMs) { repository.loadCatalog(board.id, false) }
+                                        ?: throw java.net.SocketTimeoutException("Истекло время ожидания каталога /${board.id}/")
+                                }
+                            }
                         }
-                    }
-                }.awaitAll()
+                    }.awaitAll()
+                }
             }
             val failed = missing.toMutableList()
             val freshByBoard = mutableMapOf<String, List<CatalogThread>>()
             var usedCacheForFailure = false
-            results.forEach { (board, result) ->
-                result.fold(
-                    onSuccess = { threads -> freshByBoard[board.id] = threads },
-                    onFailure = { throwable ->
-                        val cached = cachedByBoard[board.id]
-                        if (cached != null) {
-                            usedCacheForFailure = true
-                        } else {
-                            failed += board.id
-                            if (error == null) error = throwable.message ?: "Не удалось загрузить часть каталогов"
+            if (results == null) {
+                // A slow/unreachable source must not keep the Favorites → combined catalog screen
+                // loading indefinitely. Cached board catalogs remain visible as a fallback.
+                usedCacheForFailure = cachedByBoard.isNotEmpty()
+                failed += selected.filterNot { it.id in cachedByBoard }.map { it.id }
+                if (error == null) error = "Превышено время ожидания обновления выбранных каталогов."
+            } else {
+                results.forEach { (board, result) ->
+                    result.fold(
+                        onSuccess = { threads -> freshByBoard[board.id] = threads },
+                        onFailure = { throwable ->
+                            val cached = cachedByBoard[board.id]
+                            if (cached != null) {
+                                usedCacheForFailure = true
+                            } else {
+                                failed += board.id
+                                if (error == null) error = throwable.message ?: "Не удалось загрузить часть каталогов"
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
             val combined = selected.flatMap { board ->
                 (freshByBoard[board.id] ?: cachedByBoard[board.id].orEmpty())

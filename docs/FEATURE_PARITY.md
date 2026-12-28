@@ -281,3 +281,6 @@ Reference checked against iOS commit `160ccac91f85fb07cd18bda5c07dc61ab8a2a3a6` 
 - [x] Thread media indices are built once per thread instead of scanning every attachment list separately for every composed post card.
 - [x] 2ch CAPTCHA main image is larger (up to 360dp wide / 320dp high), emoji keyboard uses four columns like iOS, and bitmap decoding is off the main thread with bounded decode sizes.
 - [~] Verify on a device with unavailable 4chan API, a very large thread/gallery, and the 2ch CAPTCHA flow. CI/device validation for this batch pending.
+
+- [x] Favorites → combined catalog and individual board catalogs have bounded refresh deadlines; cached thread catalogs remain visible when a selected source is unavailable.
+- [~] Device verification still required for opening Favorites with multiple unavailable catalog domains and switching repeatedly between 2ch and 4chan.
