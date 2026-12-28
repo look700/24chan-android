@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -895,17 +896,35 @@ private fun PostCard(
             if (post.files.isNotEmpty() && !hideMediaInFeed) {
                 HorizontalDivider()
                 post.files.forEach { file ->
-                    if (file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF) {
+                    val isStill = file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF
+                    // iOS shows a preview for every kind that has one; videos get a play badge.
+                    val isVideoPreview = (file.kind == MediaKind.VIDEO || file.kind == MediaKind.VLC) &&
+                        file.thumbnail.isNotBlank() && !(videoInline && file.kind == MediaKind.VIDEO)
+                    if (isStill || isVideoPreview) {
                         val mediaIndex = mediaItems.indexOfFirst {
                             it.postNumber == post.number && it.file.path == file.path
                         }
-                        MediaThumbnail(
-                            boardId, file, mediaRepository,
-                            expanded = expandMedia,
-                            thumbSize = metrics.thumbSize,
-                            blur = metrics.blurThumbs
-                        ) {
-                            if (mediaIndex >= 0) onOpenMedia(mediaIndex)
+                        Box {
+                            MediaThumbnail(
+                                boardId, file, mediaRepository,
+                                expanded = expandMedia,
+                                thumbSize = metrics.thumbSize,
+                                blur = metrics.blurThumbs
+                            ) {
+                                if (mediaIndex >= 0) onOpenMedia(mediaIndex)
+                            }
+                            if (isVideoPreview) {
+                                Surface(
+                                    modifier = Modifier.align(Alignment.Center).size(36.dp),
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)
+                                ) {
+                                    Icon(
+                                        androidx.compose.material.icons.Icons.Filled.PlayArrow, contentDescription = "Видео",
+                                        tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.padding(6.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                     val mediaIndex = mediaItems.indexOfFirst { it.postNumber == post.number && it.file.path == file.path }
