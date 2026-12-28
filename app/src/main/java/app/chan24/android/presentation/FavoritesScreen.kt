@@ -112,7 +112,7 @@ fun FavoritesScreen(
     }
 
     Scaffold(topBar = {
-        if (section != FavoriteSection.CATALOG) TopAppBar(
+        if (section != FavoriteSection.CATALOG) CenterAlignedTopAppBar(
             title = { Text(selectedGroup ?: section.title, fontWeight = FontWeight.SemiBold, maxLines = 1) },
             navigationIcon = {
                 if (selectedGroup != null) {
@@ -218,8 +218,8 @@ fun FavoritesScreen(
                                     }
                                     Box {
                                         IconButton(onClick = { menu = true }) { Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия") }
-                                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                            DropdownMenuItem(text = { Text("Удалить группу", color = MaterialTheme.colorScheme.error) }, onClick = {
+                                        ModernDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                            ModernDropdownMenuItem(text = { Text("Удалить группу", color = MaterialTheme.colorScheme.error) }, onClick = {
                                                 store.deleteFavoriteGroup(name); menu = false
                                             })
                                         }

@@ -159,7 +159,7 @@ fun ThreadGalleryScreen(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
-                TopAppBar(
+                CenterAlignedTopAppBar(
                     title = {
                         Text(
                             if (selecting) "Выбрано: ${selected.size}" else "Галерея · ${displayed.size} / ${mediaItems.size}",
@@ -177,9 +177,9 @@ fun ThreadGalleryScreen(
                     actions = {
                         Box {
                             TextButton(onClick = { filterMenu = true }) { Text("Фильтр") }
-                            DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
+                            ModernDropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
                                 MediaGalleryFilter.entries.forEach { option ->
-                                    DropdownMenuItem(
+                                    ModernDropdownMenuItem(
                                         text = { Text((if (filter == option) "✓ " else "") + option.title) },
                                         onClick = { filter = option; selected = emptySet(); filterMenu = false }
                                     )

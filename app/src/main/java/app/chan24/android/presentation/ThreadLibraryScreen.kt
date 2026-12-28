@@ -228,7 +228,7 @@ fun ThreadLibraryScreen(
     }
 
     Scaffold(topBar = {
-        TopAppBar(
+        CenterAlignedTopAppBar(
             title = {
                 Text(if (showSectionTabs) "Треды" else "История", fontWeight = FontWeight.SemiBold)
             },
@@ -240,8 +240,8 @@ fun ThreadLibraryScreen(
                             IconButton(onClick = { folderMenuExpanded = true }) {
                                 Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия с выбранными")
                             }
-                            DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
-                                DropdownMenuItem(text = { Text("Выбрать все на экране") }, onClick = {
+                            ModernDropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
+                                ModernDropdownMenuItem(text = { Text("Выбрать все на экране") }, onClick = {
                                     selectedBookmarkIds = visibleBookmarks.mapTo(mutableSetOf()) { it.id }
                                     folderMenuExpanded = false
                                 })

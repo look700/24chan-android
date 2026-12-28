@@ -103,7 +103,7 @@ fun SettingsHomeScreen(onOpenCategory: (String) -> Unit) {
         }.filter { it.second.isNotEmpty() }
     }
     Scaffold(topBar = {
-        TopAppBar(
+        CenterAlignedTopAppBar(
             title = { Text("Настройки", fontWeight = FontWeight.SemiBold) },
             actions = {
                 IconButton(onClick = {
@@ -334,9 +334,9 @@ fun SettingsCategoryScreen(
                             Text("Скорость видео по умолчанию", Modifier.weight(1f))
                             Box {
                                 TextButton(onClick = { speedMenu = true }) { Text(playbackSpeed.toString() + "×") }
-                                DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                                ModernDropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
                                     listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { speed ->
-                                        DropdownMenuItem(text = { Text(speed.toString() + "×") }, onClick = {
+                                        ModernDropdownMenuItem(text = { Text(speed.toString() + "×") }, onClick = {
                                             playbackSpeed = speed
                                             prefs.edit().putFloat("playbackSpeed", speed).apply()
                                             speedMenu = false

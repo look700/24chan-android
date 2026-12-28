@@ -81,7 +81,7 @@ fun BoardCatalogScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 navigationIcon = {
                     IconButton(onClick = { viewModel.refresh(selectedService) }, enabled = !state.isLoading) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Обновить список досок")
@@ -434,8 +434,8 @@ private fun BoardRow(
                 }
             }
         }
-        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-            DropdownMenuItem(
+        ModernDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            ModernDropdownMenuItem(
                 text = { Text(if (favorite) "Убрать из избранного" else "В избранное") },
                 leadingIcon = { Icon(Icons.Filled.Star, contentDescription = null) },
                 onClick = { libraryStore.toggleFavorite(board.id); menuExpanded = false }
