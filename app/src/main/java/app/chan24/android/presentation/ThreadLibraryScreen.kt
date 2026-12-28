@@ -5,11 +5,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -288,7 +284,7 @@ fun ThreadLibraryScreen(
                     } else {
                         Box {
                             IconButton(onClick = { folderMenuExpanded = true }) {
-                                Icon(androidx.compose.material.icons.Icons.Filled.Folder, contentDescription = "Папки и подборки")
+                                Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Папки и подборки")
                             }
                             DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
                                 DropdownMenuItem(text = { Text("Подборки") }, onClick = {
@@ -329,7 +325,7 @@ fun ThreadLibraryScreen(
                         }
                         Box {
                             IconButton(onClick = { sortMenuExpanded = true }) {
-                                Icon(androidx.compose.material.icons.Icons.Filled.Sort, contentDescription = "Сортировка")
+                                Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Сортировка")
                             }
                             DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
                                 listOf("Недавно добавленные", "Сначала с новыми ответами", "По последней активности")
@@ -344,7 +340,7 @@ fun ThreadLibraryScreen(
                             onClick = { selectingBookmarks = true; selectedBookmarkIds = emptySet() },
                             enabled = state.bookmarks.isNotEmpty()
                         ) {
-                            Icon(androidx.compose.material.icons.Icons.Filled.CheckBox, contentDescription = "Выбрать закладки")
+                            Text("Выбрать", style = MaterialTheme.typography.labelSmall)
                         }
                         IconButton(
                             onClick = { confirmClearBookmarks = true },
@@ -372,8 +368,7 @@ fun ThreadLibraryScreen(
                         if (!searchExpanded) search = ""
                     }) {
                         Icon(
-                            if (searchExpanded) androidx.compose.material.icons.Icons.Filled.Close
-                            else androidx.compose.material.icons.Icons.Filled.Search,
+                            androidx.compose.material.icons.Icons.Filled.MoreVert,
                             contentDescription = "Поиск"
                         )
                     }
@@ -432,7 +427,7 @@ fun ThreadLibraryScreen(
                     }) },
                     trailingIcon = {
                         IconButton(onClick = { search = ""; searchExpanded = false }) {
-                            Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = "Закрыть поиск")
+                            Text("Закрыть", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 )
