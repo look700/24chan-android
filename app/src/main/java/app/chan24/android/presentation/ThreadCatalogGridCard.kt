@@ -45,178 +45,165 @@ fun ThreadCatalogGridCard(
     onDownload: () -> Unit
 ) {
     var menuExpanded by remember(thread.id) { mutableStateOf(false) }
-    val previews = remember(thread.attachments) {
-        thread.attachments.map { attachment ->
+    val preview = remember(thread.attachments) {
+        thread.attachments.firstOrNull { it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF }?.let {
             MediaAttachment(
-                path = attachment.url,
-                thumbnail = attachment.thumbnailUrl,
-                name = attachment.name,
-                sizeKb = attachment.sizeKb,
-                width = attachment.width,
-                height = attachment.height
+                path = it.url,
+                thumbnail = it.thumbnailUrl,
+                name = it.name,
+                sizeKb = it.sizeKb,
+                width = it.width,
+                height = it.height
             )
-        }.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF }.take(4)
+        }
     }
-
     val readerStyle = LocalReaderStyle.current
     val postPalette = LocalReaderPostPalette.current
     val classicStyle = readerStyle == ReaderStyle.DVACH || readerStyle == ReaderStyle.FOUR_CHAN
     val cardShape = when {
         classicStyle -> androidx.compose.ui.graphics.RectangleShape
-        readerStyle == ReaderStyle.MODERN -> RoundedCornerShape(12.dp)
+        readerStyle == ReaderStyle.MODERN -> RoundedCornerShape(8.dp)
         else -> MaterialTheme.shapes.medium
     }
     val cardColor = if (readerStyle == ReaderStyle.MODERN) MaterialTheme.colorScheme.surface else postPalette.opSurface
-    val metrics = LocalReaderMetrics.current
 
     Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).then(
-            Modifier.drawWithContent {
-                drawContent()
-                drawLine(
-                    postPalette.separator,
-                    androidx.compose.ui.geometry.Offset(0f, size.height),
-                    androidx.compose.ui.geometry.Offset(size.width, size.height),
-                    1.dp.toPx()
-                )
-            }
-        ),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).drawWithContent {
+            drawContent()
+            drawLine(
+                postPalette.separator,
+                androidx.compose.ui.geometry.Offset(0f, size.height),
+                androidx.compose.ui.geometry.Offset(size.width, size.height),
+                1.dp.toPx()
+            )
+        },
         shape = cardShape,
         color = cardColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(if (readerStyle == ReaderStyle.MODERN) 9.dp else metrics.cardPadding.dp),
-            verticalArrangement = Arrangement.spacedBy(if (readerStyle == ReaderStyle.MODERN) 6.dp else metrics.postElementSpacing.dp)
+            Modifier.fillMaxWidth().padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "№ " + thread.id,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (visited) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "Просмотрен",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    thread.postsCount.toString() + " ответов",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text(
-                thread.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2
-            )
-            if (collapsed) {
-                Text(
-                    "Тред свёрнут",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                if (previews.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        previews.chunked(2).forEach { rowItems ->
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                rowItems.forEach { file ->
-                                    CatalogGridThumb(
-                                        boardId,
-                                        file,
-                                        mediaRepository,
-                                        Modifier.weight(1f).aspectRatio(1f)
-                                    )
-                                }
-                                if (rowItems.size == 1) {
-                                    Spacer(Modifier.weight(1f).aspectRatio(1f))
-                                }
-                            }
-                        }
-                    }
-                } else if (thread.attachments.isNotEmpty()) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                if (preview != null && !collapsed) {
+                    CatalogGridThumb(boardId, preview, mediaRepository, Modifier.fillMaxSize())
+                } else {
                     Box(
-                        Modifier.fillMaxWidth().height(52.dp)
-                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp)),
+                        Modifier.fillMaxSize()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            "Вложения · " + thread.attachments.size,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall
+                            if (collapsed) "Свёрнут" else "Нет медиа",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-                if (thread.comment.isNotBlank()) {
-                    Text(
-                        thread.comment,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3
-                    )
+                if (downloaded || downloadPending || bookmarked || visited) {
+                    Row(
+                        Modifier.align(Alignment.TopStart).padding(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (bookmarked) Icon(
+                            Icons.Filled.Bookmark,
+                            contentDescription = "В закладках",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        if (downloaded || downloadPending) Icon(
+                            if (downloaded) Icons.Filled.CheckCircle else Icons.Filled.Download,
+                            contentDescription = if (downloaded) "Скачан" else "Загрузка",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
-                Text(
-                    thread.filesCount.toString() + " файлов" +
-                        if (thread.views > 0) " · " + thread.views + " просмотров" else "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBookmark, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                        contentDescription = if (bookmarked) "Убрать из закладок" else "Добавить в закладки"
-                    )
-                }
-                IconButton(onClick = onToggleCollapsed, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        if (collapsed) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                        contentDescription = if (collapsed) "Развернуть" else "Свернуть"
-                    )
-                }
-                IconButton(
-                    onClick = onDownload,
-                    enabled = !downloadPending,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        if (downloaded) Icons.Filled.CheckCircle else Icons.Filled.Download,
-                        contentDescription = if (downloaded) "Обновить офлайн-копию" else "Скачать тред"
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Box {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                Box(Modifier.align(Alignment.TopEnd)) {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.padding(2.dp).size(32.dp)
+                    ) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Действия с тредом")
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(
-                            text = { Text("Открыть тред") },
-                            onClick = { menuExpanded = false; onOpen() }
+                            text = { Text(if (bookmarked) "Убрать из закладок" else "В закладки") },
+                            leadingIcon = {
+                                Icon(if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null)
+                            },
+                            onClick = { menuExpanded = false; onBookmark() }
                         )
+                        DropdownMenuItem(
+                            text = { Text(if (collapsed) "Развернуть тред" else "Свернуть тред") },
+                            leadingIcon = {
+                                Icon(if (collapsed) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, null)
+                            },
+                            onClick = { menuExpanded = false; onToggleCollapsed() }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    when {
+                                        downloadPending -> "Загрузка…"
+                                        downloaded -> "Обновить офлайн-копию"
+                                        else -> "Скачать тред"
+                                    }
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(if (downloaded) Icons.Filled.CheckCircle else Icons.Filled.Download, null)
+                            },
+                            enabled = !downloadPending,
+                            onClick = { menuExpanded = false; onDownload() }
+                        )
+                        HorizontalDivider()
                         DropdownMenuItem(
                             text = { Text("Скрыть тред") },
                             onClick = { menuExpanded = false; onHide() }
                         )
-                        DropdownMenuItem(
-                            text = { Text(if (downloaded) "Обновить офлайн-копию" else "Скачать тред") },
-                            enabled = !downloadPending,
-                            onClick = { menuExpanded = false; onDownload() }
-                        )
                     }
                 }
+            }
+            Text(
+                thread.title,
+                style = MaterialTheme.typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 2,
+                minLines = 2
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "◉ ${thread.postsCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                Text(
+                    "▧ ${thread.filesCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                if (thread.views > 0) Text(
+                    "◉ ${thread.views}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                Spacer(Modifier.weight(1f))
+                if (visited) Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = "Просмотрен",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
+                )
             }
         }
     }
