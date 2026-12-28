@@ -33,6 +33,7 @@ import coil3.compose.AsyncImage
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import java.io.File
+import java.util.Locale
 import app.chan24.android.data.MediaRepository
 import app.chan24.android.data.OfflineArchiveStore
 import app.chan24.android.data.OfflineDownloadManager
@@ -401,7 +402,7 @@ fun MediaLibraryScreen(
                         (querySnapshot.isBlank() || item.name.contains(querySnapshot, true) || item.sources.any { source ->
                             source.boardId.contains(querySnapshot, true) || source.threadTitle.contains(querySnapshot, true) ||
                                 source.threadNumber.toString().contains(querySnapshot) || source.postNumber.toString().contains(querySnapshot)
-                        }) && matchesType(item.kind, item.id)
+                        }) && matchesType(item.kind, item.id, item.name)
                 }.let { values ->
                     when (sortSnapshot) {
                         "oldest" -> values.sortedBy { it.timestamp }
