@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.FilterList
@@ -80,6 +81,8 @@ private data class CachedMediaRow(
             .thenByDescending { it.timestamp })
             ?: MediaSourceReference(boardId, threadNumber, threadTitle, postNumber, timestamp, Int.MAX_VALUE)
 }
+
+private var lastMediaReconcileAt = 0L
 
 private fun mergeMediaRows(rows: List<CachedMediaRow>): List<CachedMediaRow> =
     rows.groupBy { it.id }.values.map { duplicates ->
@@ -194,10 +197,24 @@ fun MediaLibraryScreen(
         if (rememberLastSection) settingsPrefs.edit().putString("mediaLibraryLastSection", section).apply()
     }
     LaunchedEffect(Unit) {
-        store.reconcile()
-        archiveStore.reconcile()
+        // Not on every tab visit: reconcile stats every file and holds the store mutex.
+        val now = System.currentTimeMillis()
+        if (now - lastMediaReconcileAt > 60_000L) {
+            lastMediaReconcileAt = now
+            withContext(Dispatchers.IO) {
+                store.reconcile()
+                archiveStore.reconcile()
+            }
+        }
     }
-    LaunchedEffect(archives, archiveRefresh, section) {
+    // Key on thread identities, not on list objects: bookmark/history metadata updates (new-reply counters,
+    // activity checks) replace the lists while a scan is running and used to restart it forever.
+    val archiveScanKeys = remember(archives) { archives.map { "${it.boardId}/${it.threadNumber}" } }
+    val scanKeys = remember(archives, library.bookmarks, library.history) {
+        (archives.map { "${it.boardId}/${it.threadNumber}" } + library.bookmarks.map { "${it.boardId}/${it.number}" } +
+            library.history.map { "${it.boardId}/${it.number}" }).distinct()
+    }
+    LaunchedEffect(archiveScanKeys, archiveRefresh, section) {
         if (section != "downloaded") {
             archivedMedia = emptyList()
             archiveScanning = false
@@ -233,15 +250,17 @@ fun MediaLibraryScreen(
                 }
                 results.forEach(indexed::addAll)
             }
-            archivedMedia = mergeMediaRows(indexed).sortedWith(
-                compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() }
-            )
+            archivedMedia = withContext(Dispatchers.Default) {
+                mergeMediaRows(indexed).sortedWith(
+                    compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() }
+                )
+            }
         } finally {
             if (currentCoroutineContext().isActive) archiveScanning = false
         }
     }
 
-    LaunchedEffect(library.bookmarks, library.history, archives, cacheRefresh, section) {
+    LaunchedEffect(scanKeys, cacheRefresh, section) {
         if (section != "cache") {
             cachedMedia = emptyList()
             cacheScanning = false
@@ -256,6 +275,7 @@ fun MediaLibraryScreen(
                 library.history.map { Triple(it.boardId, it.number, it.title) })
                 .distinctBy { "${it.first}/${it.second}" }
             val indexed = mutableListOf<CachedMediaRow>()
+            var lastPublish = System.currentTimeMillis()
             for (batch in threads.chunked(3)) {
                 val results = coroutineScope {
                     batch.map { (board, number, title) ->
@@ -303,10 +323,20 @@ fun MediaLibraryScreen(
                     }.awaitAll()
                 }
                 results.forEach(indexed::addAll)
+                val tick = System.currentTimeMillis()
+                if (indexed.isNotEmpty() && tick - lastPublish > 1500L) {
+                    lastPublish = tick
+                    val partial = indexed.toList()
+                    cachedMedia = withContext(Dispatchers.Default) {
+                        mergeMediaRows(partial).sortedByDescending { it.timestamp }
+                    }
+                }
             }
-            cachedMedia = mergeMediaRows(indexed).sortedWith(
-                compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() }
-            )
+            cachedMedia = withContext(Dispatchers.Default) {
+                mergeMediaRows(indexed).sortedWith(
+                    compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() }
+                )
+            }
         } finally {
             if (currentCoroutineContext().isActive) cacheScanning = false
         }
@@ -462,12 +492,12 @@ fun MediaLibraryScreen(
                     }
                     if (section == "cache") {
                         IconButton(onClick = { cacheRefresh++ }, enabled = !cacheScanning) {
-                            Text("Обновить", style = MaterialTheme.typography.labelLarge)
+                            Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить")
                         }
                     }
                     if (section == "downloaded") {
                         IconButton(onClick = { archiveRefresh++ }, enabled = !archiveScanning) {
-                            Text("Обновить", style = MaterialTheme.typography.labelLarge)
+                            Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить")
                         }
                     }
                 }
@@ -489,7 +519,7 @@ fun MediaLibraryScreen(
                             selected = section == value,
                             onClick = { section = value },
                             shape = SegmentedButtonDefaults.itemShape(index, visibleSections.size),
-                            label = { Text(title, maxLines = 1) }
+                            label = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelMedium, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                         )
                     }
                 }

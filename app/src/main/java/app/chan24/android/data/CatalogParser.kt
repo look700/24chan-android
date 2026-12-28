@@ -80,11 +80,25 @@ internal object CatalogParser {
         (this as? JsonPrimitive)?.content?.toLongOrNull()
             ?: (this as? JsonPrimitive)?.content?.toDoubleOrNull()?.toLong()
 
-    private fun clean(value: String): String = value
-        .replace(Regex("(?i)<br\\s*/?>"), "\n")
-        .replace(Regex("<[^>]*>"), " ")
-        .replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
-        .replace("&lt;", "<").replace("&gt;", ">")
-        .replace(Regex("[\\t\\r ]+"), " ")
-        .replace(Regex(" *\\n *"), "\n").trim()
+    private val brRegex = Regex("(?i)<br\\s*/?>")
+    private val tagRegex = Regex("<[^>]*>")
+    private val numericEntity = Regex("&#([xX]?)([0-9a-fA-F]+);")
+    private val inlineSpace = Regex("[\\t\\r ]+")
+    private val lineSpace = Regex(" *\\n *")
+
+    private fun clean(value: String): String {
+        var text = value.replace(brRegex, "\n").replace(tagRegex, " ")
+        if ('&' in text) {
+            text = numericEntity.replace(text) { match ->
+                val radix = if (match.groupValues[1].equals("x", true)) 16 else 10
+                val codePoint = match.groupValues[2].toIntOrNull(radix)
+                if (codePoint != null && Character.isValidCodePoint(codePoint) && codePoint !in 0xD800..0xDFFF)
+                    String(Character.toChars(codePoint)) else match.value
+            }
+            text = text.replace("&quot;", "\"").replace("&apos;", "'").replace("&nbsp;", " ")
+                .replace("&hellip;", "…").replace("&mdash;", "—").replace("&ndash;", "–")
+                .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+        }
+        return text.replace(inlineSpace, " ").replace(lineSpace, "\n").trim()
+    }
 }
