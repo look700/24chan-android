@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.alpha
@@ -73,6 +74,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     val state by viewModel.state.collectAsStateWithLifecycle()
     val catalogListState = rememberLazyListState()
     val catalogGridState = rememberLazyGridState()
+    val catalogScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val boardLibrary by boardLibraryStore.state.collectAsStateWithLifecycle()
     val archiveJobs by offlineDownloadManager.jobs.collectAsStateWithLifecycle()
@@ -145,10 +147,23 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
         filtering = false
     }
 
-    Scaffold(topBar = {
+    Scaffold(
+        modifier = Modifier.nestedScroll(catalogScrollBehavior.nestedScrollConnection),
+        topBar = {
         CenterAlignedTopAppBar(
             title = {
-                Box {
+                if (searchVisible) {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        modifier = Modifier.widthIn(min = 112.dp, max = 210.dp).height(50.dp),
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        placeholder = { Text("Поиск по тредам", style = MaterialTheme.typography.bodySmall, maxLines = 1) },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                } else Box {
                     TextButton(onClick = { optionsExpanded = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text(boardName, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -203,26 +218,18 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                 }
             },
             actions = {
-                IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) search = "" }) { Icon(if (searchVisible) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "Поиск") }
+                IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) search = "" }) { Icon(if (searchVisible) Icons.Filled.Close else Icons.Filled.Search, contentDescription = if (searchVisible) "Закрыть поиск" else "Поиск") }
                 IconButton(onClick = { composeVisible = true }) { Icon(Icons.Filled.Add, contentDescription = "Создать новый тред") }
             }
+            scrollBehavior = catalogScrollBehavior
         )
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            if (searchVisible) {
-                OutlinedTextField(
-                    value = search, onValueChange = { search = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    singleLine = true, placeholder = { Text("Тема, текст или номер") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = { if (search.isNotBlank()) IconButton(onClick = { search = "" }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") } }
-                )
-            }
             if (state.isOffline) {
                 Text("Нет связи. Показана сохранённая копия каталога.",
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
                     color = MaterialTheme.colorScheme.secondary,
-                    style = MaterialTheme.typography.bodySmall)
+                    style = MaterialTheme.typography.labelSmall)
             }
             when {
                 state.isLoading && state.threads.isEmpty() -> Box(
@@ -244,7 +251,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                 )
                 else -> {
                     state.errorMessage?.let {
-                        Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error)
+                        Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                     var catalogPulling by remember { mutableStateOf(false) }
                     LaunchedEffect(catalogPulling) {

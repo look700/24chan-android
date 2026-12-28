@@ -256,9 +256,9 @@ class MainActivity : FragmentActivity() {
                                                 returnToCollectionsAfterReader = false
                                             }
                                         },
-                                        icon = { androidx.compose.material3.Icon(tabIcon(tab), contentDescription = tab.title) },
-                                        label = { Text(tab.title, maxLines = 1, fontSize = 10.sp, softWrap = false) },
-                                        alwaysShowLabel = true
+                                        icon = { androidx.compose.material3.Icon(tabIcon(tab), contentDescription = tab.title, modifier = Modifier.size(20.dp)) },
+                                        label = { Text(tab.title, maxLines = 1, fontSize = 9.sp, letterSpacing = (-0.25).sp, softWrap = false) },
+                                        alwaysShowLabel = false
                                     )
                                 }
                             }
