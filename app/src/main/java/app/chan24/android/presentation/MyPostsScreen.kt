@@ -160,7 +160,7 @@ fun MyPostRepliesScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, Stri
                             }
                             Box(Modifier.align(Alignment.TopEnd)) {
                                 IconButton(onClick = { actionsExpanded = true }, modifier = Modifier.size(40.dp)) {
-                                    Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия")
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Действия")
                                 }
                                 ModernDropdownMenu(expanded = actionsExpanded, onDismissRequest = { actionsExpanded = false }) {
                                     ModernDropdownMenuItem(text = { Text("Скопировать ссылку на ответ") }, onClick = {

@@ -198,7 +198,7 @@ fun ThreadCollectionsScreen(
                                 }
                                 Box {
                                     IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
-                                        Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия")
+                                        Icon(Icons.Filled.MoreVert, contentDescription = "Действия")
                                     }
                                     ModernDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                         ModernDropdownMenuItem(text = {
