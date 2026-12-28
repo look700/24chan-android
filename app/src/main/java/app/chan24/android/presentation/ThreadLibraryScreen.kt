@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -62,6 +63,10 @@ fun ThreadLibraryScreen(
     onOpenCollections: () -> Unit = {}
 ) {
     val state by store.state.collectAsStateWithLifecycle()
+    val bookmarksListState = rememberLazyListState()
+    val historyListState = rememberLazyListState()
+    val myPostsListState = rememberLazyListState()
+    val repliesListState = rememberLazyListState()
     val myPostsState by myPostsStore.state.collectAsStateWithLifecycle()
     val threadCollections by collectionsStore.collections.collectAsStateWithLifecycle()
     val archiveCount by produceState(archiveStore?.entries?.value?.size ?: 0, archiveStore) {
@@ -447,8 +452,10 @@ fun ThreadLibraryScreen(
                             EmptyLibraryState(if (state.bookmarks.isEmpty()) "Закладок пока нет" else "Ничего не найдено")
                         }
                     } else {
+                        Box(Modifier.fillMaxSize()) {
                         LazyColumn(
-                            Modifier.fillMaxSize(),
+                            state = bookmarksListState,
+                            modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -467,15 +474,19 @@ fun ThreadLibraryScreen(
                                 )
                             }
                         }
+                        FastScrollArrows(bookmarksListState)
+                        }
                     }
                 }
             } else if (section == ThreadLibrarySection.HISTORY) {
+                Box(Modifier.fillMaxSize()) {
                 when (historySubsection) {
                     HistorySubsection.HISTORY -> {
                         if (visibleHistory.isEmpty()) {
                             EmptyLibraryState(if (state.history.isEmpty()) "История пока пуста" else "Ничего не найдено")
                         } else {
-                            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            LazyColumn(state = historyListState, modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(visibleHistory, key = { it.id }) { entry ->
                                     ElevatedCard(Modifier.fillMaxWidth()) {
@@ -500,7 +511,8 @@ fun ThreadLibraryScreen(
                         if (visibleMyPosts.isEmpty()) {
                             EmptyLibraryState(if (myPostsState.entries.isEmpty()) "Своих постов пока нет" else "Ничего не найдено")
                         } else {
-                            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            LazyColumn(state = myPostsListState, modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(visibleMyPosts, key = { it.id }) { entry ->
                                     ElevatedCard(Modifier.fillMaxWidth()) {
@@ -524,7 +536,8 @@ fun ThreadLibraryScreen(
                         if (visibleReplies.isEmpty()) {
                             EmptyLibraryState(if (myPostsState.replies.isEmpty()) "Ответов пока нет" else "Ничего не найдено")
                         } else {
-                            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            LazyColumn(state = repliesListState, modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(visibleReplies, key = { it.id }) { entry ->
                                     ElevatedCard(Modifier.fillMaxWidth()) {
@@ -553,6 +566,12 @@ fun ThreadLibraryScreen(
                             }
                         }
                     }
+                }
+                when (historySubsection) {
+                    HistorySubsection.HISTORY -> FastScrollArrows(historyListState)
+                    HistorySubsection.MY_POSTS -> FastScrollArrows(myPostsListState)
+                    HistorySubsection.REPLIES -> FastScrollArrows(repliesListState)
+                }
                 }
             } else {
                 if (archiveStore != null && downloadManager != null) {

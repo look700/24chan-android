@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -61,6 +62,7 @@ fun CombinedCatalogScreen(
     reselectSignal: Int = 0
 ) {
     val library by store.state.collectAsStateWithLifecycle()
+    val catalogListState = rememberLazyListState()
     val context = LocalContext.current
     var selectedCatalogId by rememberSaveable { mutableStateOf<String?>(null) }
     var showingCreate by rememberSaveable { mutableStateOf(false) }
@@ -101,14 +103,16 @@ fun CombinedCatalogScreen(
         )
     }) { insets ->
         if (selectedCatalog == null) {
+            Box(Modifier.fillMaxSize().padding(insets)) {
             when {
-                boardsLoading && boards.isEmpty() -> Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.Center) {
+                boardsLoading && boards.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
                 boards.isEmpty() -> EmptyCatalogState("Не удалось загрузить доски", "Проверьте соединение и обновите список досок.")
                 library.catalogs.isEmpty() -> EmptyCatalogState("Каталогов пока нет", "Нажмите +, выберите доски и создайте общий поток тредов.")
                 else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(insets),
+                    state = catalogListState,
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -142,6 +146,8 @@ fun CombinedCatalogScreen(
                         }
                     }
                 }
+            }
+            FastScrollArrows(catalogListState)
             }
         } else {
             CombinedCatalogFeed(
@@ -212,6 +218,7 @@ private fun CombinedCatalogFeed(
     var failures by remember(catalog.id) { mutableStateOf<List<String>>(emptyList()) }
     var error by remember(catalog.id) { mutableStateOf<String?>(null) }
     var usedOfflineCache by remember(catalog.id) { mutableStateOf(false) }
+    val feedListState = rememberLazyListState()
     val context = LocalContext.current
     val settings = remember(context) { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
     var refreshSettingsRevision by remember { mutableIntStateOf(0) }
@@ -397,6 +404,7 @@ private fun CombinedCatalogFeed(
             onRefresh = onRefresh,
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
+            Box(Modifier.fillMaxSize()) {
             when {
                 loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -405,7 +413,11 @@ private fun CombinedCatalogFeed(
                     if (search.isBlank()) "Тредов не найдено" else "Ничего не найдено",
                     if (search.isBlank()) error ?: "В выбранных досках пока нет доступных тредов." else "Измените поисковый запрос."
                 )
-                else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                else -> LazyColumn(
+                    state = feedListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
                     items(visible, key = { "${it.board.id}/${it.thread.id}" }) { item ->
                         val previews = remember(item.thread.attachments) {
                             item.thread.attachments.map { attachment ->
@@ -475,6 +487,8 @@ private fun CombinedCatalogFeed(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     }
                 }
+            }
+            FastScrollArrows(feedListState)
             }
         }
     }

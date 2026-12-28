@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +27,7 @@ import app.chan24.android.data.MyPostsStore
 @Composable
 fun MyPostsScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, String) -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
+    val postsListState = rememberLazyListState()
     var search by rememberSaveable { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -46,7 +48,8 @@ fun MyPostsScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, String) ->
             if (filtered.isEmpty()) {
                 Text(if (state.entries.isEmpty()) "Своих постов пока нет. После успешной отправки они появятся здесь." else "Ничего не найдено.",
                     Modifier.fillMaxWidth().padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            } else Box(Modifier.fillMaxSize()) {
+                LazyColumn(state = postsListState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(filtered, key = { it.id }) { entry ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -65,6 +68,8 @@ fun MyPostsScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, String) ->
                         }
                     }
                 }
+                FastScrollArrows(postsListState)
+            }
             }
         }
     }
@@ -81,6 +86,7 @@ fun MyPostsScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, String) ->
 @Composable
 fun MyPostRepliesScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, String) -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
+    val repliesListState = rememberLazyListState()
     var search by rememberSaveable { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -102,7 +108,8 @@ fun MyPostRepliesScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, Stri
             if (filtered.isEmpty()) {
                 Text(if (state.replies.isEmpty()) "Ответов пока нет. Они обнаруживаются при открытии тредов со своими постами." else "Ничего не найдено.",
                     Modifier.fillMaxWidth().padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            } else Box(Modifier.fillMaxSize()) {
+                LazyColumn(state = repliesListState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(filtered, key = { it.id }) { entry ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -125,6 +132,8 @@ fun MyPostRepliesScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, Stri
                         }
                     }
                 }
+                FastScrollArrows(repliesListState)
+            }
             }
         }
     }

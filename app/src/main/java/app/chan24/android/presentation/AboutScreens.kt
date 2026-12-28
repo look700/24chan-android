@@ -158,7 +158,7 @@ private fun LogPage(onBack: () -> Unit) {
                         clipboard.setText(AnnotatedString(AppLog.report("24chan Android ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")))
                         copied = true
                     })
-                    DropdownMenuItem(text = { Text("Очистить") }, onClick = { menu = false; AppLog.clear() })
+                    ModernDropdownMenuItem(text = { Text("Очистить") }, onClick = { menu = false; AppLog.clear() })
                 }
             }
         }

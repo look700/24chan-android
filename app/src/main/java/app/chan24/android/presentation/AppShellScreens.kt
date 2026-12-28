@@ -28,6 +28,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -133,7 +134,10 @@ fun SettingsHomeScreen(onOpenCategory: (String) -> Unit) {
                     }
                 )
             }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
+                state = settingsListState,
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -172,6 +176,8 @@ fun SettingsHomeScreen(onOpenCategory: (String) -> Unit) {
                         )
                     }
                 }
+            }
+            FastScrollArrows(settingsListState)
             }
         }
     }
@@ -218,6 +224,7 @@ fun SettingsCategoryScreen(
     onOpenThread: (String, Int, String) -> Unit,
     onOpenMediaLibrary: () -> Unit
 ) {
+    val settingsListState = rememberLazyListState()
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
     val navigationState by navigationStore.state.collectAsStateWithLifecycle()

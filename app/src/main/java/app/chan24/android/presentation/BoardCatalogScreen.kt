@@ -450,7 +450,7 @@ private fun BoardRow(
                 leadingIcon = { Icon(Icons.Filled.Star, contentDescription = null) },
                 onClick = { libraryStore.toggleFavorite(board.id); menuExpanded = false }
             )
-            DropdownMenuItem(
+            ModernDropdownMenuItem(
                 text = { Text(if (pinned) "Открепить доску" else "Закрепить доску") },
                 leadingIcon = { Icon(Icons.Filled.PushPin, contentDescription = null) },
                 onClick = { libraryStore.togglePinned(board.id); menuExpanded = false }

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -15,7 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,8 @@ fun ThreadCollectionsScreen(
 ) {
     val collections by collectionsStore.collections.collectAsStateWithLifecycle()
     val library by threadLibraryStore.state.collectAsStateWithLifecycle()
+    val collectionsListState = rememberLazyListState()
+    val threadsListState = rememberLazyListState()
     var selectedCollectionId by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
@@ -79,7 +82,7 @@ fun ThreadCollectionsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(selectedCollection?.name ?: "Подборки тредов", fontWeight = FontWeight.SemiBold)
@@ -118,7 +121,8 @@ fun ThreadCollectionsScreen(
                         Button(onClick = { newName = ""; validationMessage = null; showCreate = true }) { Text("Создать подборку") }
                     }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(state = collectionsListState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(collections, key = { it.id }) { collection ->
                             Row(
                                 Modifier.fillMaxWidth().clickable { selectedCollectionId = collection.id; search = "" }.padding(vertical = 12.dp),
@@ -133,6 +137,8 @@ fun ThreadCollectionsScreen(
                             }
                             HorizontalDivider()
                         }
+                    }
+                    FastScrollArrows(collectionsListState)
                     }
                 }
             } else {
@@ -151,7 +157,8 @@ fun ThreadCollectionsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(state = threadsListState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         items(visibleThreads, key = { it.id }) { thread ->
                             Row(
                                 Modifier.fillMaxWidth().clickable { onOpenThread(thread.boardId, thread.number, thread.title) }.padding(vertical = 10.dp),
@@ -165,6 +172,8 @@ fun ThreadCollectionsScreen(
                             }
                             HorizontalDivider()
                         }
+                    }
+                    FastScrollArrows(threadsListState)
                     }
                 }
             }

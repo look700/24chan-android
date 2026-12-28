@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,6 +46,7 @@ fun OfflineArchiveManagementScreen(
     var confirmClearAll by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val archiveListState = rememberLazyListState()
     val context = LocalContext.current
     val boards = remember(archives,jobs) { (archives.map { it.boardId } + jobs.map { it.boardId }).distinct().sorted() }
     val filteredArchives = remember(archives,effectiveQuery,selectedBoard) {
@@ -129,7 +131,7 @@ fun OfflineArchiveManagementScreen(
                     ModernDropdownMenu(expanded=boardMenu,onDismissRequest={boardMenu=false}) {
                         ModernDropdownMenuItem(text={Text("Все доски")},onClick={selectedBoard="all";boardMenu=false})
                         boards.forEach { board ->
-                            DropdownMenuItem(text={Text("/"+board.removePrefix("4:")+"/"+if(board.startsWith("4:")) " · 4chan" else "")},
+                            ModernDropdownMenuItem(text={Text("/"+board.removePrefix("4:")+"/"+if(board.startsWith("4:")) " · 4chan" else "")},
                                 onClick={selectedBoard=board;boardMenu=false})
                         }
                     }
@@ -197,7 +199,8 @@ fun OfflineArchiveManagementScreen(
                         else "По запросу ничего не найдено.",color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
-                LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(state = archiveListState, modifier = Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     items(filteredArchives,key={it.id}) { entry ->
                         ElevatedCard(Modifier.fillMaxWidth().combinedClickable(
                             onClick = {
@@ -245,6 +248,8 @@ fun OfflineArchiveManagementScreen(
                             }
                         }
                     }
+                }
+                FastScrollArrows(archiveListState)
                 }
             }
         }

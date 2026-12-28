@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +51,7 @@ fun ModernDropdownMenuItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 38.dp)
+            .defaultMinSize(minHeight = 40.dp)
             .clip(RoundedCornerShape(9.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .graphicsLayer { alpha = if (enabled) 1f else 0.58f }
@@ -60,7 +62,11 @@ fun ModernDropdownMenuItem(
             leadingIcon()
             Spacer(Modifier.width(11.dp))
         }
-        Box(Modifier.weight(1f)) { text() }
+        Box(Modifier.weight(1f)) {
+            CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyMedium) {
+                text()
+            }
+        }
         if (trailingIcon != null) {
             Spacer(Modifier.width(10.dp))
             trailingIcon()

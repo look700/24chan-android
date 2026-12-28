@@ -7,9 +7,11 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -69,6 +71,8 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
         app.chan24.android.domain.CatalogSort.entries.getOrNull(sortPrefs.getInt("catalogSort", 0))?.let(viewModel::setSort)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val catalogListState = rememberLazyListState()
+    val catalogGridState = rememberLazyGridState()
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val boardLibrary by boardLibraryStore.state.collectAsStateWithLifecycle()
     val archiveJobs by offlineDownloadManager.jobs.collectAsStateWithLifecycle()
@@ -255,8 +259,10 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                         onRefresh = { catalogPulling = true; viewModel.refresh() },
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
+                    Box(Modifier.fillMaxSize()) {
                     if (catalogGrid) {
                         LazyVerticalGrid(
+                            state = catalogGridState,
                             columns = GridCells.Fixed(catalogColumns),
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(8.dp),
@@ -284,7 +290,11 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                 )
                             }
                         }
-                    } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    } else LazyColumn(
+                        state = catalogListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 24.dp)
+                    ) {
                         items(threads, key = { it.id }) { thread ->
                             val threadKey = "$boardId/${thread.id}"
                             val isCollapsed = threadKey in contentFilters.collapsedThreads
@@ -444,6 +454,8 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                 }
                             }
                         }
+                    }
+                    if (catalogGrid) FastScrollArrows(catalogGridState) else FastScrollArrows(catalogListState)
                     }
                     }
                 }

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,6 +48,9 @@ fun FavoritesScreen(
 ) {
     val boardState by viewModel.state.collectAsStateWithLifecycle()
     val library by store.state.collectAsStateWithLifecycle()
+    val groupBoardsListState = rememberLazyListState()
+    val favoriteBoardsListState = rememberLazyListState()
+    val groupsListState = rememberLazyListState()
     var section by rememberSaveable { mutableStateOf(FavoriteSection.BOARDS) }
     var selectedGroup by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
@@ -179,11 +183,12 @@ fun FavoritesScreen(
                     }
                 )
             }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 selectedGroup != null -> {
                     val groupBoards = visibleBoards
                     if (groupBoards.isEmpty()) FavoriteEmptyState("Группа пуста", "Добавьте в неё доски из избранного.")
-                    else LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    else LazyColumn(state = groupBoardsListState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(groupBoards, key = Board::id) { board ->
                             FavoriteBoardRow(board,
                                 onOpen = { onOpenBoard(board) },
@@ -196,7 +201,7 @@ fun FavoritesScreen(
                     if (visibleBoards.isEmpty()) FavoriteEmptyState(
                         if (favoriteBoards.isEmpty()) "Избранных досок пока нет" else "Ничего не найдено",
                         if (favoriteBoards.isEmpty()) "Нажмите +, найдите доски из обоих каталогов и добавьте их сюда." else "Измените поисковый запрос."
-                    ) else LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) else LazyColumn(state = favoriteBoardsListState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(visibleBoards, key = Board::id) { board ->
                             FavoriteBoardRow(board,
@@ -209,7 +214,7 @@ fun FavoritesScreen(
                 section == FavoriteSection.GROUPS -> {
                     if (library.favoriteGroupNames.isEmpty()) FavoriteEmptyState(
                         "Групп пока нет", "Создайте группу и распределите по ней избранные доски."
-                    ) else LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ) else LazyColumn(state = groupsListState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(library.favoriteGroupNames, key = { it }) { name ->
                             var menu by remember(name) { mutableStateOf(false) }
                             ElevatedCard(Modifier.fillMaxWidth()) {
@@ -243,6 +248,12 @@ fun FavoritesScreen(
                     onRefreshBoards = viewModel::refreshAll,
                     onOpenThread = onOpenThread
                 )
+            }
+            when {
+                selectedGroup != null -> FastScrollArrows(groupBoardsListState)
+                section == FavoriteSection.BOARDS -> FastScrollArrows(favoriteBoardsListState)
+                section == FavoriteSection.GROUPS -> FastScrollArrows(groupsListState)
+            }
             }
         }
     }
