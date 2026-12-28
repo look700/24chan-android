@@ -647,10 +647,8 @@ fun MediaLibraryScreen(
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · офлайн-оригинал",
                                 onOpen = {
                                     val source = item.primarySource
-                                    val viewerItems = visibleArchived.mapNotNull { row ->
-                                        val origin = row.sources.firstOrNull {
-                                            it.boardId == source.boardId && it.threadNumber == source.threadNumber
-                                        } ?: return@mapNotNull null
+                                    val viewerItems = visibleArchived.map { row ->
+                                        val origin = row.primarySource
                                         ThreadMediaItem(
                                             postNumber = origin.postNumber,
                                             file = MediaAttachment(path = row.path, name = row.name, sizeKb = row.sizeKb),
@@ -715,16 +713,15 @@ fun MediaLibraryScreen(
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · локальный оригинал",
                                 onOpen = {
                                     val source = item.primarySource
-                                    val viewerItems = visibleCache.mapNotNull { row ->
-                                        val origin = row.sources.firstOrNull {
-                                            it.boardId == source.boardId && it.threadNumber == source.threadNumber
-                                        } ?: return@mapNotNull null
+                                    val viewerItems = visibleCache.map { row ->
+                                        val origin = row.primarySource
                                         ThreadMediaItem(
                                             postNumber = origin.postNumber,
                                             file = MediaAttachment(path = row.path, name = row.name, sizeKb = row.sizeKb),
                                             sourceBoardId = origin.boardId,
                                             sourceThreadNumber = origin.threadNumber,
-                                            sourceThreadTitle = origin.threadTitle
+                                            sourceThreadTitle = origin.threadTitle,
+                                            localFilePath = row.localFilePath
                                         )
                                     }
                                     selectedMedia = SelectedMedia(
