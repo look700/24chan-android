@@ -431,50 +431,47 @@ fun MediaLibraryScreen(
             CenterAlignedTopAppBar(
                 title = { Text("Медиатека", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box {
-                            IconButton(onClick = { boardFilterExpanded = true }) {
-                                Icon(
-                                    androidx.compose.material.icons.Icons.Filled.FilterList,
-                                    contentDescription = "Фильтры"
+                    Box {
+                        IconButton(onClick = { boardFilterExpanded = true }) {
+                            Icon(
+                                androidx.compose.material.icons.Icons.Filled.FilterList,
+                                contentDescription = "Фильтры"
+                            )
+                        }
+                        ModernDropdownMenu(
+                            expanded = boardFilterExpanded,
+                            onDismissRequest = { boardFilterExpanded = false }
+                        ) {
+                            listOf(
+                                "all" to "Все типы",
+                                "images" to "Фото",
+                                "video" to "Видео",
+                                "audio" to "Аудио",
+                                "other" to "Другие",
+                                "favorites" to "Избранное"
+                            ).forEach { (key, title) ->
+                                ModernDropdownMenuItem(
+                                    text = { Text(if (filter == key) "✓ $title" else title) },
+                                    onClick = { filter = key; boardFilterExpanded = false }
                                 )
                             }
-                            ModernDropdownMenu(
-                                expanded = boardFilterExpanded,
-                                onDismissRequest = { boardFilterExpanded = false }
-                            ) {
-                                listOf(
-                                    "all" to "Все типы",
-                                    "images" to "Фото",
-                                    "video" to "Видео",
-                                    "audio" to "Аудио",
-                                    "other" to "Другие",
-                                    "favorites" to "Избранное"
-                                ).forEach { (key, title) ->
-                                    ModernDropdownMenuItem(
-                                        text = { Text(if (filter == key) "✓ $title" else title) },
-                                        onClick = { filter = key; boardFilterExpanded = false }
-                                    )
-                                }
-                                HorizontalDivider()
+                            HorizontalDivider()
+                            ModernDropdownMenuItem(
+                                text = { Text(if (selectedBoard.isBlank()) "✓ Все доски" else "Все доски") },
+                                onClick = { selectedBoard = ""; boardFilterExpanded = false }
+                            )
+                            val boardIDs = when (section) {
+                                "saved" -> saved.map { it.boardId }
+                                "downloaded" -> archivedMedia.map { it.boardId }
+                                else -> cachedMedia.map { it.boardId }
+                            }.distinct().sorted()
+                            boardIDs.forEach { boardID ->
                                 ModernDropdownMenuItem(
-                                    text = { Text(if (selectedBoard.isBlank()) "✓ Все доски" else "Все доски") },
-                                    onClick = { selectedBoard = ""; boardFilterExpanded = false }
+                                    text = { Text(if (selectedBoard == boardID) "✓ /$boardID/" else "/$boardID/") },
+                                    onClick = { selectedBoard = boardID; boardFilterExpanded = false }
                                 )
-                                val boardIDs = when (section) {
-                                    "saved" -> saved.map { it.boardId }
-                                    "downloaded" -> archivedMedia.map { it.boardId }
-                                    else -> cachedMedia.map { it.boardId }
-                                }.distinct().sorted()
-                                boardIDs.forEach { boardID ->
-                                    ModernDropdownMenuItem(
-                                        text = { Text(if (selectedBoard == boardID) "✓ /$boardID/" else "/$boardID/") },
-                                        onClick = { selectedBoard = boardID; boardFilterExpanded = false }
-                                    )
-                                }
                             }
                         }
-                        Spacer(Modifier.width(if (section == "saved") 48.dp else 96.dp))
                     }
                 },
                 actions = {
