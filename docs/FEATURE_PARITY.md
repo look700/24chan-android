@@ -292,3 +292,13 @@ Reference checked against iOS commit `160ccac91f85fb07cd18bda5c07dc61ab8a2a3a6` 
 - [~] Final device visual check of toolbar symmetry and dynamic actions across Saved / Downloaded / Cache sections.
 
 - [x] Settings category pages use a centered inline title, matching the rest of the navigation hierarchy.
+
+
+## Media Library paging and compact UI — 2026-12-28
+- [x] Tapping a Saved media tile opens a pager over the full currently filtered Saved collection, not a one-item pager.
+- [x] Downloaded and Cache viewers include all currently visible media from the selected source board/thread.
+- [x] Pager items retain per-item source board/thread metadata so media loading, saving/sharing, and “open source post” work for the correct origin.
+- [x] Removed the standalone Close text button from the fullscreen media viewer; swipe-down/system back dismisses the viewer while preserving the gallery underneath.
+- [x] Fast-scroll arrows appear only while scrolling and jump to list/grid start or end. Added to the major long lists across the app.
+- [x] Shared dropdown menus and app typography are compacted; post-body sizing remains user-controlled.
+- [~] Physical-device validation remains: mixed-board Saved paging, Downloaded/Cache paging, portrait/landscape video, swipe-down dismissal, and fast-scroll overlays near the bottom navigation.

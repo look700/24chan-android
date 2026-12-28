@@ -91,3 +91,12 @@ catalog thumbnails grouped at the leading edge; collapse eye only for the Modern
 - Media Library toolbar parity: keep filter menu leading, title centered, and search/sort/refresh trailing. Balance leading/trailing toolbar widths as actions change by section.
 
 - Keep settings category detail headers center-aligned like iOS inline navigation titles.
+
+
+## Media-library paging and interface-density pass — 2026-12-28
+- The fullscreen viewer no longer shows a separate “Закрыть” text button. Dismissal is through the existing swipe-down/system-back behavior; the thread gallery remains underneath when the viewer is dismissed.
+- Media Library now opens a swipeable pager over the full filtered Saved list. Downloaded and Cache sections build a pager from all visible media items belonging to the selected source board/thread.
+- Each pager item carries its own source board/thread metadata. Loading local archive/cache/saved originals, saving/sharing, and jumping to the source post therefore use the correct origin even when Saved contains files from multiple boards and threads.
+- Fast-scroll arrows now appear temporarily during scrolling and jump to the beginning/end. They are integrated into boards, thread catalogs, combined catalog, favorites, media library, thread collections/library/history, own posts/replies, offline archives and settings. The reader's draggable scrubber remains available for long threads.
+- Dropdown menus now use one compact shared item component and consistent rounded surfaces. App-chrome typography is denser while post text size remains controlled by reader settings.
+- Remaining device checks: swipe through Saved items from different boards; swipe through Downloaded/Cache items from one source thread; verify local video playback and source-post navigation; test fast-scroll arrows on long lists and confirm they do not overlap the bottom navigation or media controls.

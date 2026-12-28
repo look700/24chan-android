@@ -78,3 +78,11 @@ Reference: iOS `160ccac91f85fb07cd18bda5c07dc61ab8a2a3a6`.
 - CI run `52290598465` caught one compile-time API mismatch: `PlayerView.setVideoTextureView()` was unavailable in the pinned Media3 version.
 - Corrected in `57965075d20bab6aa93f167a45ab90398751511e` by removing that call and the now-unused `TextureView` import. The default PlayerView surface is retained; no controller or navigation behavior changed in this correction.
 - Await a green CI run on the corrected branch head before treating this work as build-verified.
+
+
+## Media Library paging and interface density — 2026-12-28
+- Android's Media Library now opens a multi-item fullscreen pager: Saved uses the complete filtered Saved collection; Downloaded and Cache use all visible media from the selected source thread.
+- Each page retains its source board/thread identity, so local-file resolution, save/share actions, and source-post navigation remain correct across mixed-board Saved items.
+- The standalone Close text action has been removed from the fullscreen media viewer; swipe-down/system back dismisses the viewer without discarding the underlying gallery.
+- Fast-scroll start/end arrows are transient and are now available across the major long lists. Shared dropdown menus, app typography and remaining screen titles have been brought onto a denser, centered layout.
+- Verify on a physical device: cross-board Saved paging, same-thread Downloaded/Cache paging, video paging and playback, dismissal back to gallery, arrow placement around bottom navigation, and the compact menu layout in every theme.
