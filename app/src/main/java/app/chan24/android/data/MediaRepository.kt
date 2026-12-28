@@ -51,6 +51,14 @@ class MediaRepository(context: Context) {
         override fun sizeOf(key: String, value: ByteArray): Int = value.size
     }
 
+    fun trimMemory(level: Int) {
+        when {
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> memory.evictAll()
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ->
+                memory.trimToSize(8 * 1024 * 1024)
+        }
+    }
+
     suspend fun loadThumbnail(boardId: String, path: String): ByteArray {
         try {
             return loadAsset(boardId, path, MAX_THUMBNAIL_BYTES, "thumbnail")

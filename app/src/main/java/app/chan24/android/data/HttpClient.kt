@@ -3,6 +3,7 @@ package app.chan24.android.data
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.delay
@@ -11,6 +12,7 @@ import okhttp3.*
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
+import java.net.SocketTimeoutException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
@@ -44,7 +46,10 @@ class HttpClient(
     suspend fun get(url: String): String =
         getResponse(url).let { it.body ?: throw HttpStatusException(it.statusCode) }
 
-    suspend fun getResponse(url: String, ifModifiedSince: String? = null): HttpResult = withContext(Dispatchers.IO) {
+    suspend fun getResponse(url: String, ifModifiedSince: String? = null): HttpResult {
+        val timeoutMs = if (slowConnection) 75_000L else 40_000L
+        return withTimeoutOrNull(timeoutMs) {
+            withContext(Dispatchers.IO) {
         val uri = runCatching { URI(url) }.getOrNull()
         val host = uri?.host?.lowercase()
         require(uri != null && uri.scheme.equals("https", ignoreCase = true) &&

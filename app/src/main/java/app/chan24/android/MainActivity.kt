@@ -33,6 +33,8 @@ import app.chan24.android.domain.BoardService
 import app.chan24.android.domain.AppTab
 import app.chan24.android.presentation.*
 
+private const val MAX_RETAINED_SCREEN_STATES = 12
+
 @androidx.media3.common.util.UnstableApi
 class MainActivity : FragmentActivity() {
     private val appPrefs by lazy { getSharedPreferences("app-settings", MODE_PRIVATE) }
@@ -161,6 +163,7 @@ class MainActivity : FragmentActivity() {
             level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ->
                 MediaPreviewBitmapCache.trimToSize(4 * 1024 * 1024)
         }
+        if (this::mediaRepository.isInitialized) mediaRepository.trimMemory(level)
     }
 
     override fun onDestroy() {
@@ -291,6 +294,17 @@ class MainActivity : FragmentActivity() {
                             board != null && selectedThread > 0 -> "reader:${board.id}:$selectedThread"
                             board != null -> "catalog:${board.id}"
                             else -> "tab:${selectedTab.name}"
+                        }
+                        var retainedScreenKeys by rememberSaveable {
+                            mutableStateOf(arrayListOf<String>())
+                        }
+                        LaunchedEffect(screenKey) {
+                            val updatedKeys = retainedScreenKeys.filterNot { it == screenKey }.toMutableList()
+                            updatedKeys.add(screenKey)
+                            while (updatedKeys.size > MAX_RETAINED_SCREEN_STATES) {
+                                saveableStateHolder.removeState(updatedKeys.removeAt(0))
+                            }
+                            retainedScreenKeys = ArrayList(updatedKeys)
                         }
                         saveableStateHolder.SaveableStateProvider(screenKey) {
                         when {

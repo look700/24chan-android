@@ -424,7 +424,7 @@ private fun GalleryThumbnail(
             return@produceState
         }
         value = withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 val bitmap = if (isVideo && path.isBlank()) {
                     repository.localOriginalFile(boardId, file.path)?.let {
                         VideoPosterFactory.create(it, 720)
@@ -441,7 +441,11 @@ private fun GalleryThumbnail(
                     )
                 }
                 bitmap?.also { MediaPreviewBitmapCache.put(cacheKey, it) }?.asImageBitmap()
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         }
     }
     if (image != null) {

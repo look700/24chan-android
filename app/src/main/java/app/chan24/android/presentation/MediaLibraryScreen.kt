@@ -935,13 +935,16 @@ private fun MediaLibraryTile(
 
 @Composable
 private fun rememberVideoPoster(file: File?): androidx.compose.ui.graphics.ImageBitmap? {
-    val source = file?.takeIf { it.isFile }
-    val fileKey = source?.let { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
-    val cacheKey = fileKey?.let { "poster:$it:720" }
-    val poster by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = cacheKey) {
-        value = if (source == null || cacheKey == null) null else withContext(Dispatchers.IO) {
-            val bitmap = MediaPreviewBitmapCache.get(cacheKey)
-                ?: VideoPosterFactory.create(source, 720)?.also { MediaPreviewBitmapCache.put(cacheKey, it) }
+    val path = file?.absolutePath
+    val poster by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = path) {
+        value = if (path == null) null else withContext(Dispatchers.IO) {
+            val source = File(path).takeIf { it.isFile }
+            val fileKey = source?.let { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
+            val cacheKey = fileKey?.let { "poster:$it:720" }
+            val bitmap = cacheKey?.let { MediaPreviewBitmapCache.get(it) }
+                ?: source?.let { VideoPosterFactory.create(it, 720)?.also { poster ->
+                    cacheKey?.let { key -> MediaPreviewBitmapCache.put(key, poster) }
+                } }
             bitmap?.asImageBitmap()
         }
     }

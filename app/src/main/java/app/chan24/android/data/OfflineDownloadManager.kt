@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -60,6 +62,7 @@ class OfflineDownloadManager(
     val preparationError: StateFlow<String?> = mutableError
     private val running = ConcurrentHashMap<String, Job>()
     private val pauseSignals = ConcurrentHashMap<String, MutableStateFlow<Boolean>>()
+    private val downloadSemaphore = Semaphore(permits = 2)
     private val preparedSnapshots = ConcurrentHashMap<String, ThreadSnapshot>()
 
     fun request(boardId: String, threadNumber: Int, title: String) {
@@ -132,10 +135,12 @@ class OfflineDownloadManager(
                 archiveStore.beginDownload()
                 archiveSessionStarted = true
                 val snapshot = prepared ?: try {
-                    threadRepository.loadThread(
-                        boardId, threadNumber,
-                        forceFullRefresh = archiveStore.contains(boardId, threadNumber)
-                    )
+                    downloadSemaphore.withPermit {
+                        threadRepository.loadThread(
+                            boardId, threadNumber,
+                            forceFullRefresh = archiveStore.contains(boardId, threadNumber)
+                        )
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -173,7 +178,7 @@ class OfflineDownloadManager(
                     for (attempt in 0..2) {
                         try {
                             updateJob(id) { it.copy(currentFileName = file.name) }
-                            val data = mediaRepository.loadOriginal(boardId, file.path)
+                            val data = downloadSemaphore.withPermit { mediaRepository.loadOriginal(boardId, file.path) }
                             archiveStore.saveMedia(boardId, file.path, data)
                             downloaded = data
                             break
