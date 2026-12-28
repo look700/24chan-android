@@ -10,7 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.graphicsLayer
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
@@ -51,7 +51,7 @@ fun ModernDropdownMenuItem(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 42.dp)
             .clip(RoundedCornerShape(10.dp))
-            .clickable(enabled = enabled, role = Role.MenuItem, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .graphicsLayer { alpha = if (enabled) 1f else 0.58f }
             .padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically

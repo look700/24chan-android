@@ -152,7 +152,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                         }
                     }
                     ModernDropdownMenu(expanded = optionsExpanded, onDismissRequest = { optionsExpanded = false }) {
-                        ModernModernDropdownMenuItem(text = { Text("Сортировка", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
+                        ModernDropdownMenuItem(text = { Text("Сортировка", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
                         CatalogSort.entries.forEach { sort ->
                             ModernDropdownMenuItem(
                                 text = { Text(sort.title) },
