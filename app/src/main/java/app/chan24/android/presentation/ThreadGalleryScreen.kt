@@ -304,7 +304,6 @@ fun ThreadGalleryScreen(
                                     Box(
                                         Modifier.fillMaxSize()
                                             .background(Color.Black.copy(alpha = 0.035f))
-                                            .then(Modifier)
                                     ) {
                                         if (hasThumbnail) {
                                             GalleryThumbnail(
@@ -344,16 +343,6 @@ fun ThreadGalleryScreen(
                                             Text("▶", color = Color.White)
                                         }
                                     }
-                                    androidx.compose.foundation.layout.Box(
-                                        Modifier.fillMaxSize().then(
-                                            Modifier
-                                        )
-                                    )
-                                    androidx.compose.foundation.layout.Box(
-                                        Modifier.fillMaxSize().then(
-                                            Modifier
-                                        )
-                                    )
                                     if (selecting) {
                                         Checkbox(
                                             checked = cell.key in selected,
