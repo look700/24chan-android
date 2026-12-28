@@ -46,8 +46,9 @@ fun ThreadCatalogGridCard(
     onDownload: () -> Unit
 ) {
     var menuExpanded by remember(thread.id) { mutableStateOf(false) }
+    // Match iOS GridCard: use the first attachment, including video thumbnails.
     val preview = remember(thread.attachments) {
-        thread.attachments.firstOrNull { it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF }?.let {
+        thread.attachments.firstOrNull()?.let {
             MediaAttachment(
                 path = it.url,
                 thumbnail = it.thumbnailUrl,
