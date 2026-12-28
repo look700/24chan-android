@@ -342,33 +342,33 @@ fun ThreadReaderScreen(
                     }
                     ModernDropdownMenu(expanded = readerMenuExpanded, onDismissRequest = { readerMenuExpanded = false }) {
                         ModernDropdownMenuItem(text = { Text("Информация о треде") }, onClick = { infoDialogVisible = true; readerMenuExpanded = false })
-                        DropdownMenuItem(text = { Text("Галерея (${mediaItems.size})") }, enabled = mediaItems.isNotEmpty(), onClick = { galleryVisible = true; readerMenuExpanded = false })
-                        DropdownMenuItem(text = { Text(if (mediaOnly) "Показать весь тред" else "Только медиа") }, onClick = { mediaOnly = !mediaOnly; readerMenuExpanded = false })
-                        DropdownMenuItem(text = { Text(if (hideMediaInFeed) "Показывать медиа при чтении" else "Скрывать медиа при чтении") }, onClick = {
+                        ModernDropdownMenuItem(text = { Text("Галерея (${mediaItems.size})") }, enabled = mediaItems.isNotEmpty(), onClick = { galleryVisible = true; readerMenuExpanded = false })
+                        ModernDropdownMenuItem(text = { Text(if (mediaOnly) "Показать весь тред" else "Только медиа") }, onClick = { mediaOnly = !mediaOnly; readerMenuExpanded = false })
+                        ModernDropdownMenuItem(text = { Text(if (hideMediaInFeed) "Показывать медиа при чтении" else "Скрывать медиа при чтении") }, onClick = {
                             hideMediaInFeed = !hideMediaInFeed
                             appPrefs.edit().putBoolean("readingHideMedia", hideMediaInFeed).apply()
                             readerMenuExpanded = false
                         })
-                        DropdownMenuItem(text = { Text(if (showFilteredPosts) "Скрыть посты по фильтрам" else "Показывать скрытые фильтрами") }, onClick = { showFilteredPosts = !showFilteredPosts; readerMenuExpanded = false })
-                        DropdownMenuItem(text = { Text(if (bookmarked) "Убрать из закладок" else "Добавить в закладки") }, onClick = {
+                        ModernDropdownMenuItem(text = { Text(if (showFilteredPosts) "Скрыть посты по фильтрам" else "Показывать скрытые фильтрами") }, onClick = { showFilteredPosts = !showFilteredPosts; readerMenuExpanded = false })
+                        ModernDropdownMenuItem(text = { Text(if (bookmarked) "Убрать из закладок" else "Добавить в закладки") }, onClick = {
                             libraryStore.toggleBookmark(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}")
                             readerMenuExpanded = false
                         })
-                        DropdownMenuItem(text = { Text("Добавить в подборку") }, onClick = {
+                        ModernDropdownMenuItem(text = { Text("Добавить в подборку") }, onClick = {
                             readerMenuExpanded = false
                             collectionError = null
                             showCollectionPicker = true
                         })
                         val lastReadNumber = if (paranoia) 0 else library.readProgress[progressKey] ?: 0
-                        if (lastReadNumber > 0) DropdownMenuItem(text = { Text("К последнему прочитанному · №$lastReadNumber") }, onClick = {
+                        if (lastReadNumber > 0) ModernDropdownMenuItem(text = { Text("К последнему прочитанному · №$lastReadNumber") }, onClick = {
                             val index = visiblePosts.indexOfFirst { it.number >= lastReadNumber }
                             if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
                             readerMenuExpanded = false
                         })
-                        DropdownMenuItem(text = { Text("В начало") }, onClick = { if (state.posts.isNotEmpty()) scope.launch { listState.animateScrollToItem(0) }; readerMenuExpanded = false })
-                        DropdownMenuItem(text = { Text("К последнему посту") }, onClick = { if (visiblePosts.isNotEmpty()) scope.launch { listState.animateScrollToItem(visiblePosts.lastIndex) }; readerMenuExpanded = false })
+                        ModernDropdownMenuItem(text = { Text("В начало") }, onClick = { if (state.posts.isNotEmpty()) scope.launch { listState.animateScrollToItem(0) }; readerMenuExpanded = false })
+                        ModernDropdownMenuItem(text = { Text("К последнему посту") }, onClick = { if (visiblePosts.isNotEmpty()) scope.launch { listState.animateScrollToItem(visiblePosts.lastIndex) }; readerMenuExpanded = false })
                         HorizontalDivider()
-                        DropdownMenuItem(text = { Text(when { archivePreparing -> "Подготовка офлайн-копии…"; archiveJob?.error != null -> "Повторить загрузку"; archiveJob != null -> "Офлайн-копия загружается…"; offlineDownloadManager.isArchived(state.boardId, state.threadNumber) -> "Обновить офлайн-копию"; else -> "Скачать тред" }) }, enabled = !archivePreparing && (archiveJob == null || archiveJob.error != null), onClick = {
+                        ModernDropdownMenuItem(text = { Text(when { archivePreparing -> "Подготовка офлайн-копии…"; archiveJob?.error != null -> "Повторить загрузку"; archiveJob != null -> "Офлайн-копия загружается…"; offlineDownloadManager.isArchived(state.boardId, state.threadNumber) -> "Обновить офлайн-копию"; else -> "Скачать тред" }) }, enabled = !archivePreparing && (archiveJob == null || archiveJob.error != null), onClick = {
                             if (archiveJob?.error != null) offlineDownloadManager.retry(archiveJob.id)
                             else offlineDownloadManager.request(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject ?: "Тред №${state.threadNumber}")
                             readerMenuExpanded = false
@@ -401,17 +401,17 @@ fun ThreadReaderScreen(
                                 requestGallerySave(mediaItems)
                             }
                         )
-                        DropdownMenuItem(text = { Text("Копировать ссылку на тред") }, onClick = {
+                        ModernDropdownMenuItem(text = { Text("Копировать ссылку на тред") }, onClick = {
                             val url = PostWebLinkBuilder.url(state.boardId, state.threadNumber, state.threadNumber)
                             if (url != null) clipboard.setText(AnnotatedString(url))
                             readerMenuExpanded = false
                         })
-                        DropdownMenuItem(text = { Text("Открыть в браузере") }, onClick = {
+                        ModernDropdownMenuItem(text = { Text("Открыть в браузере") }, onClick = {
                             val url = PostWebLinkBuilder.url(state.boardId, state.threadNumber, state.threadNumber)
                             if (url != null) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                             readerMenuExpanded = false
                         })
-                        DropdownMenuItem(text = { Text("Поделиться ссылкой") }, onClick = {
+                        ModernDropdownMenuItem(text = { Text("Поделиться ссылкой") }, onClick = {
                             val url = PostWebLinkBuilder.url(state.boardId, state.threadNumber, state.threadNumber)
                             if (url != null) runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, url) }, "Поделиться ссылкой")) }
                             readerMenuExpanded = false
@@ -959,22 +959,22 @@ private fun PostCard(
                         Icon(Icons.Filled.MoreVert, contentDescription = "Действия с постом")
                     }
                     ModernDropdownMenu(expanded = postMenuExpanded, onDismissRequest = { postMenuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Ответить") }, onClick = {
+                        ModernDropdownMenuItem(text = { Text("Ответить") }, onClick = {
                             postMenuExpanded = false
                             onReply()
                         })
-                        DropdownMenuItem(text = { Text("Ответить с цитатой") }, onClick = {
+                        ModernDropdownMenuItem(text = { Text("Ответить с цитатой") }, onClick = {
                             postMenuExpanded = false
                             onReplyWithQuote()
                         })
-                        DropdownMenuItem(text = { Text("Копировать") }, onClick = {
+                        ModernDropdownMenuItem(text = { Text("Копировать") }, onClick = {
                             postMenuExpanded = false
                             clipboard.setText(AnnotatedString(
                                 listOf(post.subject, post.plainText).filter { it.isNotBlank() }.joinToString("\n")
                             ))
                         })
                         if (boardId.startsWith("4:") && post.plainText.isNotBlank()) {
-                            DropdownMenuItem(text = { Text("Перевести") }, onClick = {
+                            ModernDropdownMenuItem(text = { Text("Перевести") }, onClick = {
                                 postMenuExpanded = false
                                 val translateUrl = android.net.Uri.parse("https://translate.google.com/").buildUpon()
                                     .appendQueryParameter("sl", "auto")
@@ -991,7 +991,7 @@ private fun PostCard(
                             })
                         }
                         if (allowCopyLink && postLink != null) {
-                            DropdownMenuItem(text = { Text("Скопировать ссылку на пост") }, onClick = {
+                            ModernDropdownMenuItem(text = { Text("Скопировать ссылку на пост") }, onClick = {
                                 postMenuExpanded = false
                                 clipboard.setText(AnnotatedString(postLink))
                             })
@@ -1009,7 +1009,7 @@ private fun PostCard(
                             }
                         }
                         if (filtered) {
-                            DropdownMenuItem(text = { Text("Не скрывать этот пост") }, onClick = {
+                            ModernDropdownMenuItem(text = { Text("Не скрывать этот пост") }, onClick = {
                                 postMenuExpanded = false
                                 onAllowPost()
                             })

@@ -342,7 +342,7 @@ fun ThreadMediaViewer(
                                     searchMenu = false
                                     openReverseSearch(viewerContext, currentBoardId, current, google = true)
                                 })
-                                DropdownMenuItem(text = { Text("Найти похожее в Яндексе") }, onClick = {
+                                ModernDropdownMenuItem(text = { Text("Найти похожее в Яндексе") }, onClick = {
                                     searchMenu = false
                                     openReverseSearch(viewerContext, currentBoardId, current, google = false)
                                 })
@@ -361,8 +361,8 @@ fun ThreadMediaViewer(
                                 Icon(Icons.Filled.MoreVert, contentDescription = "Действия с файлом", tint = Color.White)
                             }
                         }
-                        DropdownMenu(expanded = actionsMenu, onDismissRequest = { actionsMenu = false }) {
-                            DropdownMenuItem(
+                        ModernDropdownMenu(expanded = actionsMenu, onDismissRequest = { actionsMenu = false }) {
+                            ModernDropdownMenuItem(
                                 text = { Text("Поделиться / в Файлы") },
                                 onClick = {
                                     actionsMenu = false
@@ -370,7 +370,7 @@ fun ThreadMediaViewer(
                                 }
                             )
                             if (current.file.kind in setOf(MediaKind.IMAGE, MediaKind.GIF, MediaKind.VIDEO, MediaKind.VLC)) {
-                                DropdownMenuItem(
+                                ModernDropdownMenuItem(
                                     text = { Text("Сохранить в галерею телефона") },
                                     onClick = {
                                         actionsMenu = false
@@ -972,9 +972,9 @@ private fun Media3PlayerPage(
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
-                        DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                        ModernDropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
                             listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { rate ->
-                                DropdownMenuItem(
+                                ModernDropdownMenuItem(
                                     text = { Text(rate.toString().removeSuffix(".0") + "×") },
                                     onClick = {
                                         playbackSpeed = rate

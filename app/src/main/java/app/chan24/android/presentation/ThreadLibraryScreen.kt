@@ -245,16 +245,16 @@ fun ThreadLibraryScreen(
                                     selectedBookmarkIds = visibleBookmarks.mapTo(mutableSetOf()) { it.id }
                                     folderMenuExpanded = false
                                 })
-                                DropdownMenuItem(text = { Text("Снять выделение") }, enabled = selectedBookmarkIds.isNotEmpty(), onClick = {
+                                ModernDropdownMenuItem(text = { Text("Снять выделение") }, enabled = selectedBookmarkIds.isNotEmpty(), onClick = {
                                     selectedBookmarkIds = emptySet(); folderMenuExpanded = false
                                 })
                                 HorizontalDivider()
-                                DropdownMenuItem(text = { Text("Без папки") }, onClick = {
+                                ModernDropdownMenuItem(text = { Text("Без папки") }, onClick = {
                                     store.assignBookmarks(selectedBookmarkIds, null)
                                     selectingBookmarks = false; selectedBookmarkIds = emptySet(); folderMenuExpanded = false
                                 })
                                 state.folders.forEach { folder ->
-                                    DropdownMenuItem(text = { Text("В папку: ${folder.name}") }, onClick = {
+                                    ModernDropdownMenuItem(text = { Text("В папку: ${folder.name}") }, onClick = {
                                         store.assignBookmarks(selectedBookmarkIds, folder.id)
                                         selectedFolder = folder.id
                                         selectingBookmarks = false; selectedBookmarkIds = emptySet(); folderMenuExpanded = false
@@ -263,7 +263,7 @@ fun ThreadLibraryScreen(
                                 if (threadCollections.isNotEmpty()) {
                                     HorizontalDivider()
                                     threadCollections.forEach { collection ->
-                                        DropdownMenuItem(
+                                        ModernDropdownMenuItem(
                                             text = { Text("В подборку: ${collection.name}") },
                                             enabled = selectedBookmarkIds.isNotEmpty(),
                                             onClick = {
@@ -279,7 +279,7 @@ fun ThreadLibraryScreen(
                                     }
                                 }
                                 HorizontalDivider()
-                                DropdownMenuItem(text = { Text("Удалить выбранные") }, enabled = selectedBookmarkIds.isNotEmpty(), onClick = {
+                                ModernDropdownMenuItem(text = { Text("Удалить выбранные") }, enabled = selectedBookmarkIds.isNotEmpty(), onClick = {
                                     confirmDeleteSelected = true; folderMenuExpanded = false
                                 })
                             }
@@ -290,38 +290,38 @@ fun ThreadLibraryScreen(
                             IconButton(onClick = { folderMenuExpanded = true }) {
                                 Icon(androidx.compose.material.icons.Icons.Filled.Folder, contentDescription = "Папки и подборки")
                             }
-                            DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
-                                DropdownMenuItem(text = { Text("Подборки") }, onClick = {
+                            ModernDropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
+                                ModernDropdownMenuItem(text = { Text("Подборки") }, onClick = {
                                     onOpenCollections()
                                     folderMenuExpanded = false
                                 })
                                 HorizontalDivider()
-                                DropdownMenuItem(text = { Text("Все закладки") }, onClick = {
+                                ModernDropdownMenuItem(text = { Text("Все закладки") }, onClick = {
                                     selectedFolder = "all"; folderMenuExpanded = false
                                 })
-                                DropdownMenuItem(text = { Text("Без папки") }, onClick = {
+                                ModernDropdownMenuItem(text = { Text("Без папки") }, onClick = {
                                     selectedFolder = "unfiled"; folderMenuExpanded = false
                                 })
                                 state.folders.forEach { folder ->
-                                    DropdownMenuItem(text = { Text(folder.name) }, onClick = {
+                                    ModernDropdownMenuItem(text = { Text(folder.name) }, onClick = {
                                         selectedFolder = folder.id; folderMenuExpanded = false
                                     })
                                 }
                                 HorizontalDivider()
-                                DropdownMenuItem(text = { Text("Создать папку") }, onClick = {
+                                ModernDropdownMenuItem(text = { Text("Создать папку") }, onClick = {
                                     newFolderName = ""
                                     showCreateFolder = true
                                     folderError = null
                                     folderMenuExpanded = false
                                 })
                                 state.folders.forEach { folder ->
-                                    DropdownMenuItem(text = { Text("Переименовать: ${folder.name}") }, onClick = {
+                                    ModernDropdownMenuItem(text = { Text("Переименовать: ${folder.name}") }, onClick = {
                                         folderToRename = folder
                                         renamedFolderName = folder.name
                                         folderError = null
                                         folderMenuExpanded = false
                                     })
-                                    DropdownMenuItem(text = { Text("Удалить папку: ${folder.name}") }, onClick = {
+                                    ModernDropdownMenuItem(text = { Text("Удалить папку: ${folder.name}") }, onClick = {
                                         pendingFolderDelete = folder.id; folderMenuExpanded = false
                                     })
                                 }
@@ -331,10 +331,10 @@ fun ThreadLibraryScreen(
                             IconButton(onClick = { sortMenuExpanded = true }) {
                                 Icon(androidx.compose.material.icons.Icons.Filled.Sort, contentDescription = "Сортировка")
                             }
-                            DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
+                            ModernDropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
                                 listOf("Недавно добавленные", "Сначала с новыми ответами", "По последней активности")
                                     .forEachIndexed { index, label ->
-                                        DropdownMenuItem(text = { Text(if (sortMode == index) "✓ $label" else label) }, onClick = {
+                                        ModernDropdownMenuItem(text = { Text(if (sortMode == index) "✓ $label" else label) }, onClick = {
                                             sortMode = index; sortMenuExpanded = false
                                         })
                                     }
@@ -716,12 +716,12 @@ private fun BookmarkRow(
             if (!selectionMode) {
                 Box {
                     TextButton(onClick = { menuExpanded = true }) { Text("Папка") }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Без папки") }, onClick = {
+                    ModernDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        ModernDropdownMenuItem(text = { Text("Без папки") }, onClick = {
                             onAssign(null); menuExpanded = false
                         })
                         folders.forEach { folder ->
-                            DropdownMenuItem(text = { Text(folder.name) }, onClick = {
+                            ModernDropdownMenuItem(text = { Text(folder.name) }, onClick = {
                                 onAssign(folder.id); menuExpanded = false
                             })
                         }
