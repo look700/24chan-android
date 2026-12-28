@@ -152,8 +152,8 @@ private fun LogPage(onBack: () -> Unit) {
         SubPageBar("Журнал", onBack) {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Действия") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Скопировать всё") }, onClick = {
+                ModernDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    ModernDropdownMenuItem(text = { Text("Скопировать всё") }, onClick = {
                         menu = false
                         clipboard.setText(AnnotatedString(AppLog.report("24chan Android ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")))
                         copied = true

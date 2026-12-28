@@ -67,9 +67,9 @@ fun MediaLibrarySettingsContent(onBack: () -> Unit) {
                         TextButton(onClick = { sectionMenu = true }) {
                             Text(visibleSections().firstOrNull { it.first == defaultSection }?.second ?: "Скачанные")
                         }
-                        DropdownMenu(expanded = sectionMenu, onDismissRequest = { sectionMenu = false }) {
+                        ModernDropdownMenu(expanded = sectionMenu, onDismissRequest = { sectionMenu = false }) {
                             visibleSections().forEach { (key, title) ->
-                                DropdownMenuItem(text = { Text(title) }, onClick = {
+                                ModernDropdownMenuItem(text = { Text(title) }, onClick = {
                                     defaultSection = key
                                     prefs.edit().putString("mediaLibraryDefaultSection", key).apply()
                                     sectionMenu = false

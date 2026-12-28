@@ -126,8 +126,8 @@ fun OfflineArchiveManagementScreen(
                 Spacer(Modifier.width(8.dp))
                 Box {
                     TextButton(onClick={boardMenu=true}) { Text(if(selectedBoard=="all") "Все доски" else "/$selectedBoard/") }
-                    DropdownMenu(expanded=boardMenu,onDismissRequest={boardMenu=false}) {
-                        DropdownMenuItem(text={Text("Все доски")},onClick={selectedBoard="all";boardMenu=false})
+                    ModernDropdownMenu(expanded=boardMenu,onDismissRequest={boardMenu=false}) {
+                        ModernDropdownMenuItem(text={Text("Все доски")},onClick={selectedBoard="all";boardMenu=false})
                         boards.forEach { board ->
                             DropdownMenuItem(text={Text("/"+board.removePrefix("4:")+"/"+if(board.startsWith("4:")) " · 4chan" else "")},
                                 onClick={selectedBoard=board;boardMenu=false})

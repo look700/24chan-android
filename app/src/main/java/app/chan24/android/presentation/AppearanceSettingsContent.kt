@@ -97,10 +97,10 @@ fun AppearanceSettingsContent() {
                         else -> "Как в стиле"
                     })
                 }
-                DropdownMenu(expanded = densityMenu, onDismissRequest = { densityMenu = false }) {
+                ModernDropdownMenu(expanded = densityMenu, onDismissRequest = { densityMenu = false }) {
                     listOf("styleDefault" to "Как задумано в стиле", "compact" to "Компактная",
                         "standard" to "Стандартная", "spacious" to "Свободная").forEach { (key, title) ->
-                        DropdownMenuItem(text = { Text(title) }, onClick = {
+                        ModernDropdownMenuItem(text = { Text(title) }, onClick = {
                             density = key; saveString("appearanceLayoutDensity", key); densityMenu = false
                         })
                     }

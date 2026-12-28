@@ -84,9 +84,9 @@ fun ContentFilterSettingsContent(boardLibraryStore: BoardLibraryStore) {
             Text("Искать в", Modifier.weight(1f))
             Box {
                 TextButton(onClick = { fieldMenu = true }) { Text(field.title) }
-                DropdownMenu(expanded = fieldMenu, onDismissRequest = { fieldMenu = false }) {
+                ModernDropdownMenu(expanded = fieldMenu, onDismissRequest = { fieldMenu = false }) {
                     ContentFilterField.entries.forEach { option ->
-                        DropdownMenuItem(text = { Text(option.title) }, onClick = {
+                        ModernDropdownMenuItem(text = { Text(option.title) }, onClick = {
                             field = option
                             fieldMenu = false
                         })
