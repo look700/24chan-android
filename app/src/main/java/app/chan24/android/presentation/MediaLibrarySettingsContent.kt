@@ -91,11 +91,11 @@ fun MediaLibrarySettingsContent(onBack: () -> Unit) {
                             else -> "Сначала новые"
                         })
                     }
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    ModernDropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                         listOf("newest" to "Сначала новые", "oldest" to "Сначала старые",
                             "largest" to "Сначала большие", "name" to "По имени", "source" to "По источнику")
                             .forEach { (key, title) ->
-                                DropdownMenuItem(text = { Text(title) }, onClick = {
+                                ModernDropdownMenuItem(text = { Text(title) }, onClick = {
                                     defaultSort = key
                                     prefs.edit().putString("mediaLibraryDefaultSort", key).apply()
                                     sortMenu = false

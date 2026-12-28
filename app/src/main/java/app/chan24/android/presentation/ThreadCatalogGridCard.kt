@@ -143,22 +143,22 @@ fun ThreadCatalogGridCard(
                     ) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Действия с тредом")
                     }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(
+                    ModernDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        ModernDropdownMenuItem(
                             text = { Text(if (bookmarked) "Убрать из закладок" else "В закладки") },
                             leadingIcon = {
                                 Icon(if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null)
                             },
                             onClick = { menuExpanded = false; onBookmark() }
                         )
-                        DropdownMenuItem(
+                        ModernDropdownMenuItem(
                             text = { Text(if (collapsed) "Развернуть тред" else "Свернуть тред") },
                             leadingIcon = {
                                 Icon(if (collapsed) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, null)
                             },
                             onClick = { menuExpanded = false; onToggleCollapsed() }
                         )
-                        DropdownMenuItem(
+                        ModernDropdownMenuItem(
                             text = {
                                 Text(
                                     when {
@@ -175,7 +175,7 @@ fun ThreadCatalogGridCard(
                             onClick = { menuExpanded = false; onDownload() }
                         )
                         HorizontalDivider()
-                        DropdownMenuItem(
+                        ModernDropdownMenuItem(
                             text = { Text("Скрыть тред") },
                             onClick = { menuExpanded = false; onHide() }
                         )

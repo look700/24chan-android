@@ -420,22 +420,22 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                         }
                                     }
                                 }
-                                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                    DropdownMenuItem(
+                                ModernDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                    ModernDropdownMenuItem(
                                         text = { Text(if (bookmarked) "Убрать из закладок" else "Добавить в закладки") },
                                         onClick = { libraryStore.toggleBookmark(boardId, thread.id, thread.title); menuExpanded = false }
                                     )
-                                    DropdownMenuItem(
+                                    ModernDropdownMenuItem(
                                         text = { Text(if (downloaded) "Обновить офлайн-копию" else "Скачать тред") },
                                         enabled = !preparing && !downloading,
                                         onClick = { offlineDownloadManager.request(boardId, thread.id, thread.title); menuExpanded = false }
                                     )
-                                    DropdownMenuItem(
+                                    ModernDropdownMenuItem(
                                         text = { Text(if (isCollapsed) "Развернуть тред" else "Свернуть тред") },
                                         onClick = { contentFilterStore.toggleCollapsedThread(boardId, thread.id); menuExpanded = false }
                                     )
                                     HorizontalDivider()
-                                    DropdownMenuItem(
+                                    ModernDropdownMenuItem(
                                         text = { Text("Скрыть тред", color = MaterialTheme.colorScheme.error) },
                                         onClick = { contentFilterStore.hideThread(boardId, thread.id); menuExpanded = false }
                                     )
