@@ -201,6 +201,7 @@ fun CombinedCatalogScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CombinedCatalogFeed(
     catalog: BoardThreadCatalog,
