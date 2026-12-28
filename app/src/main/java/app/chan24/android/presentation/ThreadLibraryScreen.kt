@@ -64,6 +64,7 @@ fun ThreadLibraryScreen(
     }
     var section by rememberSaveable { mutableStateOf(if (initialSection == "HISTORY") ThreadLibrarySection.HISTORY else ThreadLibrarySection.BOOKMARKS) }
     var search by rememberSaveable { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var historySubsection by rememberSaveable { mutableStateOf(HistorySubsection.HISTORY) }
     var pendingHistoryClear by remember { mutableStateOf<HistorySubsection?>(null) }
     var selectedFolder by rememberSaveable { mutableStateOf("all") }
@@ -224,28 +225,13 @@ fun ThreadLibraryScreen(
     Scaffold(topBar = {
         TopAppBar(
             title = {
-                Column {
-                    Text(if (showSectionTabs) "Треды" else "История", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        when (section) {
-                            ThreadLibrarySection.BOOKMARKS -> "Закладки · ${state.bookmarks.size}"
-                            ThreadLibrarySection.DOWNLOADED -> "Скачанные треды · $archiveCount"
-                            ThreadLibrarySection.HISTORY -> when (historySubsection) {
-                                HistorySubsection.HISTORY -> "История · ${state.history.size}"
-                                HistorySubsection.MY_POSTS -> "Мои посты · ${myPostsState.entries.size}"
-                                HistorySubsection.REPLIES -> "Ответы · ${myPostsState.replies.size}"
-                            }
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(if (showSectionTabs) "Треды" else "История", fontWeight = FontWeight.SemiBold)
             },
             navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
             actions = {
                 if (section == ThreadLibrarySection.BOOKMARKS) {
                     if (!selectingBookmarks) {
-                        TextButton(onClick = onOpenCollections) { Text("Подборки") }
+                        // Collections are available from the folders menu to keep the toolbar compact.
                     }
                     if (selectingBookmarks) {
                         Box {
@@ -297,8 +283,15 @@ fun ThreadLibraryScreen(
                         TextButton(onClick = { selectingBookmarks = false; selectedBookmarkIds = emptySet() }) { Text("Готово") }
                     } else {
                         Box {
-                            TextButton(onClick = { folderMenuExpanded = true }) { Text("Папки") }
+                            IconButton(onClick = { folderMenuExpanded = true }) {
+                                Icon(androidx.compose.material.icons.Icons.Filled.Folder, contentDescription = "Папки и подборки")
+                            }
                             DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
+                                DropdownMenuItem(text = { Text("Подборки") }, onClick = {
+                                    onOpenCollections()
+                                    folderMenuExpanded = false
+                                })
+                                HorizontalDivider()
                                 DropdownMenuItem(text = { Text("Все закладки") }, onClick = {
                                     selectedFolder = "all"; folderMenuExpanded = false
                                 })
@@ -331,7 +324,9 @@ fun ThreadLibraryScreen(
                             }
                         }
                         Box {
-                            TextButton(onClick = { sortMenuExpanded = true }) { Text("Сортировка") }
+                            IconButton(onClick = { sortMenuExpanded = true }) {
+                                Icon(androidx.compose.material.icons.Icons.Filled.Sort, contentDescription = "Сортировка")
+                            }
                             DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
                                 listOf("Недавно добавленные", "Сначала с новыми ответами", "По последней активности")
                                     .forEachIndexed { index, label ->
@@ -341,10 +336,18 @@ fun ThreadLibraryScreen(
                                     }
                             }
                         }
-                        TextButton(onClick = { selectingBookmarks = true; selectedBookmarkIds = emptySet() },
-                            enabled = state.bookmarks.isNotEmpty()) { Text("Выбрать") }
-                        TextButton(onClick = { confirmClearBookmarks = true },
-                            enabled = state.bookmarks.isNotEmpty()) { Text("Очистить") }
+                        IconButton(
+                            onClick = { selectingBookmarks = true; selectedBookmarkIds = emptySet() },
+                            enabled = state.bookmarks.isNotEmpty()
+                        ) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.CheckBox, contentDescription = "Выбрать закладки")
+                        }
+                        IconButton(
+                            onClick = { confirmClearBookmarks = true },
+                            enabled = state.bookmarks.isNotEmpty()
+                        ) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.Delete, contentDescription = "Очистить закладки")
+                        }
                     }
                 } else if (section == ThreadLibrarySection.HISTORY) {
                     val canClear = when (historySubsection) {
@@ -352,10 +355,24 @@ fun ThreadLibraryScreen(
                         HistorySubsection.MY_POSTS -> myPostsState.entries.isNotEmpty()
                         HistorySubsection.REPLIES -> myPostsState.replies.isNotEmpty()
                     }
-                    TextButton(onClick = {
+                    IconButton(onClick = {
                         if (historySubsection == HistorySubsection.HISTORY) store.clearHistory()
                         else pendingHistoryClear = historySubsection
-                    }, enabled = canClear) { Text("Очистить") }
+                    }, enabled = canClear) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.Delete, contentDescription = "Очистить")
+                    }
+                }
+                if (showSectionTabs || section == ThreadLibrarySection.HISTORY) {
+                    IconButton(onClick = {
+                        searchExpanded = !searchExpanded
+                        if (!searchExpanded) search = ""
+                    }) {
+                        Icon(
+                            if (searchExpanded) androidx.compose.material.icons.Icons.Filled.Close
+                            else androidx.compose.material.icons.Icons.Filled.Search,
+                            contentDescription = "Поиск"
+                        )
+                    }
                 }
             }
         )
@@ -376,57 +393,47 @@ fun ThreadLibraryScreen(
                     }
                 }
             }
-            if (showSectionTabs && showBookmarksSection && showDownloadedSection) TabRow(
-                selectedTabIndex = if (section == ThreadLibrarySection.BOOKMARKS) 0 else 1,
-            ) {
-                Tab(
-                    selected = section == ThreadLibrarySection.BOOKMARKS,
-                    onClick = { section = ThreadLibrarySection.BOOKMARKS },
-                    text = { Text("Закладки") }
-                )
-                Tab(
-                    selected = section == ThreadLibrarySection.DOWNLOADED,
-                    onClick = { section = ThreadLibrarySection.DOWNLOADED },
-                    text = { Text("Скачанные") }
-                )
-            }
-            if (showSectionTabs || section == ThreadLibrarySection.HISTORY) OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                singleLine = true,
-                label = { Text(when (section) {
-                    ThreadLibrarySection.BOOKMARKS -> "Поиск по закладкам"
-                    ThreadLibrarySection.DOWNLOADED -> "Поиск по скачанным тредам"
-                    ThreadLibrarySection.HISTORY -> when (historySubsection) {
-                        HistorySubsection.HISTORY -> "Поиск по истории"
-                        HistorySubsection.MY_POSTS -> "Поиск по своим постам"
-                        HistorySubsection.REPLIES -> "Поиск по ответам"
-                    }
-                }) }
-            )
-            if (section == ThreadLibrarySection.BOOKMARKS) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            if (showSectionTabs && showBookmarksSection && showDownloadedSection) {
+                SingleChoiceSegmentedButtonRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
-                    FilterChip(selectedFolder == "all", { selectedFolder = "all" }, label = { Text("Все") })
-                    FilterChip(selectedFolder == "unfiled", { selectedFolder = "unfiled" }, label = { Text("Без папки") })
+                    SegmentedButton(
+                        selected = section == ThreadLibrarySection.BOOKMARKS,
+                        onClick = { section = ThreadLibrarySection.BOOKMARKS; search = ""; searchExpanded = false },
+                        shape = SegmentedButtonDefaults.itemShape(0, 2),
+                        label = { Text("Закладки") }
+                    )
+                    SegmentedButton(
+                        selected = section == ThreadLibrarySection.DOWNLOADED,
+                        onClick = { section = ThreadLibrarySection.DOWNLOADED; search = ""; searchExpanded = false },
+                        shape = SegmentedButtonDefaults.itemShape(1, 2),
+                        label = { Text("Скачанные") }
+                    )
                 }
-                if (state.folders.isNotEmpty()) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        state.folders.forEach { folder ->
-                            FilterChip(
-                                selected = selectedFolder == folder.id,
-                                onClick = { selectedFolder = folder.id },
-                                label = { Text(folder.name) }
-                            )
+            }
+            if (searchExpanded && (showSectionTabs || section == ThreadLibrarySection.HISTORY)) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).height(52.dp),
+                    singleLine = true,
+                    placeholder = { Text(when (section) {
+                        ThreadLibrarySection.BOOKMARKS -> "Поиск по закладкам"
+                        ThreadLibrarySection.DOWNLOADED -> "Поиск по скачанным тредам"
+                        ThreadLibrarySection.HISTORY -> when (historySubsection) {
+                            HistorySubsection.HISTORY -> "Поиск по истории"
+                            HistorySubsection.MY_POSTS -> "Поиск по своим постам"
+                            HistorySubsection.REPLIES -> "Поиск по ответам"
+                        }
+                    }) },
+                    trailingIcon = {
+                        IconButton(onClick = { search = ""; searchExpanded = false }) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = "Закрыть поиск")
                         }
                     }
-                }
+                )
+            }
+            if (section == ThreadLibrarySection.BOOKMARKS) {
                 PullToRefreshBox(
                     isRefreshing = refreshing,
                     onRefresh = { refreshScope.launch { checkBookmarks(force = true) } },
