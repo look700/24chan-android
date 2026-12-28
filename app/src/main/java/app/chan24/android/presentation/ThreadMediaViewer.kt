@@ -90,7 +90,10 @@ import kotlin.math.abs
 
 data class ThreadMediaItem(
     val postNumber: Int,
-    val file: MediaAttachment
+    val file: MediaAttachment,
+    val sourceBoardId: String? = null,
+    val sourceThreadNumber: Int? = null,
+    val sourceThreadTitle: String? = null
 )
 
 @androidx.media3.common.util.UnstableApi
@@ -106,12 +109,14 @@ fun ThreadMediaViewer(
     allowSave: Boolean = true,
     allowPrefetch: Boolean = true,
     onDismiss: () -> Unit,
-    onOpenPost: ((Int) -> Unit)? = null
+    onOpenPost: ((Int) -> Unit)? = null,
+    onOpenMediaPost: ((ThreadMediaItem) -> Unit)? = null
 ) {
     if (items.isEmpty()) return
     val safeInitial = initialIndex.coerceIn(items.indices)
     val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { items.size })
     val current = items.getOrNull(pagerState.currentPage)
+    val currentBoardId = current?.sourceBoardId ?: boardId
     val scope = rememberCoroutineScope()
     var savingPath by remember { mutableStateOf<String?>(null) }
     var actionStatus by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -124,7 +129,7 @@ fun ThreadMediaViewer(
         scope.launch {
             gallerySavingPath = target.file.path
             try {
-                saveMediaToGallery(context, boardId, target, repository)
+                saveMediaToGallery(context, target.sourceBoardId ?: boardId, target, repository)
                 actionStatus = target.file.path to "Сохранено в галерею"
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -161,7 +166,7 @@ fun ThreadMediaViewer(
         scope.launch {
             sharingPath = target.file.path
             try {
-                val (uri, mimeType) = prepareMediaShare(context, boardId, target, repository)
+                val (uri, mimeType) = prepareMediaShare(context, target.sourceBoardId ?: boardId, target, repository)
                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                     type = mimeType
                     putExtra(Intent.EXTRA_STREAM, uri)
@@ -288,7 +293,9 @@ fun ThreadMediaViewer(
                                         savingPath = activeItem.file.path
                                         try {
                                             val didSave = savedMediaStore.save(
-                                                boardId, threadNumber, threadTitle,
+                                                activeItem.sourceBoardId ?: boardId,
+                                                activeItem.sourceThreadNumber ?: threadNumber,
+                                                activeItem.sourceThreadTitle ?: threadTitle,
                                                 activeItem.postNumber, activeItem.file, repository
                                             )
                                             actionStatus = activeItem.file.path to if (didSave) "Добавлено в медиатеку" else "Уже сохранено в медиатеку"
@@ -306,10 +313,10 @@ fun ThreadMediaViewer(
                                 else Icon(Icons.Filled.Download, contentDescription = "Сохранить в медиатеку", tint = Color.White)
                             }
                         }
-                        onOpenPost?.let { openPost ->
+                        if (onOpenMediaPost != null || onOpenPost != null) {
                             IconButton(onClick = {
                                 onDismiss()
-                                openPost(activeItem.postNumber)
+                                onOpenMediaPost?.invoke(activeItem) ?: onOpenPost?.invoke(activeItem.postNumber)
                             }) {
                                 Icon(Icons.Filled.Reply, contentDescription = "Перейти к посту", tint = Color.White)
                             }
@@ -324,11 +331,11 @@ fun ThreadMediaViewer(
                             ModernDropdownMenu(expanded = searchMenu, onDismissRequest = { searchMenu = false }) {
                                 ModernDropdownMenuItem(text = { Text("Найти похожее в Google") }, onClick = {
                                     searchMenu = false
-                                    openReverseSearch(viewerContext, boardId, current, google = true)
+                                    openReverseSearch(viewerContext, currentBoardId, current, google = true)
                                 })
                                 DropdownMenuItem(text = { Text("Найти похожее в Яндексе") }, onClick = {
                                     searchMenu = false
-                                    openReverseSearch(viewerContext, boardId, current, google = false)
+                                    openReverseSearch(viewerContext, currentBoardId, current, google = false)
                                 })
                             }
                         }
@@ -373,7 +380,7 @@ fun ThreadMediaViewer(
                     key = { index -> items[index].postNumber.toString() + ":" + items[index].file.path }
                 ) { page ->
                     MediaViewerPage(
-                        boardId,
+                        items[page].sourceBoardId ?: boardId,
                         items[page],
                         repository,
                         active = pagerState.currentPage == page,

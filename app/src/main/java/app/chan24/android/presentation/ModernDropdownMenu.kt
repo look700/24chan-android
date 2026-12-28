@@ -27,8 +27,8 @@ fun ModernDropdownMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = Modifier.widthIn(min = 196.dp, max = 312.dp).heightIn(max = 440.dp),
-        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.widthIn(min = 184.dp, max = 288.dp).heightIn(max = 400.dp),
+        shape = RoundedCornerShape(14.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 2.dp,
         shadowElevation = 10.dp,
@@ -49,11 +49,11 @@ fun ModernDropdownMenuItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 42.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .defaultMinSize(minHeight = 38.dp)
+            .clip(RoundedCornerShape(9.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .graphicsLayer { alpha = if (enabled) 1f else 0.58f }
-            .padding(horizontal = 13.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (leadingIcon != null) {

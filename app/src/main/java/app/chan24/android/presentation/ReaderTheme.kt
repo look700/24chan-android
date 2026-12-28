@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 
 enum class ReaderStyle(val title: String, val subtitle: String) {
@@ -228,7 +229,22 @@ fun ReaderTheme(content: @Composable () -> Unit) {
     val radius = if (style == ReaderStyle.DVACH || style == ReaderStyle.FOUR_CHAN) 0.dp else palette(style, dark).radius.dp
     val fontStep = prefs.getInt("fontStep", 2).coerceIn(0, 6)
     val uiScale = 1f + (fontStep - 2) * 0.04f
-    val base = Typography()
+    val defaults = Typography()
+    // App chrome is intentionally denser; post text remains controlled by postFontSize.
+    val base = defaults.copy(
+        headlineLarge = defaults.headlineLarge.copy(fontSize = 24.sp, lineHeight = 30.sp),
+        headlineMedium = defaults.headlineMedium.copy(fontSize = 22.sp, lineHeight = 28.sp),
+        headlineSmall = defaults.headlineSmall.copy(fontSize = 20.sp, lineHeight = 26.sp),
+        titleLarge = defaults.titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp),
+        titleMedium = defaults.titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp),
+        titleSmall = defaults.titleSmall.copy(fontSize = 14.sp, lineHeight = 20.sp),
+        bodyLarge = defaults.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp),
+        bodyMedium = defaults.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+        bodySmall = defaults.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
+        labelLarge = defaults.labelLarge.copy(fontSize = 13.sp, lineHeight = 18.sp),
+        labelMedium = defaults.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
+        labelSmall = defaults.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp)
+    )
     fun scaled(style: androidx.compose.ui.text.TextStyle) = style.copy(
         fontSize = style.fontSize * uiScale,
         lineHeight = style.lineHeight * uiScale,

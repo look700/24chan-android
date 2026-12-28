@@ -1,5 +1,10 @@
 package app.chan24.android.presentation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -117,29 +122,51 @@ fun BoxScope.FastScrollThumb(
 }
 
 
-/** Compact jump controls for long vertical lists and grids. */
+/** Small jump controls appear briefly while the user scrolls. */
 @Composable
-fun BoxScope.FastScrollArrows(listState: LazyListState, modifier: Modifier = Modifier) {
-    val scope = rememberCoroutineScope()
-    val canGoUp by remember { derivedStateOf { listState.canScrollBackward } }
-    val canGoDown by remember { derivedStateOf { listState.canScrollForward } }
-    if (canGoUp || canGoDown) {
+private fun BoxScope.FastScrollArrowControls(
+    canGoUp: Boolean,
+    canGoDown: Boolean,
+    isScrolling: Boolean,
+    modifier: Modifier,
+    onTop: () -> Unit,
+    onBottom: () -> Unit
+) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(isScrolling, canGoUp, canGoDown) {
+        if (isScrolling && (canGoUp || canGoDown)) {
+            visible = true
+        } else if (visible) {
+            delay(1_600)
+            visible = false
+        }
+    }
+    AnimatedVisibility(
+        visible = visible && (canGoUp || canGoDown),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).then(modifier),
+        enter = fadeIn() + scaleIn(initialScale = 0.92f),
+        exit = fadeOut() + scaleOut(targetScale = 0.92f)
+    ) {
         Surface(
-            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).then(modifier),
-            shape = CircleShape,
+            shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            tonalElevation = 3.dp,
+            tonalElevation = 2.dp,
             shadowElevation = 4.dp
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (canGoUp) IconButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Filled.ArrowUpward, contentDescription = "В начало списка")
+            Column(
+                modifier = Modifier.padding(2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (canGoUp) {
+                    IconButton(onClick = onTop, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.ArrowUpward, contentDescription = "В начало списка", modifier = Modifier.size(19.dp))
+                    }
                 }
-                if (canGoDown) IconButton(onClick = {
-                    scope.launch { listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
-                }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Filled.ArrowDownward, contentDescription = "В конец списка")
+                if (canGoDown) {
+                    IconButton(onClick = onBottom, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.ArrowDownward, contentDescription = "В конец списка", modifier = Modifier.size(19.dp))
+                    }
                 }
             }
         }
@@ -147,29 +174,39 @@ fun BoxScope.FastScrollArrows(listState: LazyListState, modifier: Modifier = Mod
 }
 
 @Composable
+fun BoxScope.FastScrollArrows(listState: LazyListState, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val canGoUp by remember { derivedStateOf { listState.canScrollBackward } }
+    val canGoDown by remember { derivedStateOf { listState.canScrollForward } }
+    FastScrollArrowControls(
+        canGoUp = canGoUp,
+        canGoDown = canGoDown,
+        isScrolling = listState.isScrollInProgress,
+        modifier = modifier,
+        onTop = { scope.launch { listState.animateScrollToItem(0) } },
+        onBottom = {
+            scope.launch {
+                listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+            }
+        }
+    )
+}
+
+@Composable
 fun BoxScope.FastScrollArrows(gridState: LazyGridState, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val canGoUp by remember { derivedStateOf { gridState.canScrollBackward } }
     val canGoDown by remember { derivedStateOf { gridState.canScrollForward } }
-    if (canGoUp || canGoDown) {
-        Surface(
-            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).then(modifier),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            tonalElevation = 3.dp,
-            shadowElevation = 4.dp
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (canGoUp) IconButton(onClick = { scope.launch { gridState.animateScrollToItem(0) } }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Filled.ArrowUpward, contentDescription = "В начало списка")
-                }
-                if (canGoDown) IconButton(onClick = {
-                    scope.launch { gridState.animateScrollToItem((gridState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
-                }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Filled.ArrowDownward, contentDescription = "В конец списка")
-                }
+    FastScrollArrowControls(
+        canGoUp = canGoUp,
+        canGoDown = canGoDown,
+        isScrolling = gridState.isScrollInProgress,
+        modifier = modifier,
+        onTop = { scope.launch { gridState.animateScrollToItem(0) } },
+        onBottom = {
+            scope.launch {
+                gridState.animateScrollToItem((gridState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
             }
         }
-    }
+    )
 }

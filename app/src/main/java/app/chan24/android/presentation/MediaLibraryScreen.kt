@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
@@ -55,7 +56,8 @@ import kotlinx.coroutines.withContext
 
 private data class SelectedMedia(
     val boardId: String,
-    val item: ThreadMediaItem,
+    val items: List<ThreadMediaItem>,
+    val initialIndex: Int,
     val threadNumber: Int,
     val threadTitle: String
 )
@@ -181,6 +183,9 @@ fun MediaLibraryScreen(
     var selectedDetails by remember { mutableStateOf<MediaLibraryDetails?>(null) }
     var pendingRemoval by remember { mutableStateOf<SavedMediaEntry?>(null) }
     val scope = rememberCoroutineScope()
+    val savedGridState = rememberLazyGridState()
+    val archiveGridState = rememberLazyGridState()
+    val cacheGridState = rememberLazyGridState()
 
      LaunchedEffect(settingsRevision) {
         val allowed = buildList {
@@ -556,7 +561,10 @@ fun MediaLibraryScreen(
                 "saved" -> if (visibleSaved.isEmpty()) {
                     EmptyMediaState(if (saved.isEmpty()) "Пока нет сохранённых файлов. Сохраняйте вложения прямо из постов." else "Ничего не найдено.")
                 } else {
-                    LazyVerticalGrid(columns = GridCells.Adaptive(minSize = gridSize.dp), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.fillMaxSize()) {
+                    LazyVerticalGrid(state = savedGridState, modifier = Modifier.fillMaxSize(),
+                        columns = GridCells.Adaptive(minSize = gridSize.dp), contentPadding = PaddingValues(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(visibleSaved, key = { it.id }) { item ->
                             MediaLibraryTile(
                                 thumbnail = File(item.localPath),
@@ -568,12 +576,22 @@ fun MediaLibraryScreen(
                                 source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()}",
                                 onOpen = {
+                                    val viewerItems = visibleSaved.map { entry ->
+                                        ThreadMediaItem(
+                                            postNumber = entry.postNumber,
+                                            file = MediaAttachment(
+                                                path = entry.path, name = entry.name, sizeKb = entry.sizeKb,
+                                                width = entry.width, height = entry.height
+                                            ),
+                                            sourceBoardId = entry.boardId,
+                                            sourceThreadNumber = entry.threadNumber,
+                                            sourceThreadTitle = entry.threadTitle
+                                        )
+                                    }
                                     selectedMedia = SelectedMedia(
                                         boardId = item.boardId,
-                                        item = ThreadMediaItem(item.postNumber, MediaAttachment(
-                                            path = item.path, name = item.name, sizeKb = item.sizeKb,
-                                            width = item.width, height = item.height
-                                        )),
+                                        items = viewerItems,
+                                        initialIndex = visibleSaved.indexOfFirst { it.id == item.id }.coerceAtLeast(0),
                                         threadNumber = item.threadNumber,
                                         threadTitle = item.threadTitle
                                     )
@@ -596,6 +614,8 @@ fun MediaLibraryScreen(
                             )
                         }
                     }
+                    FastScrollArrows(savedGridState)
+                    }
                 }
                 "downloaded" -> when {
                     archiveScanning -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -608,7 +628,10 @@ fun MediaLibraryScreen(
                         if (archivedMedia.isEmpty()) "В сохранённых тредах пока нет доступных оригиналов вложений."
                         else "По запросу ничего не найдено."
                     )
-                    else -> LazyVerticalGrid(columns = GridCells.Adaptive(minSize = gridSize.dp), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    else -> Box(Modifier.fillMaxSize()) {
+                        LazyVerticalGrid(state = archiveGridState, modifier = Modifier.fillMaxSize(),
+                            columns = GridCells.Adaptive(minSize = gridSize.dp), contentPadding = PaddingValues(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(visibleArchived, key = { it.id }) { item ->
                             MediaLibraryTile(
                                 thumbnail = item.localFilePath?.let(::File),
@@ -621,11 +644,27 @@ fun MediaLibraryScreen(
                                     if (item.sources.size > 1) " · ещё ${item.sources.size - 1}" else "",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · офлайн-оригинал",
                                 onOpen = {
+                                    val source = item.primarySource
+                                    val viewerItems = visibleArchived.mapNotNull { row ->
+                                        val origin = row.sources.firstOrNull {
+                                            it.boardId == source.boardId && it.threadNumber == source.threadNumber
+                                        } ?: return@mapNotNull null
+                                        ThreadMediaItem(
+                                            postNumber = origin.postNumber,
+                                            file = MediaAttachment(path = row.path, name = row.name, sizeKb = row.sizeKb),
+                                            sourceBoardId = origin.boardId,
+                                            sourceThreadNumber = origin.threadNumber,
+                                            sourceThreadTitle = origin.threadTitle
+                                        )
+                                    }
                                     selectedMedia = SelectedMedia(
-                                        boardId = item.boardId,
-                                        item = ThreadMediaItem(item.postNumber, MediaAttachment(path = item.path, name = item.name, sizeKb = item.sizeKb)),
-                                        threadNumber = item.threadNumber,
-                                        threadTitle = item.threadTitle
+                                        boardId = source.boardId,
+                                        items = viewerItems,
+                                        initialIndex = viewerItems.indexOfFirst {
+                                            it.file.path == item.path && it.postNumber == source.postNumber
+                                        }.coerceAtLeast(0),
+                                        threadNumber = source.threadNumber,
+                                        threadTitle = source.threadTitle
                                     )
                                 },
                                 trailing = {
@@ -641,6 +680,8 @@ fun MediaLibraryScreen(
                                 }
                             )
                         }
+                    }
+                    FastScrollArrows(archiveGridState)
                     }
                 }
                 "cache" -> when {
@@ -654,7 +695,10 @@ fun MediaLibraryScreen(
                         if (cachedMedia.isEmpty()) "В кэше пока нет оригиналов из известных закладок и истории. Миниатюры не считаются оригиналами."
                         else "По запросу ничего не найдено."
                     )
-                    else -> LazyVerticalGrid(columns = GridCells.Adaptive(minSize = gridSize.dp), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    else -> Box(Modifier.fillMaxSize()) {
+                        LazyVerticalGrid(state = cacheGridState, modifier = Modifier.fillMaxSize(),
+                            columns = GridCells.Adaptive(minSize = gridSize.dp), contentPadding = PaddingValues(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(visibleCache, key = { it.id }) { item ->
                             MediaLibraryTile(
                                 thumbnail = item.localFilePath?.let(::File),
@@ -667,11 +711,27 @@ fun MediaLibraryScreen(
                                     if (item.sources.size > 1) " · ещё ${item.sources.size - 1}" else "",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()} · локальный оригинал",
                                 onOpen = {
+                                    val source = item.primarySource
+                                    val viewerItems = visibleCache.mapNotNull { row ->
+                                        val origin = row.sources.firstOrNull {
+                                            it.boardId == source.boardId && it.threadNumber == source.threadNumber
+                                        } ?: return@mapNotNull null
+                                        ThreadMediaItem(
+                                            postNumber = origin.postNumber,
+                                            file = MediaAttachment(path = row.path, name = row.name, sizeKb = row.sizeKb),
+                                            sourceBoardId = origin.boardId,
+                                            sourceThreadNumber = origin.threadNumber,
+                                            sourceThreadTitle = origin.threadTitle
+                                        )
+                                    }
                                     selectedMedia = SelectedMedia(
-                                        boardId = item.boardId,
-                                        item = ThreadMediaItem(item.postNumber, MediaAttachment(path = item.path, name = item.name, sizeKb = item.sizeKb)),
-                                        threadNumber = item.threadNumber,
-                                        threadTitle = item.threadTitle
+                                        boardId = source.boardId,
+                                        items = viewerItems,
+                                        initialIndex = viewerItems.indexOfFirst {
+                                            it.file.path == item.path && it.postNumber == source.postNumber
+                                        }.coerceAtLeast(0),
+                                        threadNumber = source.threadNumber,
+                                        threadTitle = source.threadTitle
                                     )
                                 },
                                 trailing = {
@@ -687,6 +747,8 @@ fun MediaLibraryScreen(
                                 }
                             )
                         }
+                    }
+                    FastScrollArrows(cacheGridState)
                     }
                 }
 
@@ -740,8 +802,8 @@ fun MediaLibraryScreen(
 
         selectedMedia?.let { selected ->
             ThreadMediaViewer(
-                items = listOf(selected.item),
-                initialIndex = 0,
+                items = selected.items,
+                initialIndex = selected.initialIndex,
                 boardId = selected.boardId,
                 repository = mediaRepository,
                 savedMediaStore = store,
@@ -750,9 +812,14 @@ fun MediaLibraryScreen(
                 allowSave = false,
                 allowPrefetch = !paranoia,
                 onDismiss = { selectedMedia = null },
-                onOpenPost = { postNumber ->
+                onOpenMediaPost = { media ->
                     selectedMedia = null
-                    onOpenPost(selected.boardId, selected.threadNumber, postNumber, selected.threadTitle)
+                    onOpenPost(
+                        media.sourceBoardId ?: selected.boardId,
+                        media.sourceThreadNumber ?: selected.threadNumber,
+                        media.postNumber,
+                        media.sourceThreadTitle ?: selected.threadTitle
+                    )
                 }
             )
         }
