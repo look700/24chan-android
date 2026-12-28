@@ -22,6 +22,7 @@ import java.io.File
 import java.io.IOException
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -35,6 +36,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Reply
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
@@ -69,6 +72,8 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.AspectRatioFrameLayout
+import android.view.TextureView
 import coil3.compose.AsyncImage
 import app.chan24.android.data.MediaRepository
 import app.chan24.android.data.SavedMediaStore
@@ -78,6 +83,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 data class ThreadMediaItem(
@@ -379,17 +385,14 @@ fun ThreadMediaViewer(
                         }
                     )
                 }
-                Text(
-                    actionStatus?.takeIf { it.first == current?.file?.path }?.second ?: when (current?.file?.kind) {
-                        MediaKind.VIDEO, MediaKind.VLC -> "Нажмите ▶ для воспроизведения"
-                        MediaKind.AUDIO -> "Аудиоплеер"
-                        else -> "Свайп влево или вправо — следующее фото · вниз — закрыть"
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    color = Color.LightGray,
-                    style = MaterialTheme.typography.labelSmall
-                )
+                actionStatus?.takeIf { it.first == current?.file?.path }?.let { status ->
+                    Text(
+                        status.second,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
+                        color = Color.LightGray,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
             }
         }
     }
@@ -627,6 +630,13 @@ private fun Media3PlayerPage(
     }
     var retry by remember(item.file.path) { mutableIntStateOf(0) }
     var playbackError by remember(item.file.path) { mutableStateOf(false) }
+    var playbackState by remember(item.file.path) { mutableIntStateOf(Player.STATE_IDLE) }
+    var isPlaying by remember(item.file.path) { mutableStateOf(false) }
+    var positionMs by remember(item.file.path) { mutableLongStateOf(0L) }
+    var durationMs by remember(item.file.path) { mutableLongStateOf(0L) }
+    var isSeeking by remember(item.file.path) { mutableStateOf(false) }
+    var seekFraction by remember(item.file.path) { mutableFloatStateOf(0f) }
+
     // Resume position for long videos (iOS PlaybackMemory: >= 60 s, off in paranoia mode).
     val memory = remember { context.getSharedPreferences("playback-memory", android.content.Context.MODE_PRIVATE) }
     val memoryKey = "$boardId/${item.file.path}"
@@ -647,17 +657,28 @@ private fun Media3PlayerPage(
                     true
                 )
                 .build().apply {
-                setMediaItem(MediaItem.fromUri(uri))
-                volume = if (effectiveMuted) 0f else 1f
-                setPlaybackParameters(PlaybackParameters(playbackSpeed))
-                // iOS starts playback as soon as the video page becomes active.
-                if (!paranoiaMode) {
-                    val saved = memory.getLong(memoryKey, 0L)
-                    if (saved > 0L) seekTo(saved)
+                    setMediaItem(MediaItem.fromUri(uri))
+                    volume = if (effectiveMuted) 0f else 1f
+                    setPlaybackParameters(PlaybackParameters(playbackSpeed))
+                    if (!paranoiaMode) {
+                        val saved = memory.getLong(memoryKey, 0L)
+                        if (saved > 0L) seekTo(saved)
+                    }
+                    playWhenReady = !inline
+                    prepare()
                 }
-                playWhenReady = !inline
-                prepare()
-            }
+        }
+    }
+
+    LaunchedEffect(exoPlayer) {
+        val player = exoPlayer ?: return@LaunchedEffect
+        while (true) {
+            val duration = player.duration
+            durationMs = if (duration > 0L) duration else 0L
+            if (!isSeeking) positionMs = player.currentPosition.coerceAtLeast(0L)
+            playbackState = player.playbackState
+            isPlaying = player.isPlaying
+            delay(200)
         }
     }
 
@@ -693,29 +714,20 @@ private fun Media3PlayerPage(
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            if (item.file.kind == MediaKind.AUDIO) "Аудиоплеер" else "Видеоплеер",
-            color = Color.White,
-            style = MaterialTheme.typography.titleMedium
-        )
-        Spacer(Modifier.height(12.dp))
-        if (uri == null) {
-            Text("Не удалось разрешить безопасный адрес файла.", color = Color.White)
-        } else if (playbackError) {
-            Text(
-                "Не удалось воспроизвести файл. Формат или кодек может не поддерживаться устройством.",
-                color = Color.White
-            )
-            OutlinedButton(onClick = { playbackError = false; retry++ }) {
-                Text("Повторить", color = Color.White)
-            }
-        } else if (exoPlayer != null) {
-            if (inline) {
+    if (inline) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (uri == null) {
+                Text("Не удалось разрешить безопасный адрес файла.", color = Color.White)
+            } else if (playbackError) {
+                Text("Не удалось воспроизвести файл. Формат или кодек может не поддерживаться устройством.", color = Color.White)
+                OutlinedButton(onClick = { playbackError = false; retry++ }) {
+                    Text("Повторить", color = Color.White)
+                }
+            } else if (exoPlayer != null) {
                 Box(Modifier.fillMaxWidth().height(220.dp)) {
                     AndroidView(
                         factory = { viewContext ->
@@ -747,7 +759,7 @@ private fun Media3PlayerPage(
                         }
                         IconButton(
                             onClick = {
-                                exoPlayer?.pause()
+                                exoPlayer.pause()
                                 onOpenFullScreen()
                             },
                             modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape)
@@ -756,36 +768,170 @@ private fun Media3PlayerPage(
                         }
                     }
                 }
-            } else {
-                AndroidView(
-                    factory = { viewContext ->
-                        PlayerView(viewContext).apply {
-                            useController = true
-                            player = exoPlayer
-                        }
-                    },
-                    update = { it.player = exoPlayer },
-                    modifier = Modifier.fillMaxWidth().height(
-                        if (item.file.kind == MediaKind.AUDIO) 150.dp else 280.dp
-                    )
+            }
+        }
+        return
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (uri == null) {
+            Text(
+                "Не удалось разрешить безопасный адрес файла.",
+                color = Color.White,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        } else if (playbackError) {
+            Column(
+                Modifier.align(Alignment.Center).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    "Не удалось воспроизвести файл. Формат или кодек может не поддерживаться устройством.",
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                OutlinedButton(onClick = { playbackError = false; retry++ }) {
+                    Text("Повторить", color = Color.White)
+                }
+            }
+        } else if (exoPlayer != null) {
+            AndroidView(
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        setVideoTextureView(TextureView(viewContext))
+                        setShutterBackgroundColor(android.graphics.Color.BLACK)
+                        setKeepContentOnPlayerReset(true)
+                        player = exoPlayer
+                    }
+                },
+                update = {
+                    it.player = exoPlayer
+                    it.useController = false
+                    it.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            if (item.file.kind == MediaKind.AUDIO) {
+                Text(
+                    "♫",
+                    modifier = Modifier.align(Alignment.Center),
+                    color = Color.White.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.displayLarge
                 )
             }
-            if (!inline) {
+            if (playbackState == Player.STATE_BUFFERING) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    color = Color.White,
+                    strokeWidth = 2.5.dp
+                )
+            }
+            if (!isPlaying || playbackState == Player.STATE_ENDED) {
+                IconButton(
+                    onClick = {
+                        if (playbackState == Player.STATE_ENDED) exoPlayer.seekTo(0L)
+                        exoPlayer.play()
+                    },
+                    modifier = Modifier.align(Alignment.Center).size(68.dp)
+                        .background(Color.Black.copy(alpha = 0.52f), CircleShape)
+                ) {
+                    Icon(
+                        Icons.Filled.PlayArrow,
+                        contentDescription = "Воспроизвести",
+                        tint = Color.White,
+                        modifier = Modifier.size(42.dp)
+                    )
+                }
+            }
+
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.90f))
+                        )
+                    )
+                    .padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = 12.dp)
+            ) {
+                val fraction = if (durationMs > 0L) {
+                    (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                } else 0f
+                Slider(
+                    value = if (isSeeking) seekFraction else fraction,
+                    onValueChange = {
+                        seekFraction = it
+                        isSeeking = true
+                    },
+                    onValueChangeFinished = {
+                        if (durationMs > 0L) {
+                            positionMs = (seekFraction * durationMs).toLong()
+                            exoPlayer.seekTo(positionMs)
+                        }
+                        isSeeking = false
+                    },
+                    enabled = durationMs > 0L,
+                    modifier = Modifier.fillMaxWidth().height(28.dp),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color.White,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.34f)
+                    )
+                )
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.Center,
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = {
-                        muteOverride = true
-                        muted = !effectiveMuted
-                        settings.edit().putBoolean("playerMuted", muted).apply()
-                    }) {
-                        Text(if (effectiveMuted) "Включить звук" else "Выключить звук", color = Color.White)
+                    Text(
+                        formatPlaybackTime(if (isSeeking) (seekFraction * durationMs).toLong() else positionMs),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Text(" / " + formatPlaybackTime(durationMs), color = Color.White.copy(alpha = 0.72f),
+                        style = MaterialTheme.typography.labelSmall)
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = {
+                            if (isPlaying) exoPlayer.pause() else {
+                                if (playbackState == Player.STATE_ENDED) exoPlayer.seekTo(0L)
+                                exoPlayer.play()
+                            }
+                        },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (isPlaying) "Пауза" else "Воспроизвести",
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            muteOverride = true
+                            muted = !effectiveMuted
+                            settings.edit().putBoolean("playerMuted", muted).apply()
+                        },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            if (effectiveMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                            contentDescription = if (effectiveMuted) "Включить звук" else "Выключить звук",
+                            tint = Color.White
+                        )
                     }
                     Box {
-                        TextButton(onClick = { speedMenu = true }) {
-                            Text(playbackSpeed.toString().removeSuffix(".0") + "×", color = Color.White)
+                        TextButton(
+                            onClick = { speedMenu = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                playbackSpeed.toString().removeSuffix(".0") + "×",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium
+                            )
                         }
                         DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
                             listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { rate ->
@@ -803,15 +949,14 @@ private fun Media3PlayerPage(
                 }
             }
         }
-        if (item.file.kind == MediaKind.VLC) {
-            Text(
-                "Поддержка контейнера и кодека зависит от версии Android и декодеров устройства.",
-                color = Color.LightGray,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(top = 12.dp)
-            )
-        }
     }
+}
+
+private fun formatPlaybackTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds / 1_000L).coerceAtLeast(0L)
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return "$minutes:${seconds.toString().padStart(2, '0')}"
 }
 
 @Composable

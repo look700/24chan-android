@@ -64,3 +64,11 @@ Remaining differences to close:
 6. Implement security, backup, storage-management completeness, help/about and final cross-screen regression tests.
 
 This audit is a working checklist, not a claim that the listed incomplete features have been implemented.
+
+
+## Thread gallery and media viewer recheck — 2026-12-28
+Reference: iOS `160ccac91f85fb07cd18bda5c07dc61ab8a2a3a6`.
+- iOS `ThreadGalleryView.swift` presents a thumbnail-only grid/list, with no filename captions below each item. Selecting media presents the fullscreen viewer without treating the gallery as dismissed navigation.
+- Android now uses bounded full-tile thumbnail rendering and consumes attachment poster URLs for video previews; the gallery remains composed beneath the viewer so swipe-down returns to it.
+- Android fullscreen video player now occupies the available pager area, preserves portrait aspect ratio with fit scaling, and uses custom minimal controls instead of Media3's built-in controller.
+- CI and manual device verification remain pending. Check video poster availability on both providers and confirm playback gestures/layout on a physical device.

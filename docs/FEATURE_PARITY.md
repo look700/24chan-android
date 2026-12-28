@@ -252,3 +252,12 @@ Status: [x] implemented in Android; [~] partial; [ ] not implemented. This is a 
 - [ ] Dependency/license and security review.
 - [ ] Release build, signing configuration, versioning, and CI artifact.
 - [ ] User-facing documentation and known limitations.
+
+
+## Thread media gallery and viewer — 2026-12-28
+Reference checked against iOS commit `160ccac91f85fb07cd18bda5c07dc61ab8a2a3a6` (`ThreadGalleryView.swift`, `ThreadView.swift`, `MediaViewer.swift`).
+- [x] Gallery cells use the available tile bounds; filenames and per-cell captions are removed.
+- [x] Video tiles render their server-provided thumbnail when present, with a play overlay.
+- [x] Opening a file keeps the gallery underneath; dismissing the media viewer returns to the gallery. Explicitly navigating to the source post closes the gallery.
+- [x] Fullscreen video uses the full pager area with fit scaling, including portrait aspect ratios; native legacy next/previous controls are disabled and playback controls are compact Compose overlays.
+- [~] CI and real-device validation are still required. Verify portrait/landscape playback, scrubbing, mute/speed, horizontal paging, and swipe-down dismissal.

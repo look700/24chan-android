@@ -56,3 +56,10 @@ catalog thumbnails grouped at the leading edge; collapse eye only for the Modern
 - Tightened paranoia cleanup: event logging, history/read/scroll writes and playback-memory persistence are suppressed while cleanup is pending; cleanup verifies directory deletion and clears saved playback positions. Corrected FAQ wording so recents privacy and screenshot blocking are described as separate Android controls.
 - The other-agent changes immediately preceding this work are in commits `91d637e` through `e10bc66`: media playback/zoom behavior, reader scroll and reply handling, catalog sort persistence, formatting controls, and saveable per-screen navigation state. Preserve these changes and keep comparing against current iOS source.
 - Collection, backup, storage, and privacy follow-up changes are awaiting a fresh CI verification. The previous run was cancelled while commits were still arriving; do not treat these latest changes as compiled or device-tested until CI runs and the owner verifies UI behavior on a phone.
+
+
+## Media gallery/viewer follow-up — 2026-12-28
+- Android thread gallery now fills its tile bounds, removes filename captions, and renders 2ch/4chan video poster thumbnails from the attachment thumbnail URL when available.
+- Opening media from the gallery now layers the viewer above the still-open gallery; swipe-down dismisses only the viewer. Navigating to the source post closes the gallery intentionally.
+- Fullscreen Media3 playback now uses the full available page area with fit scaling (portrait videos can use the full screen height), disables built-in previous/next controls, and uses compact play/pause, seek, mute and speed controls.
+- These changes are not CI-verified or device-tested yet; do not report UI parity until both checks are complete.

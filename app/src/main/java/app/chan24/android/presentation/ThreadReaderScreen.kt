@@ -707,7 +707,7 @@ fun ThreadReaderScreen(
             expanded = expandGallery && !disableMedia,
             repository = mediaRepository,
             savedMediaStore = savedMediaStore,
-            onOpenMedia = { index -> galleryVisible = false; viewerIndex = index },
+            onOpenMedia = { index -> viewerIndex = index },
             onDismiss = { galleryVisible = false }
         )
     }
@@ -724,6 +724,7 @@ fun ThreadReaderScreen(
             allowPrefetch = !paranoia,
             onDismiss = { viewerIndex = -1 },
             onOpenPost = { postNumber ->
+                galleryVisible = false
                 scope.launch {
                     delay(280)
                     val index = visiblePosts.indexOfFirst { it.number >= postNumber }
@@ -1096,10 +1097,12 @@ internal fun MediaThumbnail(
     thumbSize: Int,
     blur: Boolean,
     square: Boolean = false,
+    fillBounds: Boolean = false,
+    crop: Boolean = false,
     onClick: () -> Unit
 ) {
     val imagePath = file.thumbnail.ifBlank { file.path }
-    val displaySize = if (expanded) maxOf(thumbSize, 320) else thumbSize
+    val displaySize = if (fillBounds) maxOf(thumbSize, 640) else if (expanded) maxOf(thumbSize, 320) else thumbSize
     val maxDimensionPx = with(LocalDensity.current) { displaySize.dp.roundToPx() }
     val bitmap by produceState<android.graphics.Bitmap?>(null, boardId, imagePath, maxDimensionPx, repository) {
         value = try {
@@ -1117,14 +1120,18 @@ internal fun MediaThumbnail(
         Image(
             bitmap = bitmap!!.asImageBitmap(),
             contentDescription = file.name,
-            modifier = (if (square) Modifier.size(displaySize.dp) else Modifier.sizeIn(maxWidth = displaySize.dp, maxHeight = displaySize.dp))
-                .then(if (blur) Modifier.blur(14.dp) else Modifier)
+            modifier = (when {
+                fillBounds -> Modifier.fillMaxSize()
+                square -> Modifier.size(displaySize.dp)
+                else -> Modifier.sizeIn(maxWidth = displaySize.dp, maxHeight = displaySize.dp)
+            }).then(if (blur) Modifier.blur(14.dp) else Modifier)
                 .clickable(onClick = onClick),
-            contentScale = if (square) androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit
+            contentScale = if (crop || square) androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit
         )
     } else {
         Surface(
-            modifier = Modifier.size(displaySize.dp).clickable(onClick = onClick),
+            modifier = (if (fillBounds) Modifier.fillMaxSize() else Modifier.size(displaySize.dp))
+                .clickable(onClick = onClick),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             color = MaterialTheme.colorScheme.surfaceVariant
         ) {

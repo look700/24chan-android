@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -207,6 +206,12 @@ fun ThreadGalleryScreen(
                     ) {
                         items(displayed, key = { it.key }) { cell ->
                             val file = cell.item.file
+                            val isVideo = file.kind == MediaKind.VIDEO || file.kind == MediaKind.VLC
+                            val hasThumbnail = file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF ||
+                                (isVideo && file.thumbnail.isNotBlank())
+                            val tileAspect = if (expanded && file.width > 0 && file.height > 0) {
+                                (file.width.toFloat() / file.height.toFloat()).coerceIn(0.45f, 2.4f)
+                            } else 1f
                             Card(
                                 onClick = {
                                     if (selecting) {
@@ -215,48 +220,50 @@ fun ThreadGalleryScreen(
                                 },
                                 shape = RoundedCornerShape(8.dp)
                             ) {
-                                Box(Modifier.fillMaxWidth()) {
-                                    Column {
-                                        if (file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF) {
-                                            MediaThumbnail(
-                                                boardId, file, repository,
-                                                expanded = expanded,
-                                                thumbSize = metrics.thumbSize,
-                                                blur = metrics.blurThumbs,
-                                                onClick = {
-                                                    if (selecting) {
-                                                        selected = if (cell.key in selected) selected - cell.key else selected + cell.key
-                                                    } else onOpenMedia(cell.originalIndex)
-                                                }
-                                            )
-                                        } else {
-                                            Box(
-                                                Modifier.fillMaxWidth().aspectRatio(1f)
-                                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    when (file.kind) {
-                                                        MediaKind.VIDEO, MediaKind.VLC -> "▶"
-                                                        MediaKind.AUDIO -> "♫"
-                                                        else -> "▧"
-                                                    },
-                                                    style = MaterialTheme.typography.headlineLarge,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(tileAspect)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                ) {
+                                    if (hasThumbnail) {
+                                        MediaThumbnail(
+                                            boardId, file, repository,
+                                            expanded = expanded,
+                                            thumbSize = metrics.thumbSize,
+                                            blur = metrics.blurThumbs,
+                                            fillBounds = true,
+                                            crop = !expanded,
+                                            onClick = {
+                                                if (selecting) {
+                                                    selected = if (cell.key in selected) selected - cell.key else selected + cell.key
+                                                } else onOpenMedia(cell.originalIndex)
                                             }
+                                        )
+                                    } else {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Text(
+                                                when (file.kind) {
+                                                    MediaKind.VIDEO, MediaKind.VLC -> "▶"
+                                                    MediaKind.AUDIO -> "♫"
+                                                    else -> "▧"
+                                                },
+                                                style = MaterialTheme.typography.headlineLarge,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                        Column(Modifier.fillMaxWidth().padding(6.dp)) {
-                                            Text(file.name, style = MaterialTheme.typography.labelSmall,
-                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text("Пост №${cell.item.postNumber}", style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (isVideo && hasThumbnail) {
+                                        Box(
+                                            Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                                                .size(30.dp).background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(50)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text("▶", color = Color.White, style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
                                     if (selecting && file.kind != MediaKind.OTHER) {
                                         Text(
                                             if (cell.key in selected) "✓" else "○",
-                                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                                            modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
                                             color = if (cell.key in selected) MaterialTheme.colorScheme.primary else Color.White,
                                             style = MaterialTheme.typography.titleLarge
                                         )
