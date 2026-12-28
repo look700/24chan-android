@@ -462,7 +462,7 @@ fun MediaLibraryScreen(
                     }
                     if (section == "downloaded") {
                         IconButton(onClick = { archiveRefresh++ }, enabled = !archiveScanning) {
-                            Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить")
+                            Text("Обновить", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
