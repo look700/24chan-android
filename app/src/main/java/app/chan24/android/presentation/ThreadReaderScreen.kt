@@ -813,17 +813,15 @@ private fun PostCard(
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth().then(
-            if (classicStyle) Modifier.drawWithContent {
-                                            drawContent()
-                drawLine(
-                    color = postPalette.separator,
-                    start = androidx.compose.ui.geometry.Offset(0f, size.height),
-                    end = androidx.compose.ui.geometry.Offset(size.width, size.height),
-                    strokeWidth = 1.dp.toPx()
-                )
-            } else Modifier
-        ),
+        modifier = Modifier.fillMaxWidth().drawWithContent {
+            drawContent()
+            drawLine(
+                color = postPalette.separator,
+                start = androidx.compose.ui.geometry.Offset(0f, size.height),
+                end = androidx.compose.ui.geometry.Offset(size.width, size.height),
+                strokeWidth = 1.dp.toPx()
+            )
+        },
         shape = cardShape,
         color = cardColor,
         tonalElevation = 0.dp,
