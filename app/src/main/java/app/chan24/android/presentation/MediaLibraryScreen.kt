@@ -37,6 +37,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class SelectedMedia(
     val boardId: String,
@@ -306,68 +307,66 @@ fun MediaLibraryScreen(
         }
     }
 
-    fun matchesType(kind: MediaKind, id: String): Boolean = when (filter) {
-        "images" -> kind == MediaKind.IMAGE || kind == MediaKind.GIF
-        "video" -> kind == MediaKind.VIDEO || kind == MediaKind.VLC
-        "audio" -> kind == MediaKind.AUDIO
-        "other" -> kind == MediaKind.OTHER
-        "favorites" -> id in favoriteIds
-        else -> true
-    }
     fun toggleFavorite(id: String) {
         val updated = if (id in favoriteIds) favoriteIds - id else favoriteIds + id
         favoriteIds = updated
         favoritePreferences.edit().putStringSet("favorites", updated).apply()
     }
-    val visibleSaved = remember(saved, query, filter, sort, favoriteIds, selectedBoard) {
-        saved.filter { item ->
-            (selectedBoard.isBlank() || item.boardId == selectedBoard) &&
-                (query.isBlank() || item.name.contains(query, true) ||
-                    item.boardId.contains(query, true) || item.threadTitle.contains(query, true) ||
-                    item.threadNumber.toString().contains(query) || item.postNumber.toString().contains(query)) && matchesType(item.kind, item.id)
-        }.let { values ->
-            when (sort) {
-                "oldest" -> values.sortedBy { it.savedAt }
-                "largest" -> values.sortedByDescending { it.sizeKb }
-                "name" -> values.sortedBy { it.name.lowercase() }
-                "source" -> values.sortedByDescending { it.savedAt }
-                else -> values.sortedByDescending { it.savedAt }
+    var visibleSaved by remember { mutableStateOf<List<SavedMediaEntry>>(emptyList()) }
+    var visibleArchived by remember { mutableStateOf<List<CachedMediaRow>>(emptyList()) }
+    var visibleCache by remember { mutableStateOf<List<CachedMediaRow>>(emptyList()) }
+
+    LaunchedEffect(saved, archivedMedia, cachedMedia, query, filter, sort, favoriteIds, selectedBoard) {
+        val querySnapshot = query
+        val filterSnapshot = filter
+        val sortSnapshot = sort
+        val favoriteSnapshot = favoriteIds
+        val boardSnapshot = selectedBoard
+        val result = withContext(Dispatchers.Default) {
+            fun matchesType(kind: MediaKind, id: String): Boolean = when (filterSnapshot) {
+                "images" -> kind == MediaKind.IMAGE || kind == MediaKind.GIF
+                "video" -> kind == MediaKind.VIDEO || kind == MediaKind.VLC
+                "audio" -> kind == MediaKind.AUDIO
+                "other" -> kind == MediaKind.OTHER
+                "favorites" -> id in favoriteSnapshot
+                else -> true
             }
-        }
-    }
-    val visibleArchived = remember(archivedMedia, query, filter, sort, favoriteIds, selectedBoard) {
-        archivedMedia.filter { item ->
-            (selectedBoard.isBlank() || item.sources.any { it.boardId == selectedBoard }) &&
-                (query.isBlank() || item.name.contains(query, true) || item.sources.any { source ->
-                    source.boardId.contains(query, true) || source.threadTitle.contains(query, true) ||
-                        source.threadNumber.toString().contains(query) || source.postNumber.toString().contains(query)
-                }) && matchesType(item.kind, item.id)
-        }.let { values ->
-            when (sort) {
-                "oldest" -> values.sortedBy { it.timestamp }
-                "largest" -> values.sortedByDescending { it.sizeKb }
-                "name" -> values.sortedBy { it.name.lowercase() }
-                "source" -> values.sortedWith(compareBy<CachedMediaRow> { it.primarySource.priority }.thenByDescending { it.timestamp }.thenBy { it.name.lowercase() })
-                else -> values.sortedByDescending { it.timestamp }
+            val savedResult = saved.filter { item ->
+                (boardSnapshot.isBlank() || item.boardId == boardSnapshot) &&
+                    (querySnapshot.isBlank() || item.name.contains(querySnapshot, true) ||
+                        item.boardId.contains(querySnapshot, true) || item.threadTitle.contains(querySnapshot, true) ||
+                        item.threadNumber.toString().contains(querySnapshot) || item.postNumber.toString().contains(querySnapshot)) &&
+                    matchesType(item.kind, item.id)
+            }.let { values ->
+                when (sortSnapshot) {
+                    "oldest" -> values.sortedBy { it.savedAt }
+                    "largest" -> values.sortedByDescending { it.sizeKb }
+                    "name" -> values.sortedBy { it.name.lowercase() }
+                    else -> values.sortedByDescending { it.savedAt }
+                }
             }
+            fun filterCached(source: List<CachedMediaRow>): List<CachedMediaRow> =
+                source.filter { item ->
+                    (boardSnapshot.isBlank() || item.sources.any { it.boardId == boardSnapshot }) &&
+                        (querySnapshot.isBlank() || item.name.contains(querySnapshot, true) || item.sources.any { source ->
+                            source.boardId.contains(querySnapshot, true) || source.threadTitle.contains(querySnapshot, true) ||
+                                source.threadNumber.toString().contains(querySnapshot) || source.postNumber.toString().contains(querySnapshot)
+                        }) && matchesType(item.kind, item.id)
+                }.let { values ->
+                    when (sortSnapshot) {
+                        "oldest" -> values.sortedBy { it.timestamp }
+                        "largest" -> values.sortedByDescending { it.sizeKb }
+                        "name" -> values.sortedBy { it.name.lowercase() }
+                        "source" -> values.sortedWith(compareBy<CachedMediaRow> { it.primarySource.priority }
+                            .thenByDescending { it.timestamp }.thenBy { it.name.lowercase() })
+                        else -> values.sortedByDescending { it.timestamp }
+                    }
+                }
+            Triple(savedResult, filterCached(archivedMedia), filterCached(cachedMedia))
         }
-    }
-    val visibleCache = remember(cachedMedia, query, filter, sort, favoriteIds, selectedBoard) {
-        cachedMedia.filter { item ->
-            (selectedBoard.isBlank() || item.sources.any { it.boardId == selectedBoard }) &&
-                (query.isBlank() || item.name.contains(query, true) || item.sources.any { source ->
-                    source.boardId.contains(query, true) || source.threadTitle.contains(query, true) ||
-                        source.threadNumber.toString().contains(query) || source.postNumber.toString().contains(query)
-                }) && matchesType(item.kind, item.id)
-        }.let { values ->
-            when (sort) {
-                "oldest" -> values.sortedBy { it.timestamp }
-                "largest" -> values.sortedByDescending { it.sizeKb }
-                "name" -> values.sortedBy { it.name.lowercase() }
-                "source" -> values.sortedWith(compareBy<CachedMediaRow> { it.primarySource.priority }.thenByDescending { it.timestamp }.thenBy { it.name.lowercase() })
-                else -> values.sortedByDescending { it.timestamp }
-            }
-        }
+        visibleSaved = result.first
+        visibleArchived = result.second
+        visibleCache = result.third
     }
 
     Scaffold(
