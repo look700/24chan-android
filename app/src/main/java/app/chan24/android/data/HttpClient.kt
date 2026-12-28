@@ -68,7 +68,7 @@ class HttpClient(
             try {
                 execute(request).use { response ->
                     val modified = response.header("Last-Modified") ?: ifModifiedSince
-                    if (response.code == 304) return HttpResult(304, null, modified)
+                    if (response.code == 304) return@withContext HttpResult(304, null, modified)
                     if (response.isSuccessful) {
                         val body = response.body ?: throw EmptyHttpResponseException()
                         if (body.contentLength() > MAX_RESPONSE_BYTES) throw ResponseTooLargeException()
@@ -86,7 +86,7 @@ class HttpClient(
                             output.toByteArray()
                         }
                         if (bytes.isEmpty()) throw EmptyHttpResponseException()
-                        return HttpResult(response.code, String(bytes, Charsets.UTF_8), modified)
+                        return@withContext HttpResult(response.code, String(bytes, Charsets.UTF_8), modified)
                     }
                     if (response.code !in RETRYABLE || attempt == MAX_ATTEMPTS - 1) {
                         AppLog.add("Сеть", "HTTP ${response.code} · ${host}${uri?.path.orEmpty()}")
