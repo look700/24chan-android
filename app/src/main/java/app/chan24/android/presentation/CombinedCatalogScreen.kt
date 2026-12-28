@@ -2,11 +2,15 @@ package app.chan24.android.presentation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,6 +36,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -69,14 +75,7 @@ fun CombinedCatalogScreen(
     Scaffold(topBar = {
         TopAppBar(
             title = {
-                Column {
-                    Text(selectedCatalog?.name ?: "Каталог тредов", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        selectedCatalog?.let { "Общий поток · ${it.boardIds.size} досок" } ?: "Ваши объединённые каталоги",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(selectedCatalog?.name ?: "Каталог тредов", fontWeight = FontWeight.SemiBold, maxLines = 1)
             },
             navigationIcon = {
                 if (selectedCatalog != null) IconButton(onClick = { selectedCatalogId = null }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
@@ -86,7 +85,9 @@ fun CombinedCatalogScreen(
                     IconButton(onClick = onRefreshBoards, enabled = !boardsLoading) {
                         Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить список досок")
                     }
-                    TextButton(onClick = { showingCreate = true }, enabled = boards.isNotEmpty()) { Text("＋") }
+                    IconButton(onClick = { showingCreate = true }, enabled = boards.isNotEmpty()) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.Add, contentDescription = "Создать каталог")
+                    }
                 } else {
                     IconButton(onClick = { revision++ }) {
                         Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить каталог")
@@ -109,30 +110,29 @@ fun CombinedCatalogScreen(
                 ) {
                     items(library.catalogs, key = { it.id }) { catalog ->
                         var menu by remember(catalog.id) { mutableStateOf(false) }
-                        ElevatedCard(Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).clickable { selectedCatalogId = catalog.id }) {
+                        OutlinedCard(
+                            Modifier.fillMaxWidth().combinedClickable(
+                                onClick = { selectedCatalogId = catalog.id },
+                                onLongClick = { menu = true }
+                            )
+                        ) {
+                            Box {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp)) {
                                     Text(catalog.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text(catalog.boardIds.joinToString { id ->
                                         boardById[id]?.let { boardDisplayName(it) } ?: boardDisplayId(id)
                                     }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2)
                                     Text("Досок: ${catalog.boardIds.size}", style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.secondary)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Box {
-                                    IconButton(onClick = { menu = true }) { Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия") }
-                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                        DropdownMenuItem(text = { Text("Открыть") }, onClick = {
-                                            selectedCatalogId = catalog.id; menu = false
-                                        })
-                                        DropdownMenuItem(text = { Text("Переименовать") }, onClick = {
-                                            renaming = catalog; menu = false
-                                        })
-                                        DropdownMenuItem(text = { Text("Удалить") }, onClick = {
-                                            deleting = catalog; menu = false
-                                        })
-                                    }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text("Переименовать") }, onClick = {
+                                        renaming = catalog; menu = false
+                                    })
+                                    DropdownMenuItem(text = { Text("Удалить", color = MaterialTheme.colorScheme.error) }, onClick = {
+                                        deleting = catalog; menu = false
+                                    })
                                 }
                             }
                         }
@@ -200,7 +200,9 @@ private fun CombinedCatalogFeed(
     onOpenThread: (Board, CatalogThread) -> Unit
 ) {
     var search by rememberSaveable(catalog.id) { mutableStateOf("") }
+    var searchExpanded by rememberSaveable(catalog.id) { mutableStateOf(false) }
     var sort by rememberSaveable(catalog.id) { mutableStateOf(CombinedSort.NEWEST) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
     var loading by remember(catalog.id) { mutableStateOf(false) }
     var items by remember(catalog.id) { mutableStateOf<List<CombinedThreadItem>>(emptyList()) }
     var failures by remember(catalog.id) { mutableStateOf<List<String>>(emptyList()) }
@@ -303,32 +305,62 @@ private fun CombinedCatalogFeed(
         }
     }
 
-    val visible = remember(items, search, sort) {
+    var visible by remember(catalog.id) { mutableStateOf<List<CombinedThreadItem>>(emptyList()) }
+    LaunchedEffect(items, search, sort) {
+        val source = items
         val query = search.trim()
-        val filtered = items.filter { item ->
-            query.isBlank() || item.thread.title.contains(query, true) ||
-                item.thread.comment.contains(query, true) || item.board.id.contains(query, true) ||
-                item.board.name.contains(query, true) || item.thread.id.toString().contains(query)
-        }
-        when (sort) {
-            CombinedSort.NEWEST -> filtered.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.timestamp }.thenByDescending { it.thread.id })
-            CombinedSort.REPLIES -> filtered.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.postsCount }.thenByDescending { it.thread.timestamp })
-            CombinedSort.FILES -> filtered.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.filesCount }.thenByDescending { it.thread.timestamp })
-            CombinedSort.VIEWS -> filtered.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.views }.thenByDescending { it.thread.timestamp })
+        val ordering = sort
+        visible = withContext(Dispatchers.Default) {
+            val filtered = source.filter { item ->
+                query.isBlank() || item.thread.title.contains(query, true) ||
+                    item.thread.comment.contains(query, true) || item.board.id.contains(query, true) ||
+                    item.board.name.contains(query, true) || item.thread.id.toString().contains(query)
+            }
+            when (ordering) {
+                CombinedSort.NEWEST -> filtered.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.timestamp }.thenByDescending { it.thread.id })
+                CombinedSort.REPLIES -> filtered.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.postsCount }.thenByDescending { it.thread.timestamp })
+                CombinedSort.FILES -> filtered.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.filesCount }.thenByDescending { it.thread.timestamp })
+                CombinedSort.VIEWS -> filtered.sortedWith(compareByDescending<CombinedThreadItem> { it.thread.views }.thenByDescending { it.thread.timestamp })
+            }
         }
     }
 
     Column(modifier) {
-        OutlinedTextField(
-            value = search, onValueChange = { search = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            singleLine = true, label = { Text("Поиск по общему каталогу") },
-            placeholder = { Text("Тема, текст, доска или номер") }
-        )
-        ScrollableTabRow(selectedTabIndex = sort.ordinal, edgePadding = 8.dp) {
-            CombinedSort.entries.forEach { option ->
-                Tab(selected = sort == option, onClick = { sort = option }, text = { Text(option.title) })
+        Row(
+            Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { searchExpanded = !searchExpanded; if (!searchExpanded) search = "" }) {
+                Icon(androidx.compose.material.icons.Icons.Filled.Search, contentDescription = "Поиск")
             }
+            Box {
+                IconButton(onClick = { sortMenuExpanded = true }) {
+                    Icon(androidx.compose.material.icons.Icons.Filled.Sort, contentDescription = "Сортировка")
+                }
+                DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
+                    CombinedSort.entries.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(if (sort == option) "✓ ${option.title}" else option.title) },
+                            onClick = { sort = option; sortMenuExpanded = false }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            if (loading) Text("Обновление…", Modifier.padding(end = 12.dp),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (searchExpanded) {
+            OutlinedTextField(
+                value = search, onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).height(52.dp),
+                singleLine = true, placeholder = { Text("Поиск по тредам и доскам") },
+                trailingIcon = {
+                    IconButton(onClick = { search = ""; searchExpanded = false }) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = "Закрыть поиск")
+                    }
+                }
+            )
         }
         if (usedOfflineCache) {
             Text("Нет связи с частью досок. Показаны сохранённые каталоги.",
