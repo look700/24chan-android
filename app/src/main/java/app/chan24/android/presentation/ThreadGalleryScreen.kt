@@ -267,12 +267,12 @@ fun ThreadGalleryScreen(
                                 }
                             }
                         }
-                        TextButton(onClick = {
-                            if (selecting) {
+                        if (selecting) {
+                            TextButton(onClick = {
                                 selecting = false
                                 selected = emptySet()
-                            } else onDismiss()
-                        }) { Text(if (selecting) "Готово" else "Закрыть") }
+                            }) { Text("Готово") }
+                        }
                     }
                 )
                 if (displayed.isEmpty()) {
