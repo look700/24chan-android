@@ -220,7 +220,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
             actions = {
                 IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) search = "" }) { Icon(if (searchVisible) Icons.Filled.Close else Icons.Filled.Search, contentDescription = if (searchVisible) "Закрыть поиск" else "Поиск") }
                 IconButton(onClick = { composeVisible = true }) { Icon(Icons.Filled.Add, contentDescription = "Создать новый тред") }
-            }
+            },
             scrollBehavior = catalogScrollBehavior
         )
     }) { insets ->
