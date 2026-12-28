@@ -2,6 +2,7 @@ package app.chan24.android.presentation
 
 import android.Manifest
 import android.content.ContentValues
+import android.graphics.BitmapFactory
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -12,6 +13,8 @@ import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -26,6 +29,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -295,9 +299,76 @@ fun ThreadGalleryScreen(
                             val tileAspect = if (expanded && file.width > 0 && file.height > 0) {
                                 (file.width.toFloat() / file.height.toFloat()).coerceIn(0.45f, 2.4f)
                             } else 1f
-                            Card(
-                                onClick = {
+                            Card(modifier = Modifier.fillMaxWidth().aspectRatio(tileAspect)) {
+                                Box(Modifier.fillMaxSize()) {
+                                    Box(
+                                        Modifier.fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.035f))
+                                            .then(Modifier)
+                                    ) {
+                                        if (hasThumbnail) {
+                                            GalleryThumbnail(
+                                                boardId = boardId,
+                                                item = cell.item,
+                                                repository = repository,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    when (file.kind) {
+                                                        MediaKind.AUDIO -> "AUDIO"
+                                                        MediaKind.VIDEO, MediaKind.VLC -> "VIDEO"
+                                                        else -> "FILE"
+                                                    },
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Box(
+                                        Modifier.fillMaxSize().clickable {
+                                            if (selecting) {
+                                                selected = if (cell.key in selected) selected - cell.key else selected + cell.key
+                                            } else {
+                                                onOpenMedia(cell.originalIndex)
+                                            }
+                                        }
+                                    )
+                                    if (isVideo) {
+                                        Box(
+                                            Modifier.align(Alignment.Center).size(34.dp)
+                                                .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(50)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text("▶", color = Color.White)
+                                        }
+                                    }
+                                    androidx.compose.foundation.layout.Box(
+                                        Modifier.fillMaxSize().then(
+                                            Modifier
+                                        )
+                                    )
+                                    androidx.compose.foundation.layout.Box(
+                                        Modifier.fillMaxSize().then(
+                                            Modifier
+                                        )
+                                    )
                                     if (selecting) {
+                                        Checkbox(
+                                            checked = cell.key in selected,
+                                            onCheckedChange = { checked ->
+                                                selected = if (checked) selected + cell.key else selected - cell.key
+                                            },
+                                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (selecting) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -313,6 +384,40 @@ fun ThreadGalleryScreen(
                 }
                 if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
+        }
+    }
+}
+
+@Composable
+private fun GalleryThumbnail(
+    boardId: String,
+    item: ThreadMediaItem,
+    repository: MediaRepository,
+    modifier: Modifier = Modifier
+) {
+    val file = item.file
+    val isVideo = file.kind == MediaKind.VIDEO || file.kind == MediaKind.VLC
+    val path = if (isVideo) file.thumbnail else file.thumbnail.ifBlank { file.path }
+    val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = "$boardId:$path") {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = repository.loadThumbnail(boardId, path)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
+                val sample = if (maxDimension > 1440) (maxDimension / 1440).coerceAtLeast(1) else 1
+                BitmapFactory.decodeByteArray(
+                    bytes, 0, bytes.size,
+                    BitmapFactory.Options().apply { inSampleSize = sample }
+                )?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    if (image != null) {
+        Image(bitmap = image!!, contentDescription = file.name, modifier = modifier, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    } else {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Text(if (isVideo) "VIDEO" else "IMAGE", color = Color.White.copy(alpha = 0.72f))
         }
     }
 }
