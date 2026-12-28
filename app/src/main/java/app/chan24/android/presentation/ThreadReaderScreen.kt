@@ -804,7 +804,8 @@ private fun PostCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth().then(
-            if (classicStyle) Modifier.drawBehind {
+            if (classicStyle) Modifier.drawWithContent {
+                                            drawContent()
                 drawLine(
                     color = postPalette.separator,
                     start = androidx.compose.ui.geometry.Offset(0f, size.height),
