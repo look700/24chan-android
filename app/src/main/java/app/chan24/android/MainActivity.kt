@@ -277,8 +277,8 @@ class MainActivity : FragmentActivity() {
                                                 returnToCollectionsAfterReader = false
                                             }
                                         },
-                                        icon = { androidx.compose.material3.Icon(tabIcon(tab), contentDescription = tab.title, modifier = Modifier.size(20.dp)) },
-                                        label = { Text(tab.title, maxLines = 1, fontSize = 9.sp, letterSpacing = (-0.25).sp, softWrap = false) },
+                                        icon = { androidx.compose.material3.Icon(tabIcon(tab), contentDescription = tab.title, modifier = Modifier.size(18.dp)) },
+                                        label = { Text(tab.title, maxLines = 1, fontSize = 8.sp, letterSpacing = (-0.3).sp, fontWeight = if (selectedTab == tab) FontWeight.SemiBold else FontWeight.Normal, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                                         alwaysShowLabel = false
                                     )
                                 }

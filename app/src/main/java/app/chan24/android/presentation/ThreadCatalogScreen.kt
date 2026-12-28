@@ -74,7 +74,11 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     val state by viewModel.state.collectAsStateWithLifecycle()
     val catalogListState = rememberLazyListState()
     val catalogGridState = rememberLazyGridState()
-    val catalogScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
+    val hideTopBar = remember(privacyRevision) { settings.getBoolean("hideTopBar", true) }
+    val catalogTopBarState = rememberTopAppBarState()
+    val catalogScrollBehavior = if (hideTopBar) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior(catalogTopBarState)
+    } else null
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val boardLibrary by boardLibraryStore.state.collectAsStateWithLifecycle()
     val archiveJobs by offlineDownloadManager.jobs.collectAsStateWithLifecycle()
@@ -86,7 +90,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     var privacyRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(settings) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "paranoia") privacyRevision++
+            if (key == "paranoia" || key == "hideTopBar") privacyRevision++
         }
         settings.registerOnSharedPreferenceChangeListener(listener)
         onDispose { settings.unregisterOnSharedPreferenceChangeListener(listener) }
@@ -120,6 +124,10 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
         mutableStateOf<List<app.chan24.android.domain.CatalogThread>>(emptyList())
     }
     var filtering by remember(boardId) { mutableStateOf(true) }
+    val catalogStatusMessage = state.errorMessage?.takeIf { it.isNotBlank() }
+        ?: if (state.isOffline) "Нет связи. Показана сохранённая копия каталога." else null
+    val catalogStatusIsError = !state.errorMessage.isNullOrBlank()
+
     LaunchedEffect(
         state.threads, state.sort, search, contentFilters, boardId, quickFilter,
         sortAscending, library.readProgress, paranoia
@@ -148,24 +156,27 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(catalogScrollBehavior.nestedScrollConnection),
+        modifier = if (catalogScrollBehavior != null) {
+            Modifier.nestedScroll(catalogScrollBehavior.nestedScrollConnection)
+        } else Modifier,
         topBar = {
         CenterAlignedTopAppBar(
+            expandedHeight = 56.dp,
             title = {
                 if (searchVisible) {
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
-                        modifier = Modifier.widthIn(min = 112.dp, max = 180.dp).height(50.dp),
+                        modifier = Modifier.widthIn(min = 104.dp, max = 160.dp).height(44.dp),
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium,
-                        placeholder = { Text("Поиск", style = MaterialTheme.typography.bodySmall, maxLines = 1) },
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        placeholder = { Text("Поиск", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
                     )
                 } else Box {
                     TextButton(onClick = { optionsExpanded = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Text(boardName, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(boardName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, contentDescription = null)
                         }
                     }
@@ -213,23 +224,17 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
             navigationIcon = {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
-                    IconButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Icon(Icons.Filled.Refresh, contentDescription = "Обновить") }
+                    IconButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Icon(Icons.Filled.Refresh, contentDescription = "Обновить", modifier = Modifier.size(20.dp)) }
                 }
             },
             actions = {
-                IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) search = "" }) { Icon(if (searchVisible) Icons.Filled.Close else Icons.Filled.Search, contentDescription = if (searchVisible) "Закрыть поиск" else "Поиск") }
-                IconButton(onClick = { composeVisible = true }) { Icon(Icons.Filled.Add, contentDescription = "Создать новый тред") }
+                IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) search = "" }) { Icon(if (searchVisible) Icons.Filled.Close else Icons.Filled.Search, contentDescription = if (searchVisible) "Закрыть поиск" else "Поиск", modifier = Modifier.size(20.dp)) }
+                IconButton(onClick = { composeVisible = true }) { Icon(Icons.Filled.Add, contentDescription = "Создать новый тред", modifier = Modifier.size(20.dp)) }
             },
             scrollBehavior = catalogScrollBehavior
         )
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            if (state.isOffline) {
-                Text("Нет связи. Показана сохранённая копия каталога.",
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
-                    color = MaterialTheme.colorScheme.secondary,
-                    style = MaterialTheme.typography.labelSmall)
-            }
             when {
                 state.isLoading && state.threads.isEmpty() -> Box(
                     Modifier.fillMaxWidth().padding(40.dp), contentAlignment = androidx.compose.ui.Alignment.Center
@@ -249,9 +254,6 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     Modifier.fillMaxWidth().padding(32.dp)
                 )
                 else -> {
-                    state.errorMessage?.let {
-                        Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
                     var catalogPulling by remember { mutableStateOf(false) }
                     LaunchedEffect(catalogPulling) {
                         if (catalogPulling) {
@@ -271,7 +273,10 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                             state = catalogGridState,
                             columns = GridCells.Fixed(catalogColumns),
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(8.dp),
+                            contentPadding = PaddingValues(
+                                start = 8.dp, top = if (catalogStatusMessage != null) 42.dp else 8.dp,
+                                end = 8.dp, bottom = 8.dp
+                            ),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -299,7 +304,10 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     } else LazyColumn(
                         state = catalogListState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 24.dp)
+                        contentPadding = PaddingValues(
+                            top = if (catalogStatusMessage != null) 42.dp else 0.dp,
+                            bottom = 24.dp
+                        )
                     ) {
                         items(threads, key = { it.id }) { thread ->
                             val threadKey = "$boardId/${thread.id}"
@@ -462,6 +470,24 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                         }
                     }
                     if (catalogGrid) FastScrollArrows(catalogGridState) else FastScrollArrows(catalogListState)
+                    catalogStatusMessage?.let { message ->
+                        Surface(
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = 2.dp
+                        ) {
+                            Text(
+                                message,
+                                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                color = if (catalogStatusIsError) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 2
+                            )
+                        }
+                    }
                     }
                     }
                 }
