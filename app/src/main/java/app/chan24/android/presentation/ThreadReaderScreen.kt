@@ -959,6 +959,19 @@ private fun PostCard(
                     }
                 }
             }
+            if (richText.isNotEmpty()) {
+                SelectionContainer {
+                    Text(
+                        richText,
+                        modifier = if (hasSpoilers && !spoilersRevealed) Modifier.clickable { spoilersRevealed = true } else Modifier,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = metrics.postFontSize.sp,
+                            fontFamily = metrics.fontFamily,
+                            fontWeight = if (metrics.lightFont) FontWeight.Light else FontWeight.Normal
+                        )
+                    )
+                }
+            }
             if (post.files.isNotEmpty() && !hideMediaInFeed) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     post.files.forEach { file ->
@@ -1026,19 +1039,6 @@ private fun PostCard(
                             }
                         }
                     }
-                }
-            }
-            if (richText.isNotEmpty()) {
-                SelectionContainer {
-                    Text(
-                        richText,
-                        modifier = if (hasSpoilers && !spoilersRevealed) Modifier.clickable { spoilersRevealed = true } else Modifier,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = metrics.postFontSize.sp,
-                            fontFamily = metrics.fontFamily,
-                            fontWeight = if (metrics.lightFont) FontWeight.Light else FontWeight.Normal
-                        )
-                    )
                 }
             }
             if (hasSpoilers) {
