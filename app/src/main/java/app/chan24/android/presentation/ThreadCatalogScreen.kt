@@ -156,12 +156,11 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
-                        modifier = Modifier.widthIn(min = 112.dp, max = 210.dp).height(50.dp),
+                        modifier = Modifier.widthIn(min = 112.dp, max = 180.dp).height(50.dp),
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyMedium,
-                        placeholder = { Text("Поиск по тредам", style = MaterialTheme.typography.bodySmall, maxLines = 1) },
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        placeholder = { Text("Поиск", style = MaterialTheme.typography.bodySmall, maxLines = 1) },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
                     )
                 } else Box {
                     TextButton(onClick = { optionsExpanded = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
