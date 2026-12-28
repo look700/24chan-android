@@ -8,6 +8,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -141,9 +145,11 @@ fun MediaLibraryScreen(
         )
     }
     var query by rememberSaveable { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf("all") }
     var selectedBoard by rememberSaveable { mutableStateOf("") }
     var boardFilterExpanded by remember { mutableStateOf(false) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf(settingsPrefs.getString("mediaLibraryDefaultSort", "newest") ?: "newest") }
     var appliedDefaultSort by remember { mutableStateOf(settingsPrefs.getString("mediaLibraryDefaultSort", "newest") ?: "newest") }
     var cachedMedia by remember { mutableStateOf<List<CachedMediaRow>>(emptyList()) }
@@ -367,30 +373,96 @@ fun MediaLibraryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Column {
-                        Text("Медиатека", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            when (section) {
-                                "saved" -> "Сохранённые оригиналы · ${saved.size}"
-                                "downloaded" -> "Оригиналы из офлайн-архивов · ${archivedMedia.size}"
-                                "cache" -> "Оригиналы из кэша · ${cachedMedia.size}"
-                                else -> "Офлайн-архивы"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                title = { Text("Медиатека", fontWeight = FontWeight.SemiBold) },
+                actions = {
+                    IconButton(onClick = {
+                        searchExpanded = !searchExpanded
+                        if (!searchExpanded) query = ""
+                    }) {
+                        Icon(
+                            androidx.compose.material.icons.Icons.Filled.Search,
+                            contentDescription = "Поиск"
                         )
                     }
-                },
-                actions = {
+                    Box {
+                        IconButton(onClick = { boardFilterExpanded = true }) {
+                            Icon(
+                                androidx.compose.material.icons.Icons.Filled.FilterList,
+                                contentDescription = "Фильтры"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = boardFilterExpanded,
+                            onDismissRequest = { boardFilterExpanded = false }
+                        ) {
+                            listOf(
+                                "all" to "Все типы",
+                                "images" to "Фото",
+                                "video" to "Видео",
+                                "audio" to "Аудио",
+                                "other" to "Другие",
+                                "favorites" to "Избранное"
+                            ).forEach { (key, title) ->
+                                DropdownMenuItem(
+                                    text = { Text(if (filter == key) "✓ $title" else title) },
+                                    onClick = { filter = key }
+                                )
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(if (selectedBoard.isBlank()) "✓ Все доски" else "Все доски") },
+                                onClick = { selectedBoard = "" }
+                            )
+                            val boardIDs = when (section) {
+                                "saved" -> saved.map { it.boardId }
+                                "downloaded" -> archivedMedia.map { it.boardId }
+                                else -> cachedMedia.map { it.boardId }
+                            }.distinct().sorted()
+                            boardIDs.forEach { boardID ->
+                                DropdownMenuItem(
+                                    text = { Text(if (selectedBoard == boardID) "✓ /$boardID/" else "/$boardID/") },
+                                    onClick = { selectedBoard = boardID }
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { sortMenuExpanded = true }) {
+                            Icon(
+                                androidx.compose.material.icons.Icons.Filled.Sort,
+                                contentDescription = "Сортировка"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = sortMenuExpanded,
+                            onDismissRequest = { sortMenuExpanded = false }
+                        ) {
+                            listOf(
+                                "newest" to "Сначала новые",
+                                "oldest" to "Сначала старые",
+                                "largest" to "Сначала большие",
+                                "name" to "По имени",
+                                "source" to "По источнику"
+                            ).forEach { (key, title) ->
+                                DropdownMenuItem(
+                                    text = { Text(if (sort == key) "✓ $title" else title) },
+                                    onClick = {
+                                        sort = key
+                                        settingsPrefs.edit().putString("mediaLibraryDefaultSort", key).apply()
+                                        sortMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                     if (section == "cache") {
-                        TextButton(onClick = { cacheRefresh++ }, enabled = !cacheScanning) {
-                            Text("Обновить")
+                        IconButton(onClick = { cacheRefresh++ }, enabled = !cacheScanning) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить")
                         }
                     }
                     if (section == "downloaded") {
-                        TextButton(onClick = { archiveRefresh++ }, enabled = !archiveScanning) {
-                            Text("Обновить")
+                        IconButton(onClick = { archiveRefresh++ }, enabled = !archiveScanning) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить")
                         }
                     }
                 }
@@ -399,68 +471,36 @@ fun MediaLibraryScreen(
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             if (visibleSections.size > 1) {
-                PrimaryTabRow(selectedTabIndex = visibleSections.indexOf(section).coerceAtLeast(0)) {
-                    visibleSections.forEach { value ->
+                SingleChoiceSegmentedButtonRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    visibleSections.forEachIndexed { index, value ->
                         val title = when (value) {
-                            "saved" -> "Скачанные"
+                            "saved" -> "Сохранённые"
                             "downloaded" -> "Скачанные треды"
                             else -> "Кэш"
                         }
-                        Tab(section == value, { section = value }, text = { Text(title) })
+                        SegmentedButton(
+                            selected = section == value,
+                            onClick = { section = value },
+                            shape = SegmentedButtonDefaults.itemShape(index, visibleSections.size),
+                            label = { Text(title, maxLines = 1) }
+                        )
                     }
                 }
             }
-            OutlinedTextField(
-                value = query, onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                singleLine = true,
-                label = { Text("Поиск по имени, доске или треду") },
-                placeholder = { Text("Имя файла, номер треда или поста") }
-            )
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    listOf("all" to "Все", "images" to "Фото", "video" to "Видео", "audio" to "Аудио", "other" to "Другие", "favorites" to "Избранное").forEach { (key, title) ->
-                        FilterChip(selected = filter == key, onClick = { filter = key }, label = { Text(title) })
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
-                    Box {
-                        TextButton(onClick = { boardFilterExpanded = true }) {
-                            Text(if (selectedBoard.isBlank()) "Все доски" else "/$selectedBoard/")
-                        }
-                        DropdownMenu(expanded = boardFilterExpanded, onDismissRequest = { boardFilterExpanded = false }) {
-                            DropdownMenuItem(text = { Text("Все доски") }, onClick = { selectedBoard = ""; boardFilterExpanded = false })
-                            val boardIDs = when (section) {
-                                "saved" -> saved.map { it.boardId }
-                                "downloaded" -> archivedMedia.map { it.boardId }
-                                else -> cachedMedia.map { it.boardId }
-                            }.distinct().sorted()
-                            boardIDs.forEach { boardID ->
-                                DropdownMenuItem(text = { Text("/$boardID/") }, onClick = { selectedBoard = boardID; boardFilterExpanded = false })
-                            }
+            if (searchExpanded) {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).height(52.dp),
+                    singleLine = true,
+                    placeholder = { Text("Имя файла, доска или тред") },
+                    trailingIcon = {
+                        IconButton(onClick = { query = ""; searchExpanded = false }) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = "Закрыть поиск")
                         }
                     }
-                    Spacer(Modifier.weight(1f))
-                    var expanded by remember { mutableStateOf(false) }
-                    Box {
-                        TextButton(onClick = { expanded = true }) {
-                            Text("Сортировка: " + when (sort) {
-                                "oldest" -> "старые"; "largest" -> "размер"; "name" -> "имя"; "source" -> "источник"; else -> "новые"
-                            })
-                        }
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            listOf("newest" to "Сначала новые", "oldest" to "Сначала старые",
-                                "largest" to "Сначала большие", "name" to "По имени", "source" to "По источнику").forEach { (key, title) ->
-                                DropdownMenuItem(text = { Text(title) }, onClick = {
-                                    sort = key
-                                    settingsPrefs.edit().putString("mediaLibraryDefaultSort", key).apply()
-                                    expanded = false
-                                })
-                            }
-                        }
-                    }
+                )
             }
             when (section) {
                 "saved" -> if (visibleSaved.isEmpty()) {
