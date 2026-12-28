@@ -63,3 +63,9 @@ catalog thumbnails grouped at the leading edge; collapse eye only for the Modern
 - Opening media from the gallery now layers the viewer above the still-open gallery; swipe-down dismisses only the viewer. Navigating to the source post closes the gallery intentionally.
 - Fullscreen Media3 playback now uses the full available page area with fit scaling (portrait videos can use the full screen height), disables built-in previous/next controls, and uses compact play/pause, seek, mute and speed controls.
 - These changes are not CI-verified or device-tested yet; do not report UI parity until both checks are complete.
+
+
+## Media3 compile correction — 2026-12-28
+- CI run 52290598465 failed at Kotlin compilation because `PlayerView.setVideoTextureView()` is not part of the Media3 PlayerView API in the version used by this project.
+- Removed the unsupported call and unused `TextureView` import in commit `5796507`; `PlayerView` keeps its default video surface and `RESIZE_MODE_FIT`.
+- Re-run CI on the corrected branch head before reporting the gallery/player batch as build-verified. Device verification is still pending.

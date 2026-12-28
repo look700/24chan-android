@@ -72,3 +72,9 @@ Reference: iOS `160ccac91f85fb07cd18bda5c07dc61ab8a2a3a6`.
 - Android now uses bounded full-tile thumbnail rendering and consumes attachment poster URLs for video previews; the gallery remains composed beneath the viewer so swipe-down returns to it.
 - Android fullscreen video player now occupies the available pager area, preserves portrait aspect ratio with fit scaling, and uses custom minimal controls instead of Media3's built-in controller.
 - CI and manual device verification remain pending. Check video poster availability on both providers and confirm playback gestures/layout on a physical device.
+
+
+## Build failure correction — 2026-12-28
+- CI run `52290598465` caught one compile-time API mismatch: `PlayerView.setVideoTextureView()` was unavailable in the pinned Media3 version.
+- Corrected in `57965075d20bab6aa93f167a45ab90398751511e` by removing that call and the now-unused `TextureView` import. The default PlayerView surface is retained; no controller or navigation behavior changed in this correction.
+- Await a green CI run on the corrected branch head before treating this work as build-verified.

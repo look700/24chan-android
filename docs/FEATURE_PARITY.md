@@ -261,3 +261,8 @@ Reference checked against iOS commit `160ccac91f85fb07cd18bda5c07dc61ab8a2a3a6` 
 - [x] Opening a file keeps the gallery underneath; dismissing the media viewer returns to the gallery. Explicitly navigating to the source post closes the gallery.
 - [x] Fullscreen video uses the full pager area with fit scaling, including portrait aspect ratios; native legacy next/previous controls are disabled and playback controls are compact Compose overlays.
 - [~] CI and real-device validation are still required. Verify portrait/landscape playback, scrubbing, mute/speed, horizontal paging, and swipe-down dismissal.
+
+
+## Media3 player build follow-up — 2026-12-28
+- [x] Removed unsupported `PlayerView.setVideoTextureView()` call after CI identified the unresolved reference; default Media3 video surface remains in use with FIT resize mode.
+- [~] The corrected commit `5796507` still requires a successful CI run and physical-device playback/layout checks.
