@@ -100,6 +100,7 @@ fun ThreadReaderScreen(
     var hideMediaInFeed by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(appPrefs.getBoolean("readingHideMedia", false)) }
     val expandThreads = remember(preferenceRevision) { appPrefs.getBoolean("expandThreads", false) }
     val expandGallery = remember(preferenceRevision) { appPrefs.getBoolean("expandGallery", false) }
+    val expandPosts = remember(preferenceRevision) { appPrefs.getBoolean("expandPosts", false) }
     val showMediaExt = remember(preferenceRevision) { appPrefs.getBoolean("showMediaExt", false) }
     val showMediaSize = remember(preferenceRevision) { appPrefs.getBoolean("showMediaSize", false) }
     val videoInline = remember(preferenceRevision) { appPrefs.getBoolean("videoInline", false) }
@@ -643,7 +644,7 @@ fun ThreadReaderScreen(
                                     filtered = post.number in hiddenPostIds,
                                     onAllowPost = { contentFilterStore.addException(state.boardId, post.number) },
                                     hideMediaInFeed = disableMedia || hideMediaInFeed,
-                                    expandMedia = expandThreads,
+                                    expandMedia = expandPosts,
                                     showMediaExt = showMediaExt,
                                     showMediaSize = showMediaSize,
                                     videoInline = videoInline,
@@ -880,6 +881,7 @@ private fun PostCard(
                 SelectionContainer {
                     Text(
                         richText,
+                        modifier = if (hasSpoilers && !spoilersRevealed) Modifier.clickable { spoilersRevealed = true } else Modifier,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = metrics.postFontSize.sp,
                             fontFamily = metrics.fontFamily,
