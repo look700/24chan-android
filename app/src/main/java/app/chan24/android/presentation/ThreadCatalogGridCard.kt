@@ -5,7 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -71,14 +71,15 @@ fun ThreadCatalogGridCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).then(
-            if (classicStyle) Modifier.drawBehind {
+            Modifier.drawWithContent {
+                drawContent()
                 drawLine(
                     postPalette.separator,
                     androidx.compose.ui.geometry.Offset(0f, size.height),
                     androidx.compose.ui.geometry.Offset(size.width, size.height),
                     1.dp.toPx()
                 )
-            } else Modifier
+            }
         ),
         shape = cardShape,
         color = cardColor,
