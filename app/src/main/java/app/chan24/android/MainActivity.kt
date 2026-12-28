@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.MaterialTheme
@@ -226,6 +227,7 @@ class MainActivity : FragmentActivity() {
             Box(Modifier.fillMaxSize()) {
             ReaderTheme {
                 Scaffold(
+                    contentWindowInsets = WindowInsets(0.dp),
                     bottomBar = {
                         if (!inReader || !navigationState.autoHideBottomBar) {
                             NavigationBar {
