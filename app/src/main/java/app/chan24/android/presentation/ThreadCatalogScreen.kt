@@ -286,6 +286,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                             val preparing = threadKey in preparingArchives
                             var menuExpanded by remember(thread.id) { mutableStateOf(false) }
                             // Match the iOS catalog: show up to four available file previews,
+                            // including video attachments whenever a poster thumbnail exists.
                             // not only attachments whose original filename looks like an image.
                             val previews = remember(thread.attachments) {
                                 thread.attachments.take(4).map { attachment ->
