@@ -1,5 +1,7 @@
 package app.chan24.android.presentation
 
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -938,12 +940,8 @@ private fun PostCard(
                     }
                 }
             }
-            if (metrics.showReactions && (post.likes != null || post.dislikes != null)) {
-                Text(
-                    "👍 " + (post.likes ?: 0) + " · 👎 " + (post.dislikes ?: 0),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = metrics.metadataFontSize.sp),
-                    color = colors.onSurfaceVariant
-                )
+            if (metrics.showReactions && !boardId.startsWith("4:") && (post.likes != null || post.dislikes != null)) {
+                PostReactions(boardId, post, metrics.metadataFontSize)
             }
             if (filtered) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -1075,3 +1073,74 @@ private data class ReaderBaseData(
     val hiddenPostIds: Set<Int>,
     val postLookup: ThreadPostLookup
 )
+
+/** 2ch reactions: shown only where the server returns counters; the chosen side is kept locally to block repeat votes (iOS PostReactions). */
+@Composable
+private fun PostReactions(boardId: String, post: ThreadPost, fontSize: Float) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val store = remember { context.getSharedPreferences("reaction-votes", android.content.Context.MODE_PRIVATE) }
+    val api = remember { sharedVoteApi(context) }
+    val key = "$boardId/${post.number}"
+    val paranoia = context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE).getBoolean("paranoia", false)
+    var likes by remember(key, post.likes) { mutableIntStateOf((post.likes ?: 0).coerceAtLeast(0)) }
+    var dislikes by remember(key, post.dislikes) { mutableIntStateOf((post.dislikes ?: 0).coerceAtLeast(0)) }
+    var voted by remember(key) { mutableStateOf(store.getString(key, null)) }
+    var pending by remember(key) { mutableStateOf(false) }
+    var notice by remember(key) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun send(side: String) {
+        if (pending || voted != null) return
+        pending = true; notice = null
+        scope.launch {
+            try {
+                when (val result = api.vote(boardId, post.number, side == "dislike")) {
+                    is app.chan24.android.data.PostingApi.VoteResult.Accepted -> {
+                        voted = side
+                        if (!paranoia) store.edit().putString(key, side).apply()
+                        if (side == "like") likes++ else dislikes++
+                    }
+                    is app.chan24.android.data.PostingApi.VoteResult.AlreadyVoted -> {
+                        voted = "unknown"
+                        if (!paranoia) store.edit().putString(key, "unknown").apply()
+                        notice = "Голос уже был учтён сервером."
+                    }
+                    is app.chan24.android.data.PostingApi.VoteResult.Rejected -> notice = result.message
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                notice = error.message ?: "Не удалось отправить голос."
+            } finally { pending = false }
+        }
+    }
+    Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf("like" to likes, "dislike" to dislikes).forEach { (side, count) ->
+                val tint = when {
+                    voted == side && side == "like" -> androidx.compose.ui.graphics.Color(0xFF2E7D32)
+                    voted == side -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Row(
+                    Modifier.clickable(enabled = !pending && voted == null) { send(side) }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        if (side == "like") androidx.compose.material.icons.Icons.Filled.ThumbUp else androidx.compose.material.icons.Icons.Filled.ThumbDown,
+                        contentDescription = if (side == "like") "Нравится" else "Не нравится",
+                        tint = tint, modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(count.toString(), style = MaterialTheme.typography.labelSmall.copy(fontSize = fontSize.sp), color = tint)
+                }
+            }
+            if (pending) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
+        }
+        notice?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+@Volatile private var voteApiInstance: app.chan24.android.data.PostingApi? = null
+/** One OkHttp client for all reaction buttons instead of one per post card. */
+private fun sharedVoteApi(context: android.content.Context): app.chan24.android.data.PostingApi =
+    voteApiInstance ?: app.chan24.android.data.PostingApi(context.applicationContext).also { voteApiInstance = it }

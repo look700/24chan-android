@@ -1,5 +1,6 @@
 package app.chan24.android.data
 
+import android.net.Uri
 import android.content.Context
 import android.util.Base64
 import okhttp3.*
@@ -194,6 +195,28 @@ class PostingApi(context: Context) {
                 throw PostingRejected(obj?.let(::errorText) ?: "Сайт отклонил публикацию (HTTP "+it.code+").")
             if(!it.isSuccessful || obj==null) throw PostingUncertain("Сервер не подтвердил публикацию. Проверьте тред перед повтором.")
             throw PostingRejected(errorText(obj))
+        }
+    }
+
+    /** Outcome of a 2ch like/dislike request. */
+    sealed interface VoteResult { data object Accepted : VoteResult; data object AlreadyVoted : VoteResult; data class Rejected(val message: String) : VoteResult }
+
+    /**
+     * 2ch like/dislike. The endpoint is a GET that changes server state, so it is sent once
+     * without the retry logic used for reads (iOS API.vote does the same).
+     */
+    suspend fun vote(board: String, post: Int, dislike: Boolean): VoteResult {
+        val url = Uri.parse("https://2ch.su/api/" + (if (dislike) "dislike" else "like")).buildUpon()
+            .appendQueryParameter("board", board).appendQueryParameter("num", post.toString()).build().toString()
+        val response = client.newCall(Request.Builder().url(url).header("Accept", "application/json, text/plain, */*")
+            .header("X-Requested-With", "XMLHttpRequest").header("Referer", "https://2ch.su/").get().build()).await()
+        response.use {
+            if (!it.isSuccessful) throw PostingRejected("HTTP " + it.code)
+            val json = JSONObject(it.body?.string().orEmpty())
+            if (json.optInt("result", 0) == 1) return VoteResult.Accepted
+            val error = json.optJSONObject("error")
+            if (error?.optInt("code") == -4) return VoteResult.AlreadyVoted
+            return VoteResult.Rejected(error?.optString("message").orEmpty().ifBlank { "Сервер отклонил голос." })
         }
     }
 
