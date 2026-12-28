@@ -305,7 +305,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                     horizontal = if (classicStyle) 0.dp else 6.dp,
                                     vertical = if (classicStyle) 0.dp else 5.dp
                                 ).then(
-                                    if (classicStyle) Modifier.drawWithContent {
+                                    Modifier.drawWithContent {
                                             drawContent()
                                         drawLine(
                                             postPalette.separator,
