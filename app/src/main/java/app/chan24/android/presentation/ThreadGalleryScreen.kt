@@ -147,6 +147,20 @@ fun ThreadGalleryScreen(
             if (failed > 0) " · ошибок: $failed" else ""
     }
 
+    fun launchSave(operation: suspend () -> Unit) {
+        if (saving) return
+        saveJob = scope.launch {
+            try {
+                operation()
+            } catch (cancelled: CancellationException) {
+                status = "Сохранение отменено."
+            } finally {
+                saving = false
+                saveJob = null
+            }
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -165,20 +179,6 @@ fun ThreadGalleryScreen(
             permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         } else {
             launchSave { saveToDevice(cells) }
-        }
-    }
-
-    fun launchSave(operation: suspend () -> Unit) {
-        if (saving) return
-        saveJob = scope.launch {
-            try {
-                operation()
-            } catch (cancelled: CancellationException) {
-                status = "Сохранение отменено."
-            } finally {
-                saving = false
-                saveJob = null
-            }
         }
     }
 
