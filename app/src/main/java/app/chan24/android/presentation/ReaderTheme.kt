@@ -75,6 +75,11 @@ data class ReaderMetrics(
 val LocalReaderMetrics = compositionLocalOf { ReaderMetrics() }
 val LocalReaderStyle = compositionLocalOf { ReaderStyle.MODERN }
 
+data class ReaderPostPalette(val opSurface: Color, val replySurface: Color, val separator: Color)
+val LocalReaderPostPalette = compositionLocalOf {
+    ReaderPostPalette(Color.White, Color.White, Color.LightGray)
+}
+
 private data class ReaderPalette(
     val canvas: Color,
     val surface: Color,
@@ -189,6 +194,10 @@ fun ReaderTheme(content: @Composable () -> Unit) {
             )
         }
     }
+    val postPalette = remember(style, dark) {
+        val p = palette(style, dark)
+        ReaderPostPalette(p.postSurface, p.replySurface, p.separator)
+    }
     val fontFamilyRaw = remember(revision) { prefs.getString("appearanceFontFamily", "styleDefault") ?: "styleDefault" }
     val fontFamily = when (if (fontFamilyRaw == "styleDefault") style.defaultFont else fontFamilyRaw) {
         "rounded" -> FontFamily.SansSerif
@@ -248,7 +257,11 @@ fun ReaderTheme(content: @Composable () -> Unit) {
         medium = RoundedCornerShape(radius),
         large = RoundedCornerShape(radius)
     )
-    androidx.compose.runtime.CompositionLocalProvider(LocalReaderMetrics provides metrics, LocalReaderStyle provides style) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalReaderMetrics provides metrics,
+        LocalReaderStyle provides style,
+        LocalReaderPostPalette provides postPalette
+    ) {
         MaterialTheme(colorScheme = colors, typography = typography, shapes = shapes, content = content)
     }
 }

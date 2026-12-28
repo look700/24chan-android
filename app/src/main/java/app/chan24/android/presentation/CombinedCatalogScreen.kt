@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -398,6 +399,33 @@ private fun CombinedCatalogFeed(
                                 )
                             }.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF }.take(3)
                         }
+                        val readerStyle = LocalReaderStyle.current
+                        val classicStyle = readerStyle == ReaderStyle.DVACH || readerStyle == ReaderStyle.FOUR_CHAN
+                        val postPalette = LocalReaderPostPalette.current
+                        val cardShape = when {
+                            classicStyle -> androidx.compose.foundation.shape.RectangleShape
+                            readerStyle == ReaderStyle.MODERN -> androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                            else -> MaterialTheme.shapes.medium
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(
+                                horizontal = if (classicStyle) 0.dp else 6.dp,
+                                vertical = if (classicStyle) 0.dp else 5.dp
+                            ).then(
+                                if (classicStyle) Modifier.drawBehind {
+                                    drawLine(
+                                        postPalette.separator,
+                                        androidx.compose.ui.geometry.Offset(0f, size.height),
+                                        androidx.compose.ui.geometry.Offset(size.width, size.height),
+                                        1.dp.toPx()
+                                    )
+                                } else Modifier
+                            ),
+                            shape = cardShape,
+                            color = if (readerStyle == ReaderStyle.MODERN) MaterialTheme.colorScheme.surface else postPalette.opSurface,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp
+                        ) {
                         Column(Modifier.fillMaxWidth().clickable { onOpenThread(item.board, item.thread) }
                             .padding(horizontal = 14.dp, vertical = 10.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -422,6 +450,7 @@ private fun CombinedCatalogFeed(
                                 if (item.thread.views > 0) " · ${item.thread.views} просмотров" else "",
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.padding(top = 5.dp))
+                        }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     }

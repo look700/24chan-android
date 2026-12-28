@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -284,22 +285,43 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                 thread.attachments.filter { attachment -> attachment.name.substringAfterLast(".", "").lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "avif") }
                                     .take(4).map { attachment -> MediaAttachment(path = attachment.url, thumbnail = attachment.thumbnailUrl, name = attachment.name, sizeKb = attachment.sizeKb, width = attachment.width, height = attachment.height) }
                             }
-                            val modernStyle = LocalReaderStyle.current == ReaderStyle.MODERN
-                            Card(
-                                Modifier.fillMaxWidth().padding(
-                                    horizontal = if (modernStyle) 10.dp else 0.dp,
-                                    vertical = if (modernStyle) 5.dp else 0.dp
+                            val readerStyle = LocalReaderStyle.current
+                            val modernStyle = readerStyle == ReaderStyle.MODERN
+                            val classicStyle = readerStyle == ReaderStyle.DVACH || readerStyle == ReaderStyle.FOUR_CHAN
+                            val postPalette = LocalReaderPostPalette.current
+                            val readerMetrics = LocalReaderMetrics.current
+                            val threadCardShape = when {
+                                classicStyle -> androidx.compose.foundation.shape.RectangleShape
+                                modernStyle -> androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                                else -> MaterialTheme.shapes.medium
+                            }
+                            val threadCardColor = if (modernStyle) MaterialTheme.colorScheme.surface else postPalette.opSurface
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(
+                                    horizontal = if (classicStyle) 0.dp else 6.dp,
+                                    vertical = if (classicStyle) 0.dp else 5.dp
+                                ).then(
+                                    if (classicStyle) Modifier.drawBehind {
+                                        drawLine(
+                                            postPalette.separator,
+                                            androidx.compose.ui.geometry.Offset(0f, size.height),
+                                            androidx.compose.ui.geometry.Offset(size.width, size.height),
+                                            1.dp.toPx()
+                                        )
+                                    } else Modifier
                                 ),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                                shape = threadCardShape,
+                                color = threadCardColor,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp
                             ) {
                                 Box {
                                 Column(
                                     Modifier.fillMaxWidth().combinedClickable(
                                         onClick = { onOpenThread(thread) },
                                         onLongClick = { menuExpanded = true }
-                                    ).padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ).padding(if (modernStyle) 10.dp else readerMetrics.cardPadding.dp),
+                                    verticalArrangement = Arrangement.spacedBy(if (modernStyle) 8.dp else readerMetrics.postElementSpacing.dp)
                                 ) {
                                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                         Text("№ ${thread.id}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)

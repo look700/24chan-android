@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -779,11 +780,47 @@ private fun PostCard(
         )
     }
 
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        val densityDelta = when (readingDensity) { 0 -> -2; 2 -> 3; else -> 0 }
+    val readerStyle = LocalReaderStyle.current
+    val postPalette = LocalReaderPostPalette.current
+    val classicStyle = readerStyle == ReaderStyle.DVACH || readerStyle == ReaderStyle.FOUR_CHAN
+    val densityDelta = when (readingDensity) { 0 -> -2; 2 -> 3; else -> 0 }
+    val cardPadding = if (readerStyle == ReaderStyle.MODERN) {
+        when (readingDensity) { 0 -> 7; 2 -> 14; else -> 10 }
+    } else maxOf(5, metrics.cardPadding + densityDelta)
+    val elementSpacing = if (readerStyle == ReaderStyle.MODERN) {
+        when (readingDensity) { 0 -> 5; 2 -> 12; else -> 8 }
+    } else maxOf(3, metrics.postElementSpacing + densityDelta)
+    val cardColor = when {
+        readerStyle == ReaderStyle.MODERN -> colors.surface
+        classicStyle -> postPalette.opSurface
+        post.isOriginalPost -> postPalette.opSurface
+        else -> postPalette.replySurface
+    }
+    val cardShape = when {
+        classicStyle -> androidx.compose.foundation.shape.RectangleShape
+        readerStyle == ReaderStyle.MODERN -> androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+        else -> MaterialTheme.shapes.medium
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().then(
+            if (classicStyle) Modifier.drawBehind {
+                drawLine(
+                    color = postPalette.separator,
+                    start = androidx.compose.ui.geometry.Offset(0f, size.height),
+                    end = androidx.compose.ui.geometry.Offset(size.width, size.height),
+                    strokeWidth = 1.dp.toPx()
+                )
+            } else Modifier
+        ),
+        shape = cardShape,
+        color = cardColor,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
+    ) {
         Column(
-            Modifier.padding(maxOf(5, metrics.cardPadding + densityDelta).dp),
-            verticalArrangement = Arrangement.spacedBy(maxOf(3, metrics.postElementSpacing + densityDelta).dp)
+            Modifier.padding(cardPadding.dp),
+            verticalArrangement = Arrangement.spacedBy(elementSpacing.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -57,10 +58,36 @@ fun ThreadCatalogGridCard(
         }.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF }.take(4)
     }
 
-    ElevatedCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+    val readerStyle = LocalReaderStyle.current
+    val postPalette = LocalReaderPostPalette.current
+    val classicStyle = readerStyle == ReaderStyle.DVACH || readerStyle == ReaderStyle.FOUR_CHAN
+    val cardShape = when {
+        classicStyle -> androidx.compose.foundation.shape.RectangleShape
+        readerStyle == ReaderStyle.MODERN -> RoundedCornerShape(12.dp)
+        else -> MaterialTheme.shapes.medium
+    }
+    val cardColor = if (readerStyle == ReaderStyle.MODERN) MaterialTheme.colorScheme.surface else postPalette.opSurface
+    val metrics = LocalReaderMetrics.current
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).then(
+            if (classicStyle) Modifier.drawBehind {
+                drawLine(
+                    postPalette.separator,
+                    androidx.compose.ui.geometry.Offset(0f, size.height),
+                    androidx.compose.ui.geometry.Offset(size.width, size.height),
+                    1.dp.toPx()
+                )
+            } else Modifier
+        ),
+        shape = cardShape,
+        color = cardColor,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
+    ) {
         Column(
-            Modifier.fillMaxWidth().padding(9.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            Modifier.fillMaxWidth().padding(if (readerStyle == ReaderStyle.MODERN) 9.dp else metrics.cardPadding.dp),
+            verticalArrangement = Arrangement.spacedBy(if (readerStyle == ReaderStyle.MODERN) 6.dp else metrics.postElementSpacing.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
