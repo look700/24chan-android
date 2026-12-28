@@ -103,7 +103,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     var search by rememberSaveable(boardId) { mutableStateOf("") }
     var catalogGrid by remember(boardId) { mutableStateOf(settings.getBoolean("catalogGrid", false)) }
     var sortAscending by rememberSaveable(boardId) { mutableStateOf(settings.getBoolean("catalogSortAscending", false)) }
-    var quickFilter by rememberSaveable(boardId) { mutableIntStateOf(settings.getInt("catalogQuickFilter", 0).coerceIn(0, 2)) }
+    var quickFilter by rememberSaveable(boardId) { mutableIntStateOf(settings.getInt("catalogQuickFilter", 0).coerceIn(0, 1)) }
     var optionsExpanded by remember { mutableStateOf(false) }
     var searchVisible by rememberSaveable(boardId) { mutableStateOf(false) }
     val catalogColumns = settings.getInt("catalogColumns", 2).coerceIn(2, 4)
@@ -133,7 +133,6 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     val visited = !paranoiaSnapshot && "$boardId/${thread.id}" in visitedSnapshot
                     when (quickFilterSnapshot) {
                         1 -> !visited
-                        2 -> thread.attachments.isNotEmpty()
                         else -> true
                     }
                 }
@@ -143,7 +142,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     }
 
     Scaffold(topBar = {
-        TopAppBar(
+        CenterAlignedTopAppBar(
             title = {
                 Box {
                     TextButton(onClick = { optionsExpanded = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
@@ -152,46 +151,54 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                             Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, contentDescription = null)
                         }
                     }
-                    DropdownMenu(expanded = optionsExpanded, onDismissRequest = { optionsExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Сортировка", fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
+                    ModernDropdownMenu(expanded = optionsExpanded, onDismissRequest = { optionsExpanded = false }) {
+                        ModernModernDropdownMenuItem(text = { Text("Сортировка", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
                         CatalogSort.entries.forEach { sort ->
-                            DropdownMenuItem(text = { Text((if (state.sort == sort) "✓ " else "") + sort.title) }, onClick = { viewModel.setSort(sort); sortPrefs.edit().putInt("catalogSort", sort.ordinal).apply(); optionsExpanded = false })
+                            ModernDropdownMenuItem(
+                                text = { Text(sort.title) },
+                                trailingIcon = { if (state.sort == sort) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                                onClick = { viewModel.setSort(sort); sortPrefs.edit().putInt("catalogSort", sort.ordinal).apply(); optionsExpanded = false }
+                            )
                         }
-                        HorizontalDivider()
-                        DropdownMenuItem(text = { Text("Обратный порядок") }, trailingIcon = { if (sortAscending) Icon(Icons.Filled.Check, null) }, onClick = {
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        ModernDropdownMenuItem(text = { Text("Обратный порядок") }, trailingIcon = { if (sortAscending) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }, onClick = {
                             sortAscending = !sortAscending
                             settings.edit().putBoolean("catalogSortAscending", sortAscending).apply()
                             optionsExpanded = false
                         })
-                        DropdownMenuItem(text = { Text("Показать", fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
-                        listOf("Все треды", "Непрочитанные", "С медиа").forEachIndexed { index, title ->
-                            DropdownMenuItem(text = { Text((if (quickFilter == index) "✓ " else "") + title) }, onClick = {
+                        ModernDropdownMenuItem(text = { Text("Показать", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
+                        listOf("Все треды", "Непрочитанные").forEachIndexed { index, title ->
+                            ModernDropdownMenuItem(text = { Text(title) }, trailingIcon = { if (quickFilter == index) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }, onClick = {
                                 quickFilter = index
                                 settings.edit().putInt("catalogQuickFilter", index).apply()
                                 optionsExpanded = false
                             })
                         }
-                        HorizontalDivider()
-                        DropdownMenuItem(text = { Text(if (catalogGrid) "Режим списка" else "Режим сетки") }, onClick = {
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        ModernDropdownMenuItem(text = { Text(if (catalogGrid) "Режим списка" else "Режим сетки") }, onClick = {
                             catalogGrid = !catalogGrid
                             settings.edit().putBoolean("catalogGrid", catalogGrid).apply()
                             optionsExpanded = false
                         })
-                        DropdownMenuItem(text = { Text(if (boardId in boardLibrary.favorites) "Убрать доску из избранного" else "Доска в избранное") }, leadingIcon = { Icon(if (boardId in boardLibrary.favorites) Icons.Filled.Star else Icons.Filled.StarBorder, null) }, onClick = { boardLibraryStore.toggleFavorite(boardId); optionsExpanded = false })
-                        if (search.isNotBlank()) DropdownMenuItem(text = { Text("Сохранить поиск") }, onClick = { savedSearchStore.save(search, boardId); optionsExpanded = false })
+                        ModernDropdownMenuItem(text = { Text(if (boardId in boardLibrary.favorites) "Убрать доску из избранного" else "Доска в избранное") }, leadingIcon = { Icon(if (boardId in boardLibrary.favorites) Icons.Filled.Star else Icons.Filled.StarBorder, null) }, onClick = { boardLibraryStore.toggleFavorite(boardId); optionsExpanded = false })
+                        if (search.isNotBlank()) ModernDropdownMenuItem(text = { Text("Сохранить поиск") }, onClick = { savedSearchStore.save(search, boardId); optionsExpanded = false })
                         if (savedSearches.isNotEmpty()) {
-                            HorizontalDivider()
-                            DropdownMenuItem(text = { Text("Сохранённые поиски", fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
-                            savedSearches.forEach { saved -> DropdownMenuItem(text = { Text(saved.title, maxLines = 1) }, onClick = { search = saved.query; searchVisible = true; optionsExpanded = false }) }
-                            DropdownMenuItem(text = { Text("Удалить сохранённый поиск", fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
-                            savedSearches.forEach { saved -> DropdownMenuItem(text = { Text(saved.title, color = MaterialTheme.colorScheme.error, maxLines = 1) }, onClick = { savedSearchStore.delete(saved.id); optionsExpanded = false }) }
+                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                            ModernDropdownMenuItem(text = { Text("Сохранённые поиски", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
+                            savedSearches.forEach { saved -> ModernDropdownMenuItem(text = { Text(saved.title, maxLines = 1) }, onClick = { search = saved.query; searchVisible = true; optionsExpanded = false }) }
+                            ModernDropdownMenuItem(text = { Text("Удалить сохранённый поиск", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }, onClick = {}, enabled = false)
+                            savedSearches.forEach { saved -> ModernDropdownMenuItem(text = { Text(saved.title, color = MaterialTheme.colorScheme.error, maxLines = 1) }, onClick = { savedSearchStore.delete(saved.id); optionsExpanded = false }) }
                         }
                     }
                 }
             },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
+            navigationIcon = {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                    IconButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Icon(Icons.Filled.Refresh, contentDescription = "Обновить") }
+                }
+            },
             actions = {
-                IconButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Icon(Icons.Filled.Refresh, contentDescription = "Обновить") }
                 IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) search = "" }) { Icon(if (searchVisible) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "Поиск") }
                 IconButton(onClick = { composeVisible = true }) { Icon(Icons.Filled.Add, contentDescription = "Создать новый тред") }
             }
