@@ -39,7 +39,7 @@ fun MyPostsScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, String) ->
     }
     LaunchedEffect(Unit) { store.reload() }
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Мои посты") }, actions = {
+        CenterAlignedTopAppBar(title = { Text("Мои посты") }, actions = {
             if (state.entries.isNotEmpty()) TextButton(onClick = { confirmClear = true }) { Text("Очистить") }
         })
     }) { insets ->
@@ -68,8 +68,8 @@ fun MyPostsScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, String) ->
                         }
                     }
                 }
+                }
                 FastScrollArrows(postsListState)
-            }
             }
         }
     }
@@ -99,7 +99,7 @@ fun MyPostRepliesScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, Stri
     }
     LaunchedEffect(Unit) { store.reload() }
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Ответы на мои посты") }, actions = {
+        CenterAlignedTopAppBar(title = { Text("Ответы на мои посты") }, actions = {
             if (state.replies.isNotEmpty()) TextButton(onClick = { confirmClear = true }) { Text("Очистить") }
         })
     }) { insets ->
@@ -132,8 +132,8 @@ fun MyPostRepliesScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, Stri
                         }
                     }
                 }
+                }
                 FastScrollArrows(repliesListState)
-            }
             }
         }
     }

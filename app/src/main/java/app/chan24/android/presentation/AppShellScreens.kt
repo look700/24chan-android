@@ -86,6 +86,7 @@ private val settingsEntries = listOf(
 fun SettingsHomeScreen(onOpenCategory: (String) -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    val settingsListState = rememberLazyListState()
     val entries = remember(search) {
         if (search.isBlank()) settingsEntries else settingsEntries.filter {
             it.title.contains(search, true) || it.subtitle.contains(search, true)

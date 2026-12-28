@@ -79,7 +79,7 @@ fun OfflineArchiveManagementScreen(
     }
 
     Scaffold(topBar = { if (showTopBar) {
-        TopAppBar(
+        CenterAlignedTopAppBar(
             title = {
                 if (showTopBar) Column {
                     Text("Скачанные треды",fontWeight=FontWeight.SemiBold)
