@@ -45,6 +45,7 @@ fun OfflineArchiveManagementScreen(
     var confirmDeleteSelected by remember { mutableStateOf(false) }
     var confirmClearAll by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var actionsMenuExpanded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val archiveListState = rememberLazyListState()
     val context = LocalContext.current
@@ -89,16 +90,20 @@ fun OfflineArchiveManagementScreen(
             },
             navigationIcon = { if (showTopBar) IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
             actions = {
-                if(selectionMode && selectedIds.isNotEmpty()) {
-                    TextButton(onClick={confirmDeleteSelected=true}) { Text("Удалить (${selectedIds.size})") }
-                }
-                TextButton(onClick={
-                    selectionMode=!selectionMode
-                    if(!selectionMode) selectedIds=emptySet()
-                }) { Text(if(selectionMode) "Готово" else "Выбрать") }
-                if(archives.isNotEmpty() || jobs.isNotEmpty()) {
-                    TextButton(onClick={confirmClearAll=true},enabled=!busy) { Text("Удалить всё") }
-                }
+                ArchiveActionsMenu(
+                    expanded = actionsMenuExpanded,
+                    onExpandedChange = { actionsMenuExpanded = it },
+                    selectionMode = selectionMode,
+                    selectedCount = selectedIds.size,
+                    hasArchives = archives.isNotEmpty() || jobs.isNotEmpty(),
+                    busy = busy,
+                    onDeleteSelected = { confirmDeleteSelected = true },
+                    onToggleSelection = {
+                        selectionMode = !selectionMode
+                        if (!selectionMode) selectedIds = emptySet()
+                    },
+                    onClearAll = { confirmClearAll = true }
+                )
             }
         )
     } }) { insets ->
@@ -108,16 +113,20 @@ fun OfflineArchiveManagementScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Скачанные треды", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (selectionMode && selectedIds.isNotEmpty()) {
-                    TextButton(onClick = { confirmDeleteSelected = true }) { Text("Удалить (${selectedIds.size})") }
-                }
-                TextButton(onClick = {
-                    selectionMode = !selectionMode
-                    if (!selectionMode) selectedIds = emptySet()
-                }) { Text(if (selectionMode) "Готово" else "Выбрать") }
-                if (archives.isNotEmpty() || jobs.isNotEmpty()) {
-                    TextButton(onClick = { confirmClearAll = true }, enabled = !busy) { Text("Удалить всё") }
-                }
+                ArchiveActionsMenu(
+                    expanded = actionsMenuExpanded,
+                    onExpandedChange = { actionsMenuExpanded = it },
+                    selectionMode = selectionMode,
+                    selectedCount = selectedIds.size,
+                    hasArchives = archives.isNotEmpty() || jobs.isNotEmpty(),
+                    busy = busy,
+                    onDeleteSelected = { confirmDeleteSelected = true },
+                    onToggleSelection = {
+                        selectionMode = !selectionMode
+                        if (!selectionMode) selectedIds = emptySet()
+                    },
+                    onClearAll = { confirmClearAll = true }
+                )
             }
             if (searchQuery == null) OutlinedTextField(
                 value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),
@@ -278,4 +287,53 @@ private fun formatArchiveBytes(bytes:Long):String=when {
     bytes<1024L*1024L -> String.format("%.1f КБ",bytes/1024.0)
     bytes<1024L*1024L*1024L -> String.format("%.1f МБ",bytes/(1024.0*1024.0))
     else -> String.format("%.2f ГБ",bytes/(1024.0*1024.0*1024.0))
+}
+
+
+@Composable
+private fun ArchiveActionsMenu(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    selectionMode: Boolean,
+    selectedCount: Int,
+    hasArchives: Boolean,
+    busy: Boolean,
+    onDeleteSelected: () -> Unit,
+    onToggleSelection: () -> Unit,
+    onClearAll: () -> Unit
+) {
+    Box {
+        IconButton(onClick = { onExpandedChange(true) }, modifier = Modifier.size(40.dp)) {
+            Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия с архивами")
+        }
+        ModernDropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
+            if (selectionMode && selectedCount > 0) {
+                ModernDropdownMenuItem(
+                    text = { Text("Удалить выбранные ($selectedCount)", color = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        onExpandedChange(false)
+                        onDeleteSelected()
+                    }
+                )
+            }
+            ModernDropdownMenuItem(
+                text = { Text(if (selectionMode) "Готово" else "Выбрать") },
+                onClick = {
+                    onExpandedChange(false)
+                    onToggleSelection()
+                }
+            )
+            if (hasArchives) {
+                HorizontalDivider()
+                ModernDropdownMenuItem(
+                    text = { Text("Удалить всё", color = MaterialTheme.colorScheme.error) },
+                    enabled = !busy,
+                    onClick = {
+                        onExpandedChange(false)
+                        onClearAll()
+                    }
+                )
+            }
+        }
+    }
 }

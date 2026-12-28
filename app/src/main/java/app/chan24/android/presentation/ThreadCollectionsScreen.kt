@@ -124,16 +124,34 @@ fun ThreadCollectionsScreen(
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(state = collectionsListState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(collections, key = { it.id }) { collection ->
+                            var menuExpanded by remember(collection.id) { mutableStateOf(false) }
                             Row(
-                                Modifier.fillMaxWidth().clickable { selectedCollectionId = collection.id; search = "" }.padding(vertical = 12.dp),
+                                Modifier.fillMaxWidth().clickable { selectedCollectionId = collection.id; search = "" }.padding(vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(collection.name, fontWeight = FontWeight.Medium)
                                     Text("${collection.threads.size} тредов · ${DateFormat.getDateInstance().format(Date(collection.createdAtEpochMillis))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                TextButton(onClick = { renameTarget = collection; renameValue = collection.name; validationMessage = null }) { Text("Переименовать") }
-                                TextButton(onClick = { deleteTarget = collection }) { Text("Удалить") }
+                                Box {
+                                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                                        Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия")
+                                    }
+                                    ModernDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                        ModernDropdownMenuItem(text = { Text("Переименовать") }, onClick = {
+                                            menuExpanded = false
+                                            renameTarget = collection
+                                            renameValue = collection.name
+                                            validationMessage = null
+                                        })
+                                        ModernDropdownMenuItem(text = {
+                                            Text("Удалить подборку", color = MaterialTheme.colorScheme.error)
+                                        }, onClick = {
+                                            menuExpanded = false
+                                            deleteTarget = collection
+                                        })
+                                    }
+                                }
                             }
                             HorizontalDivider()
                         }
@@ -160,15 +178,32 @@ fun ThreadCollectionsScreen(
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(state = threadsListState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         items(visibleThreads, key = { it.id }) { thread ->
+                            var menuExpanded by remember(thread.id) { mutableStateOf(false) }
                             Row(
-                                Modifier.fillMaxWidth().clickable { onOpenThread(thread.boardId, thread.number, thread.title) }.padding(vertical = 10.dp),
+                                Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Column(
+                                    Modifier.weight(1f).clickable { onOpenThread(thread.boardId, thread.number, thread.title) }
+                                        .padding(vertical = 2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
                                     Text(thread.title.ifBlank { "Тред №${thread.number}" }, maxLines = 2)
                                     Text("/${thread.boardId.removePrefix("4:")}/ · № ${thread.number}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                TextButton(onClick = { collectionsStore.removeThreads(selectedCollection.id, setOf(thread.id)) }) { Text("Убрать") }
+                                Box {
+                                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                                        Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия")
+                                    }
+                                    ModernDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                        ModernDropdownMenuItem(text = {
+                                            Text("Убрать из подборки", color = MaterialTheme.colorScheme.error)
+                                        }, onClick = {
+                                            menuExpanded = false
+                                            collectionsStore.removeThreads(selectedCollection.id, setOf(thread.id))
+                                        })
+                                    }
+                                }
                             }
                             HorizontalDivider()
                         }

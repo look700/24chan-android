@@ -51,19 +51,40 @@ fun MyPostsScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, String) ->
             } else Box(Modifier.fillMaxSize()) {
                 LazyColumn(state = postsListState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(filtered, key = { it.id }) { entry ->
+                    var actionsExpanded by remember(entry.id) { mutableStateOf(false) }
                     Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Column(Modifier.fillMaxWidth().clickable { onOpenPost(entry.boardId, entry.threadNumber, entry.number, "Мой пост №" + entry.number) }) {
+                        Box {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .clickable { onOpenPost(entry.boardId, entry.threadNumber, entry.number, "Мой пост №" + entry.number) }
+                                    .padding(12.dp).padding(end = 36.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Text(entry.boardId, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 Text("Мой пост №" + entry.number, style = MaterialTheme.typography.titleMedium)
                                 Text("Тред №" + entry.threadNumber, style = MaterialTheme.typography.bodySmall)
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { onOpenPost(entry.boardId, entry.threadNumber, entry.number, "Мой пост №" + entry.number) }) { Text("Открыть") }
-                                TextButton(onClick = { copyLink(context, entry.boardId, entry.threadNumber, entry.number) }) { Text("Ссылка") }
-                                TextButton(onClick = { shareLink(context, entry.boardId, entry.threadNumber, entry.number) }) { Text("Поделиться") }
-                                Spacer(Modifier.weight(1f))
-                                TextButton(onClick = { store.remove(entry) }) { Text("Убрать") }
+                            Box(Modifier.align(Alignment.TopEnd)) {
+                                IconButton(onClick = { actionsExpanded = true }, modifier = Modifier.size(40.dp)) {
+                                    Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия")
+                                }
+                                ModernDropdownMenu(expanded = actionsExpanded, onDismissRequest = { actionsExpanded = false }) {
+                                    ModernDropdownMenuItem(text = { Text("Скопировать ссылку") }, onClick = {
+                                        actionsExpanded = false
+                                        copyLink(context, entry.boardId, entry.threadNumber, entry.number)
+                                    })
+                                    ModernDropdownMenuItem(text = { Text("Поделиться") }, onClick = {
+                                        actionsExpanded = false
+                                        shareLink(context, entry.boardId, entry.threadNumber, entry.number)
+                                    })
+                                    HorizontalDivider()
+                                    ModernDropdownMenuItem(text = {
+                                        Text("Убрать из списка", color = MaterialTheme.colorScheme.error)
+                                    }, onClick = {
+                                        actionsExpanded = false
+                                        store.remove(entry)
+                                    })
+                                }
                             }
                         }
                     }
@@ -111,23 +132,54 @@ fun MyPostRepliesScreen(store: MyPostsStore, onOpenPost: (String, Int, Int, Stri
             } else Box(Modifier.fillMaxSize()) {
                 LazyColumn(state = repliesListState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(filtered, key = { it.id }) { entry ->
+                    var actionsExpanded by remember(entry.id) { mutableStateOf(false) }
                     Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Column(Modifier.fillMaxWidth().clickable {
-                                onOpenPost(entry.boardId, entry.threadNumber, entry.replyNumber, "Ответ №" + entry.replyNumber)
-                            }) {
+                        Box {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .clickable {
+                                        onOpenPost(entry.boardId, entry.threadNumber, entry.replyNumber, "Ответ №" + entry.replyNumber)
+                                    }
+                                    .padding(12.dp).padding(end = 36.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Text(entry.boardId, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 Text("Ответ №" + entry.replyNumber + " на мой пост №" + entry.targetPostNumber, style = MaterialTheme.typography.titleSmall)
                                 Text(if (entry.timestamp > 0) DateUtils.getRelativeTimeSpanString(
                                     entry.timestamp * 1000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
                                 ).toString() else "Дата неизвестна", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(
+                                        onClick = { onOpenPost(entry.boardId, entry.threadNumber, entry.targetPostNumber, "Мой пост №" + entry.targetPostNumber) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                    ) { Text("Мой пост") }
+                                }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { onOpenPost(entry.boardId, entry.threadNumber, entry.replyNumber, "Ответ №" + entry.replyNumber) }) { Text("Ответ") }
-                                TextButton(onClick = { onOpenPost(entry.boardId, entry.threadNumber, entry.targetPostNumber, "Мой пост №" + entry.targetPostNumber) }) { Text("Мой пост") }
-                                TextButton(onClick = { copyLink(context, entry.boardId, entry.threadNumber, entry.replyNumber) }) { Text("Ссылка") }
-                                Spacer(Modifier.weight(1f))
-                                TextButton(onClick = { store.removeReply(entry) }) { Text("Убрать") }
+                            Box(Modifier.align(Alignment.TopEnd)) {
+                                IconButton(onClick = { actionsExpanded = true }, modifier = Modifier.size(40.dp)) {
+                                    Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "Действия")
+                                }
+                                ModernDropdownMenu(expanded = actionsExpanded, onDismissRequest = { actionsExpanded = false }) {
+                                    ModernDropdownMenuItem(text = { Text("Скопировать ссылку на ответ") }, onClick = {
+                                        actionsExpanded = false
+                                        copyLink(context, entry.boardId, entry.threadNumber, entry.replyNumber)
+                                    })
+                                    ModernDropdownMenuItem(text = { Text("Поделиться ответом") }, onClick = {
+                                        actionsExpanded = false
+                                        shareLink(context, entry.boardId, entry.threadNumber, entry.replyNumber)
+                                    })
+                                    ModernDropdownMenuItem(text = { Text("Скопировать ссылку на мой пост") }, onClick = {
+                                        actionsExpanded = false
+                                        copyLink(context, entry.boardId, entry.threadNumber, entry.targetPostNumber)
+                                    })
+                                    HorizontalDivider()
+                                    ModernDropdownMenuItem(text = {
+                                        Text("Убрать ответ", color = MaterialTheme.colorScheme.error)
+                                    }, onClick = {
+                                        actionsExpanded = false
+                                        store.removeReply(entry)
+                                    })
+                                }
                             }
                         }
                     }
