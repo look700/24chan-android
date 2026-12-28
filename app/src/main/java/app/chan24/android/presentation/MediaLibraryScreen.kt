@@ -380,8 +380,9 @@ fun MediaLibraryScreen(
                         if (!searchExpanded) query = ""
                     }) {
                         Icon(
-                            androidx.compose.material.icons.Icons.Filled.Search,
-                            contentDescription = "Поиск"
+                            if (searchExpanded) androidx.compose.material.icons.Icons.Filled.Close
+                            else androidx.compose.material.icons.Icons.Filled.Search,
+                            contentDescription = if (searchExpanded) "Закрыть поиск" else "Поиск"
                         )
                     }
                     Box {
@@ -405,13 +406,13 @@ fun MediaLibraryScreen(
                             ).forEach { (key, title) ->
                                 DropdownMenuItem(
                                     text = { Text(if (filter == key) "✓ $title" else title) },
-                                    onClick = { filter = key }
+                                    onClick = { filter = key; boardFilterExpanded = false }
                                 )
                             }
                             HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text(if (selectedBoard.isBlank()) "✓ Все доски" else "Все доски") },
-                                onClick = { selectedBoard = "" }
+                                onClick = { selectedBoard = ""; boardFilterExpanded = false }
                             )
                             val boardIDs = when (section) {
                                 "saved" -> saved.map { it.boardId }
@@ -421,7 +422,7 @@ fun MediaLibraryScreen(
                             boardIDs.forEach { boardID ->
                                 DropdownMenuItem(
                                     text = { Text(if (selectedBoard == boardID) "✓ /$boardID/" else "/$boardID/") },
-                                    onClick = { selectedBoard = boardID }
+                                    onClick = { selectedBoard = boardID; boardFilterExpanded = false }
                                 )
                             }
                         }
