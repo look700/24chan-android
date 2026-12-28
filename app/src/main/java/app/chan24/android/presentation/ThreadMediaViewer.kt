@@ -34,6 +34,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Pause
@@ -622,6 +625,7 @@ private fun Media3PlayerPage(
     var muted by remember(item.file.path) { mutableStateOf(settings.getBoolean("playerMuted", false)) }
     var muteOverride by remember(item.file.path) { mutableStateOf(false) }
     var speedMenu by remember(item.file.path) { mutableStateOf(false) }
+    var controlsVisible by remember(item.file.path) { mutableStateOf(true) }
     val effectiveMuted = (item.file.kind != MediaKind.AUDIO && muteByDefault && !muteOverride) || muted
     val uri = remember(boardId, item.file.path, repository) {
         repository.localOriginalFile(boardId, item.file.path)?.let { Uri.fromFile(it) }
@@ -684,6 +688,13 @@ private fun Media3PlayerPage(
     LaunchedEffect(exoPlayer, playbackSpeed, effectiveMuted) {
         exoPlayer?.setPlaybackParameters(PlaybackParameters(playbackSpeed))
         exoPlayer?.volume = if (effectiveMuted) 0f else 1f
+    }
+
+    LaunchedEffect(controlsVisible, isPlaying, speedMenu) {
+        if (controlsVisible && isPlaying && !speedMenu) {
+            delay(2_800L)
+            controlsVisible = false
+        }
     }
 
     DisposableEffect(exoPlayer) {
@@ -813,6 +824,12 @@ private fun Media3PlayerPage(
                 modifier = Modifier.fillMaxSize()
             )
 
+            Box(
+                Modifier.fillMaxSize().pointerInput(item.file.path) {
+                    detectTapGestures(onTap = { controlsVisible = !controlsVisible })
+                }
+            )
+
             if (item.file.kind == MediaKind.AUDIO) {
                 Text(
                     "♫",
@@ -828,7 +845,7 @@ private fun Media3PlayerPage(
                     strokeWidth = 2.5.dp
                 )
             }
-            if (!isPlaying || playbackState == Player.STATE_ENDED) {
+            if (controlsVisible && (!isPlaying || playbackState == Player.STATE_ENDED)) {
                 IconButton(
                     onClick = {
                         if (playbackState == Player.STATE_ENDED) exoPlayer.seekTo(0L)
@@ -846,8 +863,14 @@ private fun Media3PlayerPage(
                 }
             }
 
+            AnimatedVisibility(
+                visible = controlsVisible,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                Modifier.fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
                             listOf(Color.Transparent, Color.Black.copy(alpha = 0.90f))
@@ -945,6 +968,7 @@ private fun Media3PlayerPage(
                         }
                     }
                 }
+            }
             }
         }
     }

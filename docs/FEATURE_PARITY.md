@@ -266,3 +266,10 @@ Reference checked against iOS commit `160ccac91f85fb07cd18bda5c07dc61ab8a2a3a6` 
 ## Media3 player build follow-up — 2026-12-28
 - [x] Removed unsupported `PlayerView.setVideoTextureView()` call after CI identified the unresolved reference; default Media3 video surface remains in use with FIT resize mode.
 - [~] The corrected commit `5796507` still requires a successful CI run and physical-device playback/layout checks.
+
+
+## Favorites, video controls, and media thumbnails — 2026-12-28
+- [x] Favorites no longer starts/restarts both remote board catalog requests merely by composing the tab; board catalog loading is deferred until the add-board picker needs it, and an in-flight request is not cancelled/restarted.
+- [x] Fullscreen video controls are tap-toggle overlays and auto-hide after playback resumes; the pager remains swipe-driven.
+- [x] Saved-media, downloaded-thread media, and cache grids share a video-poster extraction path from their local media files. Image/GIF tiles continue to load the local image file directly.
+- [~] Verify on device with saved image/video, offline archive image/video, cached image/video, and repeated Favorites tab entry. CI and device validation pending.

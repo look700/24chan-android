@@ -31,6 +31,9 @@ class BoardCatalogViewModel(private val repository: BoardRepository) : ViewModel
 
     /** Loads both board sources together for screens that combine 2ch and 4chan. */
     fun refreshAll() {
+        // Favorites only needs the public catalog when the user opens its board picker.
+        // Never cancel/restart an in-flight catalog request just because a tab was composed.
+        if (loadJob?.isActive == true || mutableState.value.boards.isNotEmpty()) return
         val request = ++requestId
         loadJob?.cancel()
         loadJob = viewModelScope.launch {

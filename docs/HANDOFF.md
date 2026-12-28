@@ -69,3 +69,9 @@ catalog thumbnails grouped at the leading edge; collapse eye only for the Modern
 - CI run 52290598465 failed at Kotlin compilation because `PlayerView.setVideoTextureView()` is not part of the Media3 PlayerView API in the version used by this project.
 - Removed the unsupported call and unused `TextureView` import in commit `5796507`; `PlayerView` keeps its default video surface and `RESIZE_MODE_FIT`.
 - Re-run CI on the corrected branch head before reporting the gallery/player batch as build-verified. Device verification is still pending.
+
+
+## 2026-12-28 — Favorites responsiveness and media previews
+- Favorites must not trigger board catalog network refresh on every tab composition. Load catalog lazily when the add-board picker is opened, and do not cancel/restart an active catalog request.
+- Media library video tiles derive bounded poster frames from local saved/archive/cache files off the main thread. Verify all three storage sections on device; no thumbnail can be generated when the underlying local media file is absent/corrupt.
+- Fullscreen playback controls should toggle on tap and auto-hide during playback; horizontal media paging remains gesture-driven.

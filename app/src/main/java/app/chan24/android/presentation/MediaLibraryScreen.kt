@@ -1,6 +1,11 @@
 package app.chan24.android.presentation
 
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.os.Build
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -17,6 +22,8 @@ import androidx.compose.material.icons.filled.Sort
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import java.io.File
 import app.chan24.android.data.MediaRepository
 import app.chan24.android.data.OfflineArchiveStore
@@ -795,6 +804,8 @@ private fun MediaLibraryTile(
     onOpen: () -> Unit,
     trailing: @Composable (() -> Unit)? = null
 ) {
+    val isVideo = kind == MediaKind.VIDEO || kind == MediaKind.VLC
+    val videoPoster = rememberVideoPoster(thumbnail.takeIf { isVideo })
     ElevatedCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Box(
@@ -802,7 +813,20 @@ private fun MediaLibraryTile(
                     .padding(bottom = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (thumbnail != null && kind in setOf(MediaKind.IMAGE, MediaKind.GIF)) {
+                if (isVideo && videoPoster != null) {
+                    Image(
+                        bitmap = videoPoster,
+                        contentDescription = name,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                    Box(
+                        Modifier.size(38.dp).background(Color.Black.copy(alpha = 0.62f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = "Видео", tint = Color.White)
+                    }
+                } else if (thumbnail != null && kind in setOf(MediaKind.IMAGE, MediaKind.GIF)) {
                     AsyncImage(
                         model = thumbnail,
                         contentDescription = name,
@@ -829,6 +853,38 @@ private fun MediaLibraryTile(
             trailing?.invoke()
         }
     }
+}
+
+@Composable
+private fun rememberVideoPoster(file: File?): androidx.compose.ui.graphics.ImageBitmap? {
+    val path = file?.takeIf { it.isFile }?.absolutePath
+    val poster by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = path) {
+        value = if (path == null) null else withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(path)
+                val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    retriever.getScaledFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 720)
+                } else {
+                    retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                }
+                frame?.let { bitmap ->
+                    val maxDimension = maxOf(bitmap.width, bitmap.height)
+                    val scaled = if (maxDimension > 720) {
+                        val scale = 720f / maxDimension
+                        Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
+                            (bitmap.height * scale).toInt().coerceAtLeast(1), true).also { if (it !== bitmap) bitmap.recycle() }
+                    } else bitmap
+                    scaled.asImageBitmap()
+                }
+            } catch (_: Exception) {
+                null
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+    }
+    return poster
 }
 
 @Composable

@@ -61,7 +61,11 @@ fun FavoritesScreen(
         if (library.showFavoriteGroups) add(FavoriteSection.GROUPS)
     }
 
-    LaunchedEffect(Unit) { viewModel.refreshAll() }
+    fun openBoardPicker() {
+        pickerSearch = ""
+        showBoardPicker = true
+        if (boardState.boards.isEmpty()) viewModel.refreshAll()
+    }
     LaunchedEffect(visibleSections) {
         if (section !in visibleSections) section = visibleSections.firstOrNull() ?: FavoriteSection.BOARDS
     }
@@ -135,8 +139,8 @@ fun FavoritesScreen(
                     }
                 }
                 when {
-                    selectedGroup != null -> TextButton(onClick = { showBoardPicker = true; pickerSearch = "" }) { Text("Добавить") }
-                    section == FavoriteSection.BOARDS -> IconButton(onClick = { showBoardPicker = true; pickerSearch = "" }) {
+                    selectedGroup != null -> TextButton(onClick = { openBoardPicker() }) { Text("Добавить") }
+                    section == FavoriteSection.BOARDS -> IconButton(onClick = { openBoardPicker() }) {
                         Icon(androidx.compose.material.icons.Icons.Filled.Add, contentDescription = "Добавить доски")
                     }
                     section == FavoriteSection.GROUPS -> IconButton(onClick = { groupName = ""; showGroupDialog = true }) {
