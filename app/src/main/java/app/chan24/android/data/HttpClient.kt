@@ -3,6 +3,8 @@ package app.chan24.android.data
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.*
@@ -118,12 +120,10 @@ class HttpClient(
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, error: IOException) {
-                val token = continuation.tryResumeWithException(error)
-                if (token != null) continuation.completeResume(token)
+                if (continuation.isActive) continuation.resumeWithException(error)
             }
             override fun onResponse(call: Call, response: Response) {
-                val token = continuation.tryResume(response)
-                if (token != null) continuation.completeResume(token) else response.close()
+                if (continuation.isActive) continuation.resume(response) else response.close()
             }
         })
     }
