@@ -46,10 +46,9 @@ fun ThreadCatalogGridCard(
     onDownload: () -> Unit
 ) {
     var menuExpanded by remember(thread.id) { mutableStateOf(false) }
-    // Keep every available preview visible in the grid card (up to the same four
-    // attachments used by the iOS catalog's compact list cards).
+    // iOS GridCard shows the first attachment; the list layout shows up to four.
     val previews = remember(thread.attachments) {
-        thread.attachments.take(4).map {
+        thread.attachments.take(1).map {
             MediaAttachment(
                 path = it.url,
                 thumbnail = it.thumbnailUrl,
