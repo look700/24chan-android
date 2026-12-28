@@ -5,6 +5,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -230,12 +235,11 @@ fun ThreadLibraryScreen(
             navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
             actions = {
                 if (section == ThreadLibrarySection.BOOKMARKS) {
-                    if (!selectingBookmarks) {
-                        // Collections are available from the folders menu to keep the toolbar compact.
-                    }
                     if (selectingBookmarks) {
                         Box {
-                            TextButton(onClick = { folderMenuExpanded = true }) { Text("Действия") }
+                            IconButton(onClick = { folderMenuExpanded = true }) {
+                                Icon(androidx.compose.material.icons.Icons.Filled.Folder, contentDescription = "Действия с выбранными")
+                            }
                             DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
                                 DropdownMenuItem(text = { Text("Выбрать все на экране") }, onClick = {
                                     selectedBookmarkIds = visibleBookmarks.mapTo(mutableSetOf()) { it.id }
