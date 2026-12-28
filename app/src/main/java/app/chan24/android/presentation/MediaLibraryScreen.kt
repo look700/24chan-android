@@ -450,7 +450,7 @@ fun MediaLibraryScreen(
                                     )
                                 }
                                 HorizontalDivider()
-                                DropdownMenuItem(
+                                ModernDropdownMenuItem(
                                     text = { Text(if (selectedBoard.isBlank()) "✓ Все доски" else "Все доски") },
                                     onClick = { selectedBoard = ""; boardFilterExpanded = false }
                                 )
@@ -460,7 +460,7 @@ fun MediaLibraryScreen(
                                     else -> cachedMedia.map { it.boardId }
                                 }.distinct().sorted()
                                 boardIDs.forEach { boardID ->
-                                    DropdownMenuItem(
+                                    ModernDropdownMenuItem(
                                         text = { Text(if (selectedBoard == boardID) "✓ /$boardID/" else "/$boardID/") },
                                         onClick = { selectedBoard = boardID; boardFilterExpanded = false }
                                     )
@@ -488,7 +488,7 @@ fun MediaLibraryScreen(
                                 contentDescription = "Сортировка"
                             )
                         }
-                        DropdownMenu(
+                        ModernDropdownMenu(
                             expanded = sortMenuExpanded,
                             onDismissRequest = { sortMenuExpanded = false }
                         ) {
@@ -499,7 +499,7 @@ fun MediaLibraryScreen(
                                 "name" to "По имени",
                                 "source" to "По источнику"
                             ).forEach { (key, title) ->
-                                DropdownMenuItem(
+                                ModernDropdownMenuItem(
                                     text = { Text(if (sort == key) "✓ $title" else title) },
                                     onClick = {
                                         sort = key
@@ -843,21 +843,21 @@ private fun MediaLibraryTileActions(
                 contentDescription = "Действия с файлом"
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text("Открыть исходный пост") }, onClick = {
+        ModernDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            ModernDropdownMenuItem(text = { Text("Открыть исходный пост") }, onClick = {
                 expanded = false
                 onOpenSource()
             })
-            DropdownMenuItem(text = { Text(if (isFavorite) "Убрать из избранного" else "В избранное") }, onClick = {
+            ModernDropdownMenuItem(text = { Text(if (isFavorite) "Убрать из избранного" else "В избранное") }, onClick = {
                 expanded = false
                 onToggleFavorite()
             })
-            DropdownMenuItem(text = { Text("Сведения") }, onClick = {
+            ModernDropdownMenuItem(text = { Text("Сведения") }, onClick = {
                 expanded = false
                 onDetails()
             })
             onDelete?.let { delete ->
-                DropdownMenuItem(text = { Text("Удалить") }, onClick = {
+                ModernDropdownMenuItem(text = { Text("Удалить") }, onClick = {
                     expanded = false
                     delete()
                 })

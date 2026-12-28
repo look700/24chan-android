@@ -122,11 +122,11 @@ fun AppearanceSettingsContent() {
                         else -> "Как задумано в стиле"
                     })
                 }
-                DropdownMenu(expanded = fontMenu, onDismissRequest = { fontMenu = false }) {
+                ModernDropdownMenu(expanded = fontMenu, onDismissRequest = { fontMenu = false }) {
                     listOf("styleDefault" to "Как задумано в стиле", "system" to "Системный",
                         "rounded" to "Округлый", "serif" to "С засечками", "monospaced" to "Моноширинный")
                         .forEach { (key, title) ->
-                            DropdownMenuItem(text = { Text(title) }, onClick = {
+                            ModernDropdownMenuItem(text = { Text(title) }, onClick = {
                                 fontFamily = key; saveString("appearanceFontFamily", key); fontMenu = false
                             })
                         }

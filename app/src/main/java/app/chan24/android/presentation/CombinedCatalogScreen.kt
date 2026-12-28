@@ -134,7 +134,7 @@ fun CombinedCatalogScreen(
                                     ModernDropdownMenuItem(text = { Text("Переименовать") }, onClick = {
                                         renaming = catalog; menu = false
                                     })
-                                    DropdownMenuItem(text = { Text("Удалить", color = MaterialTheme.colorScheme.error) }, onClick = {
+                                    ModernDropdownMenuItem(text = { Text("Удалить", color = MaterialTheme.colorScheme.error) }, onClick = {
                                         deleting = catalog; menu = false
                                     })
                                 }
@@ -358,9 +358,9 @@ private fun CombinedCatalogFeed(
                 IconButton(onClick = { sortMenuExpanded = true }) {
                     Icon(androidx.compose.material.icons.Icons.Filled.Sort, contentDescription = "Сортировка")
                 }
-                DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
+                ModernDropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
                     CombinedSort.entries.forEach { option ->
-                        DropdownMenuItem(
+                        ModernDropdownMenuItem(
                             text = { Text(if (sort == option) "✓ ${option.title}" else option.title) },
                             onClick = { sort = option; sortMenuExpanded = false }
                         )
