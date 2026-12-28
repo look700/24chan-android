@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -77,9 +78,10 @@ fun CombinedCatalogScreen(
     }
 
     Scaffold(topBar = {
-        CenterAlignedTopAppBar(
+        if (selectedCatalog == null) CenterAlignedTopAppBar(
+            expandedHeight = 56.dp,
             title = {
-                Text(selectedCatalog?.name ?: "Каталог тредов", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("Каталог тредов", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
             },
             navigationIcon = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -157,6 +159,7 @@ fun CombinedCatalogScreen(
                 mediaRepository = mediaRepository,
                 revision = revision,
                 onRefresh = { revision++ },
+                onBack = { selectedCatalogId = null },
                 modifier = Modifier.fillMaxSize().padding(insets),
                 onOpenThread = onOpenThread
             )
@@ -206,6 +209,7 @@ private fun CombinedCatalogFeed(
     mediaRepository: MediaRepository,
     revision: Int,
     onRefresh: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier,
     onOpenThread: (Board, CatalogThread) -> Unit
 ) {
@@ -224,13 +228,18 @@ private fun CombinedCatalogFeed(
     var refreshSettingsRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(settings) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "autoRefreshCatalog" || key == "slowConnection") refreshSettingsRevision++
+            if (key == "autoRefreshCatalog" || key == "slowConnection" || key == "hideTopBar") refreshSettingsRevision++
         }
         settings.registerOnSharedPreferenceChangeListener(listener)
         onDispose { settings.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     val autoRefresh = remember(refreshSettingsRevision) { settings.getBoolean("autoRefreshCatalog", false) }
     val slowConnection = remember(refreshSettingsRevision) { settings.getBoolean("slowConnection", false) }
+    val hideTopBar = remember(refreshSettingsRevision) { settings.getBoolean("hideTopBar", true) }
+    val feedTopBarState = rememberTopAppBarState()
+    val feedScrollBehavior = if (hideTopBar) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior(feedTopBarState)
+    } else null
 
     suspend fun reloadCatalogs() {
         val selected = catalog.boardIds.mapNotNull(boardById::get)
@@ -353,142 +362,204 @@ private fun CombinedCatalogFeed(
         }
     }
 
-    Column(modifier) {
-        Row(
-            Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { searchExpanded = !searchExpanded; if (!searchExpanded) search = "" }) {
-                Icon(androidx.compose.material.icons.Icons.Filled.Search, contentDescription = "Поиск")
-            }
-            Box {
-                IconButton(onClick = { sortMenuExpanded = true }) {
-                    Icon(androidx.compose.material.icons.Icons.Filled.Sort, contentDescription = "Сортировка")
-                }
-                ModernDropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
-                    CombinedSort.entries.forEach { option ->
-                        ModernDropdownMenuItem(
-                            text = { Text(if (sort == option) "✓ ${option.title}" else option.title) },
-                            onClick = { sort = option; sortMenuExpanded = false }
+    val feedStatusMessage = error?.takeIf { it.isNotBlank() }
+        ?: if (usedOfflineCache) "Нет связи с частью досок. Показаны сохранённые каталоги." else null
+    val feedStatusIsError = !error.isNullOrBlank()
+
+    Scaffold(
+        modifier = if (feedScrollBehavior != null) {
+            modifier.nestedScroll(feedScrollBehavior.nestedScrollConnection)
+        } else modifier,
+        contentWindowInsets = WindowInsets(0.dp),
+        topBar = {
+            CenterAlignedTopAppBar(
+                expandedHeight = 56.dp,
+                title = {
+                    if (searchExpanded) {
+                        OutlinedTextField(
+                            value = search,
+                            onValueChange = { search = it },
+                            modifier = Modifier.widthIn(min = 112.dp, max = 180.dp).height(48.dp),
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            placeholder = { Text("Поиск", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                        )
+                    } else {
+                        Text(
+                            catalog.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            if (loading) Text("Обновление…", Modifier.padding(end = 12.dp),
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (searchExpanded) {
-            OutlinedTextField(
-                value = search, onValueChange = { search = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).height(52.dp),
-                singleLine = true, placeholder = { Text("Поиск по тредам и доскам") },
-                trailingIcon = {
-                    IconButton(onClick = { search = ""; searchExpanded = false }) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = "Закрыть поиск")
+                },
+                navigationIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) {
+                            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                        }
+                        IconButton(onClick = onRefresh, enabled = !loading) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить каталог", modifier = Modifier.size(20.dp))
+                        }
                     }
-                }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        searchExpanded = !searchExpanded
+                        if (!searchExpanded) search = ""
+                    }) {
+                        Icon(
+                            if (searchExpanded) androidx.compose.material.icons.Icons.Filled.Close
+                            else androidx.compose.material.icons.Icons.Filled.Search,
+                            contentDescription = if (searchExpanded) "Закрыть поиск" else "Поиск",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { sortMenuExpanded = true }) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.Sort, contentDescription = "Сортировка", modifier = Modifier.size(20.dp))
+                        }
+                        ModernDropdownMenu(
+                            expanded = sortMenuExpanded,
+                            onDismissRequest = { sortMenuExpanded = false }
+                        ) {
+                            CombinedSort.entries.forEach { option ->
+                                ModernDropdownMenuItem(
+                                    text = { Text(if (sort == option) "✓ ${option.title}" else option.title) },
+                                    onClick = { sort = option; sortMenuExpanded = false }
+                                )
+                            }
+                        }
+                    }
+                },
+                scrollBehavior = feedScrollBehavior
             )
         }
-        if (usedOfflineCache) {
-            Text("Нет связи с частью досок. Показаны сохранённые каталоги.",
-                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
-        }
-        if (failures.isNotEmpty()) {
-            Text("Недоступны доски: ${failures.joinToString()}", Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
+    ) { insets ->
         PullToRefreshBox(
             isRefreshing = loading,
             onRefresh = onRefresh,
-            modifier = Modifier.weight(1f).fillMaxWidth()
+            modifier = Modifier.fillMaxSize().padding(insets)
         ) {
             Box(Modifier.fillMaxSize()) {
-            when {
-                loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-                visible.isEmpty() -> EmptyCatalogState(
-                    if (search.isBlank()) "Тредов не найдено" else "Ничего не найдено",
-                    if (search.isBlank()) error ?: "В выбранных досках пока нет доступных тредов." else "Измените поисковый запрос."
-                )
-                else -> LazyColumn(
-                    state = feedListState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 24.dp)
-                ) {
-                    items(visible, key = { "${it.board.id}/${it.thread.id}" }) { item ->
-                        val previews = remember(item.thread.attachments) {
-                            item.thread.attachments.map { attachment ->
-                                MediaAttachment(
-                                    path = attachment.url,
-                                    thumbnail = attachment.thumbnailUrl,
-                                    name = attachment.name,
-                                    sizeKb = attachment.sizeKb,
-                                    width = attachment.width,
-                                    height = attachment.height
+                when {
+                    loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    visible.isEmpty() -> EmptyCatalogState(
+                        if (failures.isNotEmpty()) "Не все доски доступны" else "Тредов не найдено",
+                        if (failures.isNotEmpty()) "Недоступны доски: ${failures.joinToString()}"
+                        else if (search.isBlank()) error ?: "В выбранных досках пока нет доступных тредов."
+                        else "Измените поисковый запрос."
+                    )
+                    else -> LazyColumn(
+                        state = feedListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = if (feedStatusMessage != null) 40.dp else 0.dp,
+                            bottom = 24.dp
+                        )
+                    ) {
+                        if (failures.isNotEmpty()) {
+                            item(key = "combined-catalog-unavailable") {
+                                Text(
+                                    "Недоступны доски: ${failures.joinToString()}",
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.labelSmall
                                 )
-                            }.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF }.take(3)
-                        }
-                        val readerStyle = LocalReaderStyle.current
-                        val classicStyle = readerStyle == ReaderStyle.DVACH || readerStyle == ReaderStyle.FOUR_CHAN
-                        val postPalette = LocalReaderPostPalette.current
-                        val cardShape = when {
-                            classicStyle -> androidx.compose.ui.graphics.RectangleShape
-                            readerStyle == ReaderStyle.MODERN -> androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-                            else -> MaterialTheme.shapes.medium
-                        }
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().padding(
-                                horizontal = if (classicStyle) 0.dp else 6.dp,
-                                vertical = if (classicStyle) 0.dp else 5.dp
-                            ).then(
-                                if (classicStyle) Modifier.drawBehind {
-                                    drawLine(
-                                        postPalette.separator,
-                                        androidx.compose.ui.geometry.Offset(0f, size.height),
-                                        androidx.compose.ui.geometry.Offset(size.width, size.height),
-                                        1.dp.toPx()
-                                    )
-                                } else Modifier
-                            ),
-                            shape = cardShape,
-                            color = if (readerStyle == ReaderStyle.MODERN) MaterialTheme.colorScheme.surface else postPalette.opSurface,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp
-                        ) {
-                        Column(Modifier.fillMaxWidth().clickable { onOpenThread(item.board, item.thread) }
-                            .padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Text(boardDisplayId(item.board.id), color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                Text(item.board.name, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelMedium, maxLines = 1)
                             }
-                            Text(item.thread.title, style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-                            if (previews.isNotEmpty()) {
-                                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    previews.forEach { file ->
-                                        CatalogGridThumb(item.board.id, file, mediaRepository, Modifier.size(76.dp))
+                        }
+                        items(visible, key = { "${it.board.id}/${it.thread.id}" }) { item ->
+                            val previews = remember(item.thread.attachments) {
+                                item.thread.attachments.map { attachment ->
+                                    MediaAttachment(
+                                        path = attachment.url,
+                                        thumbnail = attachment.thumbnailUrl,
+                                        name = attachment.name,
+                                        sizeKb = attachment.sizeKb,
+                                        width = attachment.width,
+                                        height = attachment.height
+                                    )
+                                }.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.GIF }.take(3)
+                            }
+                            val readerStyle = LocalReaderStyle.current
+                            val classicStyle = readerStyle == ReaderStyle.DVACH || readerStyle == ReaderStyle.FOUR_CHAN
+                            val postPalette = LocalReaderPostPalette.current
+                            val cardShape = when {
+                                classicStyle -> androidx.compose.ui.graphics.RectangleShape
+                                readerStyle == ReaderStyle.MODERN -> androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                                else -> MaterialTheme.shapes.medium
+                            }
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(
+                                    horizontal = if (classicStyle) 0.dp else 6.dp,
+                                    vertical = if (classicStyle) 0.dp else 5.dp
+                                ).then(
+                                    if (classicStyle) Modifier.drawBehind {
+                                        drawLine(
+                                            postPalette.separator,
+                                            androidx.compose.ui.geometry.Offset(0f, size.height),
+                                            androidx.compose.ui.geometry.Offset(size.width, size.height),
+                                            1.dp.toPx()
+                                        )
+                                    } else Modifier
+                                ),
+                                shape = cardShape,
+                                color = if (readerStyle == ReaderStyle.MODERN) MaterialTheme.colorScheme.surface else postPalette.opSurface,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp
+                            ) {
+                                Column(Modifier.fillMaxWidth().clickable { onOpenThread(item.board, item.thread) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Text(boardDisplayId(item.board.id), color = MaterialTheme.colorScheme.primary,
+                                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        Text(item.board.name, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                     }
+                                    Text(item.thread.title, style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                                    if (previews.isNotEmpty()) {
+                                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            previews.forEach { file ->
+                                                CatalogGridThumb(item.board.id, file, mediaRepository, Modifier.size(76.dp))
+                                            }
+                                        }
+                                    }
+                                    if (item.thread.comment.isNotBlank()) Text(item.thread.comment, maxLines = 4,
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 3.dp))
+                                    Text("№ ${item.thread.id} · ${item.thread.postsCount} ответов · ${item.thread.filesCount} файлов" +
+                                        if (item.thread.views > 0) " · ${item.thread.views} просмотров" else "",
+                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.padding(top = 5.dp))
                                 }
                             }
-                            if (item.thread.comment.isNotBlank()) Text(item.thread.comment, maxLines = 4,
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 3.dp))
-                            Text("№ ${item.thread.id} · ${item.thread.postsCount} ответов · ${item.thread.filesCount} файлов" +
-                                if (item.thread.views > 0) " · ${item.thread.views} просмотров" else "",
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.padding(top = 5.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                         }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     }
                 }
-            }
-            FastScrollArrows(feedListState)
+                FastScrollArrows(feedListState)
+                feedStatusMessage?.let { message ->
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 12.dp, vertical = 6.dp),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 2.dp
+                    ) {
+                        Text(
+                            message,
+                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            color = if (feedStatusIsError) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 2
+                        )
+                    }
+                }
             }
         }
     }
