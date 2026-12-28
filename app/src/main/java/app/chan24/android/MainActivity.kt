@@ -325,7 +325,7 @@ class MainActivity : FragmentActivity() {
                     contentWindowInsets = WindowInsets(0.dp),
                     bottomBar = {
                         if (!inReader || !navigationState.autoHideBottomBar) {
-                            NavigationBar {
+                            NavigationBar(modifier = Modifier.height(64.dp)) {
                                 visibleTabs.forEach { tab ->
                                     NavigationBarItem(
                                         selected = selectedTab == tab,

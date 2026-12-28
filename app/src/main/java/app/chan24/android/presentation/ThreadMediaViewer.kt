@@ -125,7 +125,7 @@ fun ThreadMediaViewer(
             31 * next + item.file.path.hashCode()
         }
     }
-    val pagerState = key(pagerIdentity) {
+    val pagerState = key(pagerIdentity, safeInitial) {
         rememberPagerState(initialPage = safeInitial, pageCount = { items.size })
     }
     val current = items.getOrNull(pagerState.currentPage)
