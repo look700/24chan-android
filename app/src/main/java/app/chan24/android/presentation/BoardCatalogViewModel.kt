@@ -28,12 +28,13 @@ class BoardCatalogViewModel(private val repository: BoardRepository) : ViewModel
     private var loadJob: Job? = null
     private var requestId = 0L
     private var selectedService = BoardService.TWO_CHAN
+    private var hasLoadedAllCatalogs = false
 
     /** Loads both board sources together for screens that combine 2ch and 4chan. */
     fun refreshAll() {
         // Favorites only needs the public catalog when the user opens its board picker.
         // Never cancel/restart an in-flight catalog request just because a tab was composed.
-        if (loadJob?.isActive == true || mutableState.value.boards.isNotEmpty()) return
+        if (loadJob?.isActive == true || hasLoadedAllCatalogs) return
         val request = ++requestId
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
@@ -67,6 +68,7 @@ class BoardCatalogViewModel(private val repository: BoardRepository) : ViewModel
                     addAll(freshByService[BoardService.FOUR_CHAN] ?: cached.boards.filter { it.service == BoardService.FOUR_CHAN })
                 }.distinctBy(Board::id)
                 val failed = results.filter { it.second == null }.map { it.first }
+                hasLoadedAllCatalogs = failed.isEmpty()
                 mutableState.value = BoardCatalogUiState(
                     boards = merged,
                     service = selectedService,

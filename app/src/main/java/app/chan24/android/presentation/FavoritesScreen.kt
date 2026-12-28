@@ -64,7 +64,7 @@ fun FavoritesScreen(
     fun openBoardPicker() {
         pickerSearch = ""
         showBoardPicker = true
-        if (boardState.boards.isEmpty()) viewModel.refreshAll()
+        viewModel.refreshAll()
     }
     LaunchedEffect(visibleSections) {
         if (section !in visibleSections) section = visibleSections.firstOrNull() ?: FavoriteSection.BOARDS
