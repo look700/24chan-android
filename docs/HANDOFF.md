@@ -87,3 +87,5 @@ catalog thumbnails grouped at the leading edge; collapse eye only for the Modern
 - Individual thread catalog refresh also has a bounded timeout and keeps the last cached list available.
 
 - ThreadMarkupParser must stay linear in post HTML length. Do not call toAnnotatedString() just to inspect the trailing character inside the tag loop; track paragraph boundary state directly. Parse AnnotatedString on Dispatchers.Default.
+
+- Media Library toolbar parity: keep filter menu leading, title centered, and search/sort/refresh trailing. Balance leading/trailing toolbar widths as actions change by section.

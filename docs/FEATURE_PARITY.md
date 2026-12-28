@@ -287,3 +287,6 @@ Reference checked against iOS commit `160ccac91f85fb07cd18bda5c07dc61ab8a2a3a6` 
 
 - [x] Thread HTML-to-Compose markup parsing now runs on Dispatchers.Default; paragraph boundary tracking is O(1) per tag instead of repeatedly copying the accumulated AnnotatedString.
 - [~] Verify scroll smoothness on threads with long posts and many paragraph tags on a physical device.
+
+- [x] Media Library toolbar now mirrors the iOS arrangement: filters at leading edge, centered title, search/sort/refresh at trailing edge, with balanced toolbar slots.
+- [~] Final device visual check of toolbar symmetry and dynamic actions across Saved / Downloaded / Cache sections.
