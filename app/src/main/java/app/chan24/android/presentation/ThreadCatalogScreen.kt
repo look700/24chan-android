@@ -306,14 +306,14 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                     vertical = if (classicStyle) 0.dp else 5.dp
                                 ).then(
                                     Modifier.drawWithContent {
-                                            drawContent()
+                                        drawContent()
                                         drawLine(
                                             postPalette.separator,
                                             androidx.compose.ui.geometry.Offset(0f, size.height),
                                             androidx.compose.ui.geometry.Offset(size.width, size.height),
                                             1.dp.toPx()
                                         )
-                                    } else Modifier
+                                    }
                                 ),
                                 shape = threadCardShape,
                                 color = threadCardColor,
