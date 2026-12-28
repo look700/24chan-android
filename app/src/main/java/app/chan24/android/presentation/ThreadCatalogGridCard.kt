@@ -62,7 +62,7 @@ fun ThreadCatalogGridCard(
     val postPalette = LocalReaderPostPalette.current
     val classicStyle = readerStyle == ReaderStyle.DVACH || readerStyle == ReaderStyle.FOUR_CHAN
     val cardShape = when {
-        classicStyle -> androidx.compose.foundation.shape.RectangleShape
+        classicStyle -> androidx.compose.ui.graphics.RectangleShape
         readerStyle == ReaderStyle.MODERN -> RoundedCornerShape(12.dp)
         else -> MaterialTheme.shapes.medium
     }

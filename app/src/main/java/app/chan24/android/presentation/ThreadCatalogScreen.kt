@@ -30,11 +30,14 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -291,7 +294,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                             val postPalette = LocalReaderPostPalette.current
                             val readerMetrics = LocalReaderMetrics.current
                             val threadCardShape = when {
-                                classicStyle -> androidx.compose.foundation.shape.RectangleShape
+                                classicStyle -> androidx.compose.ui.graphics.RectangleShape
                                 modernStyle -> androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
                                 else -> MaterialTheme.shapes.medium
                             }
@@ -320,32 +323,78 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                     Modifier.fillMaxWidth().combinedClickable(
                                         onClick = { onOpenThread(thread) },
                                         onLongClick = { menuExpanded = true }
-                                    ).padding(if (modernStyle) 10.dp else readerMetrics.cardPadding.dp),
+                                    ).padding(if (modernStyle) 10.dp else readerMetrics.cardPadding.dp)
+                                        .alpha(if (visited) if (modernStyle) 0.60f else 0.68f else 1f),
                                     verticalArrangement = Arrangement.spacedBy(if (modernStyle) 8.dp else readerMetrics.postElementSpacing.dp)
                                 ) {
-                                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                        Text("№ ${thread.id}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("${thread.postsCount} ответов · ${thread.filesCount} файлов", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Spacer(Modifier.weight(1f))
-                                        if (visited) Text("✓", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
-                                    }
-                                    if (thread.subject.isNotBlank()) Text(thread.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 3)
-                                    if (!isCollapsed && previews.isNotEmpty()) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            previews.forEach { file -> CatalogGridThumb(boardId, file, mediaRepository, Modifier.size(86.dp)) }
+                                    if (isCollapsed) {
+                                        val collapsedText = (thread.comment.ifBlank { thread.subject })
+                                            .trim().split(Regex("\\s+")).take(3).joinToString(" ")
+                                        Row(
+                                            Modifier.fillMaxWidth().heightIn(min = 34.dp),
+                                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                collapsedText.ifBlank { "Тред свёрнут" },
+                                                Modifier.weight(1f),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1
+                                            )
+                                            Text("№ ${thread.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                    }
-                                    if (!isCollapsed && thread.comment.isNotBlank()) Text(thread.comment, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 5)
-                                    if (isCollapsed) Text("Тред свёрнут · нажмите, чтобы открыть", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                        Text("${thread.filesCount} файлов" + if (thread.views > 0) " · ${thread.views} просмотров" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Spacer(Modifier.weight(1f))
-                                        IconButton(onClick = { libraryStore.toggleBookmark(boardId, thread.id, thread.title) }) { Icon(if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, contentDescription = "Закладка", tint = if (bookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
-                                        // iOS 6ec6d11: outside the Modern style the collapse eye is only an "expand" control; collapsing is in the menu.
-                                        if (LocalReaderStyle.current == ReaderStyle.MODERN || isCollapsed) IconButton(onClick = { contentFilterStore.toggleCollapsedThread(boardId, thread.id) }) { Icon(if (isCollapsed) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, contentDescription = if (isCollapsed) "Развернуть тред" else "Свернуть тред") }
-                                        IconButton(onClick = { if (!preparing && !downloading) offlineDownloadManager.request(boardId, thread.id, thread.title) }, enabled = !preparing && !downloading) {
-                                            Icon(when { preparing -> Icons.Filled.HourglassTop; downloading -> Icons.Filled.Download; downloaded -> Icons.Filled.CheckCircle; else -> Icons.Filled.Download }, contentDescription = if (downloaded) "Обновить офлайн-копию" else "Скачать тред", tint = if (downloaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        if (!modernStyle) {
+                                            Row(
+                                                Modifier.fillMaxWidth().height(24.dp),
+                                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                            ) {
+                                                Text("№ ${thread.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                        if (thread.subject.isNotBlank()) {
+                                            Text(
+                                                thread.subject,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 2
+                                            )
+                                        }
+                                        if (previews.isNotEmpty()) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                previews.forEach { file -> CatalogGridThumb(boardId, file, mediaRepository, Modifier.size(86.dp)) }
+                                            }
+                                        }
+                                        if (thread.comment.isNotBlank()) {
+                                            Text(
+                                                thread.comment,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 6
+                                            )
+                                        }
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Icon(Icons.Filled.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(13.dp))
+                                                Text(thread.postsCount.toString(), style = MaterialTheme.typography.labelSmall)
+                                            }
+                                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(13.dp))
+                                                Text(thread.filesCount.toString(), style = MaterialTheme.typography.labelSmall)
+                                            }
+                                            if (thread.views > 0) {
+                                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(13.dp))
+                                                    Text(thread.views.toString(), style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            }
+                                            if (visited) Icon(Icons.Filled.CheckCircle, contentDescription = "Тред просмотрен", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                            Spacer(Modifier.weight(1f))
+                                            if (modernStyle) Text("№ ${thread.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }

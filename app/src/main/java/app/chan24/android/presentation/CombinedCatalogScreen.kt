@@ -403,7 +403,7 @@ private fun CombinedCatalogFeed(
                         val classicStyle = readerStyle == ReaderStyle.DVACH || readerStyle == ReaderStyle.FOUR_CHAN
                         val postPalette = LocalReaderPostPalette.current
                         val cardShape = when {
-                            classicStyle -> androidx.compose.foundation.shape.RectangleShape
+                            classicStyle -> androidx.compose.ui.graphics.RectangleShape
                             readerStyle == ReaderStyle.MODERN -> androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
                             else -> MaterialTheme.shapes.medium
                         }

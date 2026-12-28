@@ -797,7 +797,7 @@ private fun PostCard(
         else -> postPalette.replySurface
     }
     val cardShape = when {
-        classicStyle -> androidx.compose.foundation.shape.RectangleShape
+        classicStyle -> androidx.compose.ui.graphics.RectangleShape
         readerStyle == ReaderStyle.MODERN -> androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
         else -> MaterialTheme.shapes.medium
     }
