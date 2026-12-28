@@ -273,3 +273,11 @@ Reference checked against iOS commit `160ccac91f85fb07cd18bda5c07dc61ab8a2a3a6` 
 - [x] Fullscreen video controls are tap-toggle overlays and auto-hide after playback resumes; the pager remains swipe-driven.
 - [x] Saved-media, downloaded-thread media, and cache grids share a video-poster extraction path from their local media files. Image/GIF tiles continue to load the local image file directly.
 - [~] Verify on device with saved image/video, offline archive image/video, cached image/video, and repeated Favorites tab entry. CI and device validation pending.
+
+
+## Responsiveness and large-thread optimization — 2026-12-28
+- [x] HTTP response body reads and UTF-8 conversion run on Dispatchers.IO; catalog JSON parsing runs on Dispatchers.Default, keeping network waits and parsing off the UI thread.
+- [x] Single-source board refresh has a bounded timeout so an unavailable 4chan/2ch API returns to a cached/error state rather than leaving the source selector loading indefinitely.
+- [x] Thread media indices are built once per thread instead of scanning every attachment list separately for every composed post card.
+- [x] 2ch CAPTCHA main image is larger (up to 360dp wide / 320dp high), emoji keyboard uses four columns like iOS, and bitmap decoding is off the main thread with bounded decode sizes.
+- [~] Verify on a device with unavailable 4chan API, a very large thread/gallery, and the 2ch CAPTCHA flow. CI/device validation for this batch pending.

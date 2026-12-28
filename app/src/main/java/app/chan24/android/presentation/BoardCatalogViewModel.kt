@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class BoardCatalogUiState(
     val boards: List<Board> = emptyList(),
@@ -109,7 +110,8 @@ class BoardCatalogViewModel(private val repository: BoardRepository) : ViewModel
                     isUsingFallback = service == BoardService.TWO_CHAN && cached.usingFallbackTwoChan
                 )
                 try {
-                    val fresh = repository.refreshBoards(service)
+                    val fresh = withTimeoutOrNull(15_000L) { repository.refreshBoards(service) }
+                        ?: throw java.net.SocketTimeoutException("Истекло время ожидания каталога досок")
                     if (request == requestId) {
                         val merged = (mutableState.value.boards.filterNot { it.service == service } + fresh)
                             .distinctBy(Board::id)

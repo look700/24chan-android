@@ -75,3 +75,10 @@ catalog thumbnails grouped at the leading edge; collapse eye only for the Modern
 - Favorites must not trigger board catalog network refresh on every tab composition. Load catalog lazily when the add-board picker is opened, and do not cancel/restart an active catalog request.
 - Media library video tiles derive bounded poster frames from local saved/archive/cache files off the main thread. Verify all three storage sections on device; no thumbnail can be generated when the underlying local media file is absent/corrupt.
 - Fullscreen playback controls should toggle on tap and auto-hide during playback; horizontal media paging remains gesture-driven.
+
+
+## 2026-12-28 — UI responsiveness and large-thread work
+- Keep HTTP response body reads/UTF-8 conversion on Dispatchers.IO and catalog parsing on Dispatchers.Default; never resume large response processing on the Compose main thread.
+- Thread media-to-post lookup is precomputed once for the whole thread. Avoid building a full media index inside each PostCard.
+- 2ch CAPTCHA follows iOS sizing: main image up to 360dp wide, four keyboard columns; decode CAPTCHA bitmaps on Dispatchers.Default with sampling.
+- Board source refresh is bounded; an unavailable API must produce a recoverable error/cached state rather than an indefinite spinner. Verify on device with 4chan unavailable and on a large thread/gallery.

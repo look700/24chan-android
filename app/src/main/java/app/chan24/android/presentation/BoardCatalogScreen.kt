@@ -83,8 +83,10 @@ fun BoardCatalogScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = { viewModel.refresh(selectedService) }, enabled = !state.isLoading) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Обновить список досок")
+                    Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
+                        IconButton(onClick = { viewModel.refresh(selectedService) }, enabled = !state.isLoading) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Обновить список досок")
+                        }
                     }
                 },
                 title = {
@@ -112,6 +114,7 @@ fun BoardCatalogScreen(
                     }
                 },
                 actions = {
+                    Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
                     IconButton(onClick = {
                         if (searchVisible) {
                             search = ""
@@ -122,6 +125,7 @@ fun BoardCatalogScreen(
                             if (searchVisible) Icons.Filled.Close else Icons.Filled.Search,
                             contentDescription = if (searchVisible) "Закрыть поиск" else "Поиск досок"
                         )
+                    }
                     }
                 }
             )

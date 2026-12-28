@@ -404,11 +404,19 @@ private fun TwoChanPostingDialog(
                             },enabled=!busy) { Text("Новая капча") }
                             OutlinedButton(onClick={ emojiBase = 1 - emojiBase }) { Text("Нумерация: с $emojiBase") }
                         }
-                        captchaStep?.image?.let { bytes -> BitmapFactory.decodeByteArray(bytes,0,bytes.size)?.let { Image(it.asImageBitmap(),null,Modifier.fillMaxWidth().heightIn(max=180.dp)) } }
-                        LazyVerticalGrid(columns=GridCells.Fixed(5),modifier=Modifier.fillMaxWidth().heightIn(max=260.dp)) {
+                        captchaStep?.image?.let { bytes ->
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                CaptchaBitmap(bytes, 1440, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(max = 320.dp))
+                            }
+                        }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(4),
+                            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(max = 272.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             itemsIndexed(captchaStep?.keyboard.orEmpty()) { index, bytes ->
-                                val bmp=remember(bytes) { BitmapFactory.decodeByteArray(bytes,0,bytes.size)?.asImageBitmap() }
-                                if(bmp!=null) IconButton(onClick={
+                                IconButton(onClick={
                                     scope.launch {
                                         busy=true; clicks+=1
                                         try {
@@ -421,7 +429,9 @@ private fun TwoChanPostingDialog(
                                             message = e.localizedMessage ?: "Не удалось проверить CAPTCHA."
                                         } finally { busy=false }
                                     }
-                                },enabled=!busy) { Image(bmp,null,Modifier.size(48.dp)) }
+                                },enabled=!busy, modifier = Modifier.size(68.dp)) {
+                                    CaptchaBitmap(bytes, 192, Modifier.size(52.dp))
+                                }
                             }
                         }
                     } else if(captcha is PostingCaptchaStart.NoCaptcha) {
@@ -795,6 +805,45 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
         }
     }
 }
+@Composable
+private fun CaptchaBitmap(bytes: ByteArray, maxDimension: Int, modifier: Modifier = Modifier) {
+    val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        key1 = bytes,
+        key2 = maxDimension
+    ) {
+        value = withContext(kotlinx.coroutines.Dispatchers.Default) {
+            decodeCaptchaBitmap(bytes, maxDimension)?.asImageBitmap()
+        }
+    }
+    image?.let {
+        Image(
+            bitmap = it,
+            contentDescription = null,
+            modifier = modifier,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+        )
+    }
+}
+
+private fun decodeCaptchaBitmap(bytes: ByteArray, maxDimension: Int): Bitmap? {
+    if (bytes.isEmpty() || maxDimension <= 0) return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / sample > maxDimension || bounds.outHeight / sample > maxDimension) {
+        sample *= 2
+    }
+    return BitmapFactory.decodeByteArray(
+        bytes, 0, bytes.size,
+        BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+    )
+}
+
 private fun stripPostingImageMetadata(bytes: ByteArray, mime: String): ByteArray {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)

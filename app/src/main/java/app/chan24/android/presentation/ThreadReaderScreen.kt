@@ -133,9 +133,14 @@ fun ThreadReaderScreen(
     val readAtOpen = remember(progressKey) { if (paranoia) 0 else library.readProgress[progressKey] ?: 0 }
     var seenMax by remember(progressKey) { mutableIntStateOf(readAtOpen) }
     val mediaItems = remember(state.posts) {
-        state.posts.flatMap { post ->
-            post.files.map { ThreadMediaItem(post.number, it) }
+        state.posts.flatMap { post -> post.files.map { ThreadMediaItem(post.number, it) } }
+    }
+    val mediaIndicesByPost = remember(mediaItems) {
+        val index = mutableMapOf<Int, MutableMap<String, Int>>()
+        mediaItems.forEachIndexed { mediaIndex, item ->
+            index.getOrPut(item.postNumber) { linkedMapOf() }.putIfAbsent(item.file.path, mediaIndex)
         }
+        index.mapValues { (_, paths) -> paths.toMap() }
     }
     var viewerIndex by rememberSaveable(state.boardId, state.threadNumber) { mutableIntStateOf(-1) }
     var galleryVisible by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
@@ -515,7 +520,7 @@ fun ThreadReaderScreen(
                             composeVisible = true
                         },
                         mediaRepository = mediaRepository,
-                        mediaItems = mediaItems,
+                        mediaIndicesByPost = mediaIndicesByPost,
                         isOwnPost = post.number in ownPostNumbers,
                         isReplyToOwnPost = post.references.any { it in ownPostNumbers },
                         filtered = post.number in hiddenPostIds,
@@ -724,7 +729,7 @@ fun ThreadReaderScreen(
                                     onReply = { composeInitialText = ""; composeVisible = true },
                                     onReplyWithQuote = { composeInitialText = ">>${post.number}\n"; composeVisible = true },
                                     mediaRepository = mediaRepository,
-                                    mediaItems = mediaItems,
+                                    mediaIndicesByPost = mediaIndicesByPost,
                                     isOwnPost = post.number in ownPostNumbers,
                                     isReplyToOwnPost = post.references.any { it in ownPostNumbers },
                                     filtered = post.number in hiddenPostIds,
@@ -821,7 +826,7 @@ private fun PostCard(
     onReply: () -> Unit,
     onReplyWithQuote: () -> Unit,
     mediaRepository: MediaRepository,
-    mediaItems: List<ThreadMediaItem>,
+    mediaIndicesByPost: Map<Int, Map<String, Int>>,
     isOwnPost: Boolean,
     isReplyToOwnPost: Boolean,
     filtered: Boolean,
@@ -873,10 +878,7 @@ private fun PostCard(
         }
     }
 
-    // One pass per post instead of a linear search per attachment on every recomposition.
-    val mediaIndexByPath = remember(mediaItems, post.number) {
-        buildMap<String, Int> { mediaItems.forEachIndexed { i, m -> if (m.postNumber == post.number) putIfAbsent(m.file.path, i) } }
-    }
+    val mediaIndexByPath = mediaIndicesByPost[post.number].orEmpty()
 
     val readerStyle = LocalReaderStyle.current
     val postPalette = LocalReaderPostPalette.current

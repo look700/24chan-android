@@ -1,6 +1,8 @@
 package app.chan24.android.data
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.*
@@ -19,7 +21,7 @@ data class HttpResult(val statusCode: Int, val body: String?, val lastModified: 
 class HttpClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).cookieJar(CookieJar.NO_COOKIES).build()
  ) {
     @Volatile private var slowConnection = false
@@ -33,16 +35,16 @@ class HttpClient(
     private fun activeClient(): OkHttpClient = if (slowConnection) {
         client.newBuilder()
             .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(90, TimeUnit.SECONDS)
-            .writeTimeout(90, TimeUnit.SECONDS)
-            .callTimeout(120, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .callTimeout(60, TimeUnit.SECONDS)
             .build()
     } else client
 
     suspend fun get(url: String): String =
         getResponse(url).let { it.body ?: throw HttpStatusException(it.statusCode) }
 
-    suspend fun getResponse(url: String, ifModifiedSince: String? = null): HttpResult {
+    suspend fun getResponse(url: String, ifModifiedSince: String? = null): HttpResult = withContext(Dispatchers.IO) {
         val uri = runCatching { URI(url) }.getOrNull()
         val host = uri?.host?.lowercase()
         require(uri != null && uri.scheme.equals("https", ignoreCase = true) &&
