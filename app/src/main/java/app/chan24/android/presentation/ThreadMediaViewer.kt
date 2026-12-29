@@ -591,7 +591,7 @@ private fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository: 
     var retry by remember(item.file.path) { mutableIntStateOf(0) }
     var bytes by remember(item.file.path, item.localFilePath) { mutableStateOf<ByteArray?>(null) }
     var loading by remember(item.file.path) { mutableStateOf(true) }
-    var failed by remember(item.file.path) { mutableStateOf(false) }
+    var failed by remember(item.file.path, item.localFilePath) { mutableStateOf(false) }
     LaunchedEffect(boardId, item.file.path, item.localFilePath, retry, active) {
         if (!active) {
             bytes = null
