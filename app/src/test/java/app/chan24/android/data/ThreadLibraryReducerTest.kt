@@ -86,6 +86,8 @@ class ThreadLibraryReducerTest {
         assertEquals(4L, bookmark.lastActivityEpochMillis)
         assertEquals(10L, bookmark.lastCheckedEpochMillis)
         assertEquals(103, state.scrollPositions["b/100"])
+        state = ThreadLibraryReducer.setScrollPosition(state, "b", 100, 103, 37)
+        assertEquals(37, state.scrollOffsets["b/100"])
     }
 
     @Test fun restoredAssignmentsAreValidatedAndOrphansDroppedByReducer() {

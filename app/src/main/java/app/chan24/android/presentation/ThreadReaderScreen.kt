@@ -409,7 +409,10 @@ fun ThreadReaderScreen(
                 if (initialTargetPost > 0) visiblePosts.indexOfFirst { it.number >= target }.takeIf { it >= 0 } ?: visiblePosts.lastIndex
                 else visiblePosts.indexOfLast { it.number <= target }.coerceAtLeast(0)
             } ?: -1
-            if (index >= 0) listState.scrollToItem(index)
+            if (index >= 0) {
+                val offset = if (initialTargetPost > 0) 0 else library.scrollOffsets[progressKey] ?: 0
+                listState.scrollToItem(index, offset)
+            }
             restoredScroll = true
             if (initialTargetPost > 0) onTargetHandled()
         }
@@ -429,16 +432,20 @@ fun ThreadReaderScreen(
         if (query.isNotBlank()) return@LaunchedEffect
         snapshotFlow {
             val visibleItems = listState.layoutInfo.visibleItemsInfo
-            (visibleItems.firstOrNull()?.index ?: -1) to (visibleItems.lastOrNull()?.index ?: -1)
+            Triple(
+                visibleItems.firstOrNull()?.index ?: -1,
+                visibleItems.lastOrNull()?.index ?: -1,
+                visibleItems.firstOrNull()?.offset ?: 0
+            )
         }
             .distinctUntilChanged()
-            .collect { (firstIndex, lastIndex) ->
+            .collect { (firstIndex, lastIndex, firstOffset) ->
                 visiblePosts.getOrNull(lastIndex)?.let { post ->
                     libraryStore.markRead(state.boardId, state.threadNumber, post.number)
                     if (post.number > seenMax) seenMax = post.number
                 }
                 visiblePosts.getOrNull(firstIndex)?.let { post ->
-                    libraryStore.setScrollPosition(state.boardId, state.threadNumber, post.number)
+                    libraryStore.setScrollPosition(state.boardId, state.threadNumber, post.number, firstOffset)
                 }
             }
     }

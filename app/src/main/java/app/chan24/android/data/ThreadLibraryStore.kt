@@ -44,7 +44,8 @@ data class ThreadLibraryState(
     val folderAssignments: Map<String, String> = emptyMap(),
     val history: List<ThreadHistoryEntry> = emptyList(),
     val readProgress: Map<String, Int> = emptyMap(),
-    val scrollPositions: Map<String, Int> = emptyMap()
+    val scrollPositions: Map<String, Int> = emptyMap(),
+    val scrollOffsets: Map<String, Int> = emptyMap()
 )
 
 internal object ThreadLibraryReducer {
@@ -99,7 +100,7 @@ internal object ThreadLibraryReducer {
 
     fun clearHistory(state: ThreadLibraryState): ThreadLibraryState = state.copy(history = emptyList())
     fun clearReadProgress(state: ThreadLibraryState): ThreadLibraryState =
-        state.copy(readProgress = emptyMap(), scrollPositions = emptyMap())
+        state.copy(readProgress = emptyMap(), scrollPositions = emptyMap(), scrollOffsets = emptyMap())
 
     fun markVisited(state: ThreadLibraryState, boardId: String, number: Int): ThreadLibraryState {
         if (!isValidThread(boardId, number)) return state
@@ -116,11 +117,15 @@ internal object ThreadLibraryReducer {
         return state.copy(readProgress = state.readProgress + (key to postNumber))
     }
 
-    fun setScrollPosition(state: ThreadLibraryState, boardId: String, number: Int, postNumber: Int): ThreadLibraryState {
+    fun setScrollPosition(state: ThreadLibraryState, boardId: String, number: Int, postNumber: Int, offsetPx: Int = 0): ThreadLibraryState {
         if (!isValidThread(boardId, number) || postNumber <= 0) return state
         val key = "$boardId/$number"
-        if (state.scrollPositions[key] == postNumber) return state
-        return state.copy(scrollPositions = state.scrollPositions + (key to postNumber))
+        val safeOffset = offsetPx.coerceAtLeast(0)
+        if (state.scrollPositions[key] == postNumber && state.scrollOffsets[key] == safeOffset) return state
+        return state.copy(
+            scrollPositions = state.scrollPositions + (key to postNumber),
+            scrollOffsets = state.scrollOffsets + (key to safeOffset)
+        )
     }
 
     fun updateBookmarkActivity(
@@ -206,7 +211,7 @@ class ThreadLibraryStore(context: Context) {
     private var reloadGeneration = 0L
     private val pendingLock = Any()
     private val pendingReadProgress = mutableMapOf<String, Int>()
-    private val pendingScrollPositions = mutableMapOf<String, Int>()
+    private val pendingScrollPositions = mutableMapOf<String, Pair<Int, Int>>()
     private val mutableState = MutableStateFlow(readState())
     val state = mutableState.asStateFlow()
 
@@ -235,11 +240,11 @@ class ThreadLibraryStore(context: Context) {
                             val number = key.substringAfterLast('/').toIntOrNull() ?: return@forEach
                             next = ThreadLibraryReducer.markRead(next, boardId, number, postNumber)
                         }
-                        pending.second.forEach { (key, postNumber) ->
+                        pending.second.forEach { (key, position) ->
                             val separator = key.lastIndexOf('/')
                             val boardId = key.takeIf { separator > 0 }?.substring(0, separator) ?: return@forEach
                             val number = key.substringAfterLast('/').toIntOrNull() ?: return@forEach
-                            next = ThreadLibraryReducer.setScrollPosition(next, boardId, number, postNumber)
+                            next = ThreadLibraryReducer.setScrollPosition(next, boardId, number, position.first, position.second)
                         }
                         if (next != mutableState.value) {
                             mutableState.value = next
@@ -294,10 +299,10 @@ class ThreadLibraryStore(context: Context) {
         persistenceRequests.trySend(Unit)
     }
 
-    fun setScrollPosition(boardId: String, number: Int, postNumber: Int) {
+    fun setScrollPosition(boardId: String, number: Int, postNumber: Int, offsetPx: Int = 0) {
         if (paranoia() || !navigationSettings.getBoolean("history_enabled", true) || postNumber <= 0) return
         synchronized(pendingLock) {
-            pendingScrollPositions["$boardId/$number"] = postNumber
+            pendingScrollPositions["$boardId/$number"] = postNumber to offsetPx.coerceAtLeast(0)
         }
         persistenceRequests.trySend(Unit)
     }
@@ -380,6 +385,7 @@ class ThreadLibraryStore(context: Context) {
             .putString(KEY_HISTORY, encodeHistory(snapshot.history))
             .putString(KEY_READ, JSONObject(snapshot.readProgress).toString())
             .putString(KEY_SCROLL, JSONObject(snapshot.scrollPositions).toString())
+            .putString(KEY_SCROLL_OFFSETS, JSONObject(snapshot.scrollOffsets).toString())
         synchronized(lock) {
             if (version != mutationVersion || paranoia()) return
             editor.apply()
@@ -398,7 +404,8 @@ class ThreadLibraryStore(context: Context) {
                 .filter { it.key in bookmarkIds && it.value in folderIds },
             history = decodeHistory(preferences.getString(KEY_HISTORY, null)),
             readProgress = decodeIntMap(preferences.getString(KEY_READ, null)),
-            scrollPositions = decodeIntMap(preferences.getString(KEY_SCROLL, null))
+            scrollPositions = decodeIntMap(preferences.getString(KEY_SCROLL, null)),
+            scrollOffsets = decodeIntMap(preferences.getString(KEY_SCROLL_OFFSETS, null))
         )
     }
 
@@ -506,5 +513,6 @@ class ThreadLibraryStore(context: Context) {
         private const val KEY_HISTORY = "history"
         private const val KEY_READ = "read_progress"
         private const val KEY_SCROLL = "scroll_positions"
+        private const val KEY_SCROLL_OFFSETS = "scroll_offsets"
     }
 }
