@@ -1,6 +1,8 @@
 package app.chan24.android.data
 
 import app.chan24.android.domain.ThreadPost
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
 data class RemoteThreadResult(
@@ -20,12 +22,12 @@ class ThreadRemoteDataSource(private val http: HttpClient) {
             if (response.statusCode == 304) RemoteThreadResult(null, null, response.lastModified, true)
             else {
                 val raw = response.body ?: throw EmptyHttpResponseException()
-                RemoteThreadResult(ThreadParser.parseFourChan(raw, boardId), raw, response.lastModified, false)
+                RemoteThreadResult(withContext(Dispatchers.Default) { ThreadParser.parseFourChan(raw, boardId) }, raw, response.lastModified, false)
             }
         } else {
             require(boardId.matches(Regex("[a-z0-9]+"))) { "Некорректный идентификатор доски 2ch" }
             val raw = http.get("https://2ch.su/$boardId/res/$threadNumber.json")
-            RemoteThreadResult(ThreadParser.parseTwoChan(raw), raw, null, false)
+            RemoteThreadResult(withContext(Dispatchers.Default) { ThreadParser.parseTwoChan(raw) }, raw, null, false)
         }
     }
 

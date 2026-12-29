@@ -50,7 +50,7 @@ class DefaultThreadRepository(context: Context, private val remote: ThreadRemote
                     val lastNumber = cachedPosts.lastOrNull()?.number
                         ?: throw IllegalStateException("В кэше 2ch отсутствуют посты")
                     val delta = remote.fetchTwoChanDelta(boardId, threadNumber, lastNumber)
-                    val mergedRaw = remote.mergeTwoChan(cached.rawPayload, delta)
+                    val mergedRaw = withContext(Dispatchers.Default) { remote.mergeTwoChan(cached.rawPayload, delta) }
                     val posts = parse(boardId, mergedRaw)
                     cache.write(boardId, threadNumber, mergedRaw)
                     return@withLock ThreadSnapshot(boardId, threadNumber, posts, lastFull)
