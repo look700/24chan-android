@@ -582,7 +582,7 @@ fun ThreadReaderScreen(
             },
             actions = {
                 IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) query = "" }) { Icon(if (searchVisible) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "Поиск") }
-                IconButton(onClick = { composeInitialText = ""; composeVisible = true }) { Icon(Icons.Filled.Reply, contentDescription = "Ответить") }
+                IconButton(onClick = { composeInitialText = ""; composeVisible = true }, enabled = !state.isGone) { Icon(Icons.Filled.Reply, contentDescription = "Ответить") }
             },
             scrollBehavior = topBarScrollBehavior
         )
@@ -673,8 +673,9 @@ fun ThreadReaderScreen(
                         boardId = state.boardId,
                         threadNumber = state.threadNumber,
                         allowCopyLink = !state.isShowingCache,
-                        onReply = { composeInitialText = ">>${post.number}\n"; composeVisible = true },
+                        onReply = { if (!state.isGone) { composeInitialText = ">>${post.number}\n"; composeVisible = true } },
                         onReplyWithQuote = {
+                            if (state.isGone) return@PostCard
                             // iOS quotedReply: >>N, then every line of the post prefixed with ">".
                             val quoted = post.plainText.trim().lines().joinToString("\n") { if (it.isEmpty()) ">" else ">$it" }
                             composeInitialText = ">>${post.number}\n$quoted\n\n"
@@ -873,9 +874,9 @@ fun ThreadReaderScreen(
                 if (rootPost == null) {
                     Text("Пост № ${activeNode.number} не найден в этом треде.", Modifier.padding(16.dp))
                 } else {
-                    val quoteTargets = rootPost.references.distinct()
+                    val availableQuoteTargets = rootPost.references.distinct()
                         .filter { it != rootPost.number && it in postLookup.byNumber }
-                        .takeLast(8).asReversed()
+                    val quoteTargets = availableQuoteTargets.takeLast(8).asReversed()
                     if (quoteTargets.isNotEmpty()) {
                         Text("Цитирует посты", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -886,6 +887,10 @@ fun ThreadReaderScreen(
                                     Text("Перейти к № $number")
                                 }
                             }
+                        }
+                        if (availableQuoteTargets.size > quoteTargets.size) {
+                            Text("Показаны последние ${quoteTargets.size} из ${availableQuoteTargets.size} ссылок внутри треда.",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     if (activeNode.mode == BranchMode.REPLIES) {
@@ -908,8 +913,8 @@ fun ThreadReaderScreen(
                                     boardId = state.boardId,
                                     threadNumber = state.threadNumber,
                                     allowCopyLink = !state.isShowingCache,
-                                    onReply = { composeInitialText = ""; composeVisible = true },
-                                    onReplyWithQuote = { composeInitialText = ">>${post.number}\n"; composeVisible = true },
+                                    onReply = { if (!state.isGone) { composeInitialText = ""; composeVisible = true } },
+                                    onReplyWithQuote = { if (!state.isGone) { composeInitialText = ">>${post.number}\n"; composeVisible = true } },
                                     mediaRepository = mediaRepository,
                                     mediaIndicesByPost = mediaIndicesByPost,
                                     isOwnPost = post.number in ownPostNumbers,
