@@ -15,6 +15,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/**
+ * Reuses unchanged post instances from the currently displayed snapshot.
+ *
+ * The incoming snapshot remains authoritative for ordering and removals.
+ * Only structurally identical posts are reused, so edited posts always use
+ * the latest server version.
+ */
+internal object ThreadPostSnapshotMerger {
+    fun reuseUnchanged(previous: List<ThreadPost>, incoming: List<ThreadPost>): List<ThreadPost> {
+        if (previous.isEmpty() || incoming.isEmpty()) return incoming
+        if (previous == incoming) return previous
+
+        val previousByNumber = previous.associateBy(ThreadPost::number)
+        return incoming.map { candidate ->
+            previousByNumber[candidate.number]?.takeIf { it == candidate } ?: candidate
+        }
+    }
+}
+
 data class ThreadReaderUiState(
     val boardId: String,
     val threadNumber: Int,
@@ -89,9 +108,16 @@ class ThreadReaderViewModel(
                 }
                 val loaded = repository.loadThread(boardId, threadNumber, forceFull)
                 if (request != generation) return@launch
-                myPostsStore?.recordReplies(boardId, threadNumber, loaded.posts)
+                // Reuse unchanged post instances so Compose can skip unchanged PostCards
+                // on periodic refreshes of large threads. The server snapshot still defines
+                // the final order and removes posts no longer present on the server.
+                val displayedPosts = ThreadPostSnapshotMerger.reuseUnchanged(
+                    mutableState.value.posts,
+                    loaded.posts
+                )
+                myPostsStore?.recordReplies(boardId, threadNumber, displayedPosts)
                 mutableState.value = mutableState.value.copy(
-                    posts = loaded.posts, isLoading = false, isGone = false, isShowingCache = false,
+                    posts = displayedPosts, isLoading = false, isGone = false, isShowingCache = false,
                     errorMessage = null, notice = null
                 )
             } catch (cancelled: CancellationException) {
