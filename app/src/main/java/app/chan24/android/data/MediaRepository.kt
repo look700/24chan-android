@@ -183,7 +183,7 @@ class MediaRepository(context: Context) {
             val request = Request.Builder()
                 .url(url)
                 .header("Accept", if (requireImage) "image/avif,image/webp,image/apng,image/*" else "*/*")
-                .header("User-Agent", "24chan-android/0.1.0")
+                .header("User-Agent", app.chan24.android.data.GenericUserAgent.VALUE)
                 .header("Referer", referer)
                 .get()
                 .build()

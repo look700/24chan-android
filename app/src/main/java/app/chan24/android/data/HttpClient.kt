@@ -60,7 +60,7 @@ class HttpClient(
         }
         val request = Request.Builder().url(url)
             .header("Accept", "application/json, text/plain, */*")
-            .header("User-Agent", "24chan-android/0.1.0")
+            .header("User-Agent", app.chan24.android.data.GenericUserAgent.VALUE)
             .apply {
                 if (host == TWO_CHAN_HOST) header("Referer", "https://2ch.su/")
                 if (host == FOUR_CHAN_API_HOST) header("Referer", "https://boards.4chan.org/")

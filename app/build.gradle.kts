@@ -9,8 +9,28 @@ android {
         applicationId = "app.chan24.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
         versionName = "0.1.0"
+    }
+    signingConfigs {
+        // Release signing is opt-in through environment variables (never commit a keystore).
+        val keystore = System.getenv("CHAN24_KEYSTORE")
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("CHAN24_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CHAN24_KEY_ALIAS")
+                keyPassword = System.getenv("CHAN24_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {

@@ -43,6 +43,8 @@ jobs:
         run: gradle :app:lintDebug
       - name: Assemble debug APK
         run: gradle :app:assembleDebug
+      - name: Build release (R8 check, unsigned)
+        run: gradle :app:assembleRelease
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
