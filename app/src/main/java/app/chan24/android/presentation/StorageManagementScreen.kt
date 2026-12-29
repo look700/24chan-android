@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import app.chan24.android.data.SecurePrefs
 import android.content.Context
 import android.os.StatFs
 import androidx.compose.foundation.layout.Arrangement
@@ -197,7 +198,7 @@ private fun clearStorageBucket(context: Context, id: String) {
         if (!child.deleteRecursively()) throw IllegalStateException("Не удалось удалить ${child.name}")
     }
     if (id == "threads") {
-        if (!app.chan24.android.data.SecurePrefs.open(context, "thread-http-cache-metadata").edit().clear().commit()) {
+        if (!SecurePrefs.open(context, "thread-http-cache-metadata").edit().clear().commit()) {
             throw IllegalStateException("Не удалось очистить метаданные кэша тредов")
         }
     }

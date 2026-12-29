@@ -15,7 +15,7 @@ import java.nio.file.StandardCopyOption
 /** Persistent, source-separated cache for the public board directories. */
 class BoardCache(context: Context) {
     private val directory = File(context.applicationContext.filesDir, "board-http-cache")
-    private val settings = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "app-settings")
+    private val settings = SecurePrefs.open(context.applicationContext, "app-settings")
     private val lock = Any()
 
     suspend fun read(service: BoardService): List<Board>? = withContext(Dispatchers.IO) {

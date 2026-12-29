@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import app.chan24.android.data.SecurePrefs
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -49,7 +50,7 @@ fun BoardCatalogScreen(
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val preferences = remember {
-        app.chan24.android.data.SecurePrefs.open(context, "app-settings")
+        SecurePrefs.open(context, "app-settings")
     }
     var source by rememberSaveable { mutableIntStateOf(preferences.getInt("source", 0).coerceIn(0, 1)) }
     var search by rememberSaveable { mutableStateOf("") }

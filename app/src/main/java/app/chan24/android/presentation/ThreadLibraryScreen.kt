@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import app.chan24.android.data.SecurePrefs
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 
 import androidx.compose.foundation.background
@@ -92,7 +93,7 @@ fun ThreadLibraryScreen(
     var folderToRename by remember { mutableStateOf<app.chan24.android.data.BookmarkFolder?>(null) }
     var renamedFolderName by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
-    val appSettings = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
+    val appSettings = remember { SecurePrefs.open(context, "app-settings") }
     var sortMode by remember { mutableIntStateOf(appSettings.getInt("openThreadSort", 0).coerceIn(0, 2)) }
     var sectionSettingsRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(appSettings) {

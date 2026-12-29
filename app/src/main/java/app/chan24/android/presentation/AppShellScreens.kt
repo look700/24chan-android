@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import app.chan24.android.data.SecurePrefs
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -227,7 +228,7 @@ fun SettingsCategoryScreen(
 ) {
     val settingsListState = rememberLazyListState()
     val context = LocalContext.current
-    val prefs = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
+    val prefs = remember { SecurePrefs.open(context, "app-settings") }
     val navigationState by navigationStore.state.collectAsStateWithLifecycle()
     val boardState by boardLibraryStore.state.collectAsStateWithLifecycle()
     val contentFilterStore = remember(context) { ContentFilterStore.getInstance(context) }
@@ -609,11 +610,11 @@ private fun PreferenceInfo(message: String) {
 private fun PostingSettingsContent() {
     val context = LocalContext.current
     val api = remember { PostingApi(context) }
-    val prefs = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
-    val draftPrefs = remember { app.chan24.android.data.SecurePrefs.open(context, "posting-drafts") }
+    val prefs = remember { SecurePrefs.open(context, "app-settings") }
+    val draftPrefs = remember { SecurePrefs.open(context, "posting-drafts") }
     val composeDraftStore = remember { ComposeDraftStore.getInstance(context) }
     val composeDraftRevision by composeDraftStore.revision.collectAsStateWithLifecycle()
-    val fourChanDraftPrefs = remember { app.chan24.android.data.SecurePrefs.open(context, "fourchan-drafts") }
+    val fourChanDraftPrefs = remember { SecurePrefs.open(context, "fourchan-drafts") }
     val scope = rememberCoroutineScope()
     var postName by rememberSaveable { mutableStateOf(prefs.getString("postName", "") ?: "") }
     var fourChanName by rememberSaveable { mutableStateOf(prefs.getString("fourChanPostName", "") ?: "") }

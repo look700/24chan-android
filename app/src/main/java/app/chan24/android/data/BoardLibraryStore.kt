@@ -151,7 +151,7 @@ internal object BoardLibraryReducer {
  * boards with the same short name cannot collide.
  */
 class BoardLibraryStore(context: Context) {
-    private val preferences = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "board-library")
+    private val preferences = SecurePrefs.open(context.applicationContext, "board-library")
     private val lock = Any()
     private val mutableState = MutableStateFlow(readState())
     val state = mutableState.asStateFlow()

@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import app.chan24.android.data.SecurePrefs
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -226,7 +227,7 @@ private fun CombinedCatalogFeed(
     val feedListState = rememberLazyListState()
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val settings = remember(context) { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
+    val settings = remember(context) { SecurePrefs.open(context, "app-settings") }
     var refreshSettingsRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(settings) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->

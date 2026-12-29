@@ -33,7 +33,7 @@ data class SavedMediaEntry(
 
 class SavedMediaStore(context: Context) {
     private val appContext = context.applicationContext
-    private val prefs = app.chan24.android.data.SecurePrefs.open(appContext, "saved-media")
+    private val prefs = SecurePrefs.open(appContext, "saved-media")
     private val directory = File(appContext.filesDir, "saved-media").apply { mkdirs() }
     private val mutex = Mutex()
     private val mutableEntries = MutableStateFlow(readEntries())

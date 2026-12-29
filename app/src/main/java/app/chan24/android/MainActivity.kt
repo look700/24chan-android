@@ -1,5 +1,6 @@
 package app.chan24.android
 
+import app.chan24.android.data.SecurePrefs
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.WindowManager
@@ -117,8 +118,8 @@ class MainActivity : FragmentActivity() {
                 val boardCacheDeleted = clearDirectory(java.io.File(filesDir, "board-http-cache"))
                 val catalogCacheDeleted = clearDirectory(java.io.File(filesDir, "catalog-data-cache"))
                 val mediaCacheDeleted = clearDirectory(java.io.File(cacheDir, "media-thumbnails"))
-                val metadataCleared = app.chan24.android.data.SecurePrefs.open(this, "thread-http-cache-metadata").edit().clear().commit()
-                val playbackMemoryCleared = app.chan24.android.data.SecurePrefs.open(this, "playback-memory").edit().clear().commit()
+                val metadataCleared = SecurePrefs.open(this, "thread-http-cache-metadata").edit().clear().commit()
+                val playbackMemoryCleared = SecurePrefs.open(this, "playback-memory").edit().clear().commit()
                 threadCacheDeleted && boardCacheDeleted && catalogCacheDeleted && mediaCacheDeleted &&
                     metadataCleared && playbackMemoryCleared
             }.getOrDefault(false)

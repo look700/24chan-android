@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
  */
 class MediaRepository(context: Context) {
     private val cacheDirectory = File(context.cacheDir, "media-thumbnails").apply { mkdirs() }
-    private val appSettings = app.chan24.android.data.SecurePrefs.open(context, "app-settings")
+    private val appSettings = SecurePrefs.open(context, "app-settings")
     private val archiveStore = OfflineArchiveStore.getInstance(context)
     private val savedMediaStore = SavedMediaStore.getInstance(context)
     private val client = OkHttpClient.Builder()

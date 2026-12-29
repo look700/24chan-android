@@ -29,7 +29,7 @@ data class OfflineArchiveEntry(
 
 class OfflineArchiveStore(context: Context) {
     private val app = context.applicationContext
-    private val prefs = app.chan24.android.data.SecurePrefs.open(app, "offline-archives")
+    private val prefs = SecurePrefs.open(app, "offline-archives")
     private val root = File(app.filesDir, "offline-archives").apply { mkdirs() }
     private val mediaRoot = File(app.filesDir, "offline-archive-media").apply { mkdirs() }
     private val mutex = Mutex()

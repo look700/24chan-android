@@ -55,8 +55,8 @@ internal object MyPostsReducer {
 }
 
 class MyPostsStore private constructor(context: Context) {
-    private val preferences = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "my-posts")
-    private val settings = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "app-settings")
+    private val preferences = SecurePrefs.open(context.applicationContext, "my-posts")
+    private val settings = SecurePrefs.open(context.applicationContext, "app-settings")
     private val lock = Any()
     private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val persistenceRequests = Channel<Unit>(Channel.CONFLATED)

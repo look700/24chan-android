@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import app.chan24.android.data.SecurePrefs
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,7 +17,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AppearanceSettingsContent() {
     val context = LocalContext.current
-    val prefs = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
+    val prefs = remember { SecurePrefs.open(context, "app-settings") }
     var style by rememberSaveable { mutableStateOf(prefs.getString("appearanceStyle", "modern") ?: "modern") }
     var theme by rememberSaveable { mutableIntStateOf(prefs.getInt("theme", 0).coerceIn(0, 2)) }
     var fontFamily by rememberSaveable { mutableStateOf(prefs.getString("appearanceFontFamily", "styleDefault") ?: "styleDefault") }

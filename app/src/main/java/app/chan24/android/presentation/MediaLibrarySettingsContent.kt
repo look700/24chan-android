@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import app.chan24.android.data.SecurePrefs
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 
 import androidx.compose.foundation.layout.*
@@ -18,7 +19,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun MediaLibrarySettingsContent(onBack: () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember { app.chan24.android.data.SecurePrefs.open(context, "media-library-settings") }
+    val prefs = remember { SecurePrefs.open(context, "media-library-settings") }
     var rememberLast by rememberSaveable { mutableStateOf(prefs.getBoolean("mediaLibraryRememberLastSection", true)) }
     var defaultSection by rememberSaveable { mutableStateOf(prefs.getString("mediaLibraryDefaultSection", "saved") ?: "saved") }
     var defaultSort by rememberSaveable { mutableStateOf(prefs.getString("mediaLibraryDefaultSort", "newest") ?: "newest") }

@@ -92,7 +92,7 @@ internal object ThreadCollectionReducer {
 }
 
 class ThreadCollectionsStore(context: Context) {
-    private val preferences = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "thread-collections")
+    private val preferences = SecurePrefs.open(context.applicationContext, "thread-collections")
     private val lock = Any()
     private val mutableCollections = MutableStateFlow(readCollections())
     val collections = mutableCollections.asStateFlow()

@@ -27,8 +27,8 @@ object AppLog {
     fun init(context: Context) {
         if (prefs != null) return
         val app = context.applicationContext
-        val logPrefs = app.chan24.android.data.SecurePrefs.open(app, "app-log")
-        val appSettings = app.chan24.android.data.SecurePrefs.open(app, "app-settings")
+        val logPrefs = SecurePrefs.open(app, "app-log")
+        val appSettings = SecurePrefs.open(app, "app-settings")
         prefs = logPrefs
         settings = appSettings
         if (appSettings.getBoolean("paranoia", false) || appSettings.getBoolean("paranoia_cleanup_pending", false)) {

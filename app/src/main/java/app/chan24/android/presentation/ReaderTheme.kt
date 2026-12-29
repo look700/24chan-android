@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import app.chan24.android.data.SecurePrefs
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -161,7 +162,7 @@ private fun palette(style: ReaderStyle, dark: Boolean): ReaderPalette {
 @Composable
 fun ReaderTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
+    val prefs = remember { SecurePrefs.open(context, "app-settings") }
     var revision by remember { mutableIntStateOf(0) }
     DisposableEffect(prefs) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> revision++ }

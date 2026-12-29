@@ -41,7 +41,7 @@ internal object CombinedCatalogReducer {
 }
 
 class CombinedCatalogStore(context: Context) {
-    private val prefs = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "combined-catalogs")
+    private val prefs = SecurePrefs.open(context.applicationContext, "combined-catalogs")
     private val lock = Any()
     private val mutableState = MutableStateFlow(read())
     val state = mutableState.asStateFlow()

@@ -40,7 +40,7 @@ internal object SavedCatalogSearchReducer {
 }
 
 class SavedCatalogSearchStore private constructor(context: Context) {
-    private val preferences = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "catalog-saved-searches")
+    private val preferences = SecurePrefs.open(context.applicationContext, "catalog-saved-searches")
     private val key = "items"
     private val mutableState = MutableStateFlow(read())
     val state = mutableState.asStateFlow()

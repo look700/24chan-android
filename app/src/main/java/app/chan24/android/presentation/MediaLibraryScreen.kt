@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import app.chan24.android.data.SecurePrefs
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -126,8 +127,8 @@ fun MediaLibraryScreen(
     onOpenPost: (String, Int, Int, String) -> Unit
 ) {
     val context = LocalContext.current
-    val settingsPrefs = remember { app.chan24.android.data.SecurePrefs.open(context, "media-library-settings") }
-    val appSettings = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
+    val settingsPrefs = remember { SecurePrefs.open(context, "media-library-settings") }
+    val appSettings = remember { SecurePrefs.open(context, "app-settings") }
     var privacyRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(appSettings) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -176,7 +177,7 @@ fun MediaLibraryScreen(
     var archiveScanning by remember { mutableStateOf(false) }
     var cacheRefresh by rememberSaveable { mutableIntStateOf(0) }
     var archiveRefresh by rememberSaveable { mutableIntStateOf(0) }
-    val favoritePreferences = remember { app.chan24.android.data.SecurePrefs.open(context, "media-library") }
+    val favoritePreferences = remember { SecurePrefs.open(context, "media-library") }
     var favoriteIds by remember { mutableStateOf(favoritePreferences.getStringSet("favorites", mutableSetOf())?.toSet() ?: emptySet()) }
     var selectedMedia by remember { mutableStateOf<SelectedMedia?>(null) }
     var selectedDetails by remember { mutableStateOf<MediaLibraryDetails?>(null) }
