@@ -45,9 +45,10 @@ internal object VideoPosterFactory {
         val frame = try {
             retriever.setDataSource(object : MediaDataSource() {
                 override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-                    if (position >= bytes.size) return -1
-                    val count = minOf(size, bytes.size - position.toInt())
-                    bytes.copyInto(buffer, offset, position.toInt(), position.toInt() + count)
+                    if (position < 0 || position >= bytes.size) return -1
+                    val start = position.toInt()
+                    val count = minOf(size, bytes.size - start)
+                    bytes.copyInto(buffer, offset, start, start + count)
                     return count
                 }
 
@@ -55,17 +56,20 @@ internal object VideoPosterFactory {
 
                 override fun close() = Unit
             })
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                retriever.getScaledFrameAtTime(
-                    -1L,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                    maxDimension,
-                    maxDimension
-                )
+            val scaled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                runCatching {
+                    retriever.getScaledFrameAtTime(
+                        -1L,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        maxDimension,
+                        maxDimension
+                    )
+                }.getOrNull()
             } else {
-                retriever.getFrameAtTime(-1L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                    ?.let { scaleToFit(it, maxDimension) }
+                null
             }
+            scaled ?: retriever.getFrameAtTime(-1L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?.let { scaleToFit(it, maxDimension) }
         } catch (_: Exception) {
             null
         } finally {
