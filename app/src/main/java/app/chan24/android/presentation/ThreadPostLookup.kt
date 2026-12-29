@@ -21,12 +21,13 @@ object ThreadPostLookupBuilder {
                 .filter { it > 0 && it != post.number && it in byNumber }
                 .distinct()
                 .forEach { referenced ->
-                    replies.getOrPut(referenced) { sortedSetOf() }.add(post.number)
+                    // Keep inserts cheap; sort each reply list once after indexing.
+                    replies.getOrPut(referenced) { linkedSetOf() }.add(post.number)
                 }
         }
         return ThreadPostLookup(
             byNumber = byNumber,
-            replies = replies.mapValues { (_, values) -> values.toList() },
+            replies = replies.mapValues { (_, values) -> values.sorted() },
             firstNumber = posts.firstOrNull()?.number
         )
     }
