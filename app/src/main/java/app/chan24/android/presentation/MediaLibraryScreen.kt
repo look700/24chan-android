@@ -54,7 +54,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class SelectedMedia(
+internal data class SelectedMedia(
     val boardId: String,
     val items: List<ThreadMediaItem>,
     val initialIndex: Int,
@@ -62,7 +62,7 @@ private data class SelectedMedia(
     val threadTitle: String
 )
 
-private data class MediaSourceReference(
+internal data class MediaSourceReference(
     val boardId: String,
     val threadNumber: Int,
     val threadTitle: String,
@@ -74,7 +74,7 @@ private data class MediaSourceReference(
     val id: String get() = "$boardId/$threadNumber/$postNumber"
 }
 
-private data class CachedMediaRow(
+internal data class CachedMediaRow(
     val id: String,
     val path: String,
     val boardId: String,
@@ -94,9 +94,9 @@ private data class CachedMediaRow(
             ?: MediaSourceReference(boardId, threadNumber, threadTitle, postNumber, timestamp, Int.MAX_VALUE)
 }
 
-private var lastMediaReconcileAt = 0L
+internal var lastMediaReconcileAt = 0L
 
-private fun mergeMediaRows(rows: List<CachedMediaRow>): List<CachedMediaRow> =
+internal fun mergeMediaRows(rows: List<CachedMediaRow>): List<CachedMediaRow> =
     rows.groupBy { it.id }.values.map { duplicates ->
         val sources = duplicates.flatMap { it.sources }.distinctBy { it.id }
             .sortedWith(compareBy<MediaSourceReference> { it.priority }.thenByDescending { it.timestamp })
@@ -107,7 +107,7 @@ private fun mergeMediaRows(rows: List<CachedMediaRow>): List<CachedMediaRow> =
         preferred.copy(sources = sources)
     }
 
-private data class MediaLibraryDetails(
+internal data class MediaLibraryDetails(
     val name: String,
     val kind: MediaKind,
     val sizeKb: Int,
@@ -828,136 +828,3 @@ fun MediaLibraryScreen(
             )
         }
 }
-
-@Composable
-private fun MediaLibraryTileActions(
-    isFavorite: Boolean,
-    onToggleFavorite: () -> Unit,
-    onOpenSource: () -> Unit,
-    onDetails: () -> Unit,
-    onDelete: (() -> Unit)? = null
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-        IconButton(onClick = { expanded = true }, modifier = Modifier.size(32.dp)) {
-            Icon(
-                androidx.compose.material.icons.Icons.Filled.MoreVert,
-                contentDescription = "Действия с файлом"
-            )
-        }
-        ModernDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            ModernDropdownMenuItem(text = { Text("Открыть исходный пост") }, onClick = {
-                expanded = false
-                onOpenSource()
-            })
-            ModernDropdownMenuItem(text = { Text(if (isFavorite) "Убрать из избранного" else "В избранное") }, onClick = {
-                expanded = false
-                onToggleFavorite()
-            })
-            ModernDropdownMenuItem(text = { Text("Сведения") }, onClick = {
-                expanded = false
-                onDetails()
-            })
-            onDelete?.let { delete ->
-                ModernDropdownMenuItem(text = { Text("Удалить") }, onClick = {
-                    expanded = false
-                    delete()
-                })
-            }
-        }
-    }
-}
-
-@Composable
-private fun MediaLibraryTile(
-    thumbnail: File?,
-    kind: MediaKind,
-    name: String,
-    showName: Boolean = true,
-    showSourceInfo: Boolean = true,
-    cardMinHeight: androidx.compose.ui.unit.Dp = 0.dp,
-    source: String,
-    details: String,
-    onOpen: () -> Unit,
-    trailing: @Composable (() -> Unit)? = null
-) {
-    val extension = name.substringAfterLast('.', "").lowercase()
-    val isVideo = isVideoMedia(kind, extension)
-    val videoPoster = rememberVideoPoster(thumbnail.takeIf { isVideo })
-    ElevatedCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(
-                Modifier.fillMaxWidth().height(cardMinHeight.coerceAtLeast(88.dp))
-                    .padding(bottom = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isVideo && videoPoster != null) {
-                    Image(
-                        bitmap = videoPoster,
-                        contentDescription = name,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                    Box(
-                        Modifier.size(38.dp).background(Color.Black.copy(alpha = 0.62f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = "Видео", tint = Color.White)
-                    }
-                } else if (thumbnail != null && kind in setOf(MediaKind.IMAGE, MediaKind.GIF)) {
-                    AsyncImage(
-                        model = thumbnail,
-                        contentDescription = name,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Text(
-                        when (kind) {
-                            MediaKind.IMAGE -> "IMAGE"
-                            MediaKind.GIF -> "GIF"
-                            MediaKind.VIDEO -> "VIDEO"
-                            MediaKind.VLC -> if (isVideo) "VIDEO" else "AUDIO"
-                            MediaKind.AUDIO -> "AUDIO"
-                            else -> "FILE"
-                        },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-            }
-            if (showName) Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            if (showSourceInfo) Text(source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(details, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            trailing?.invoke()
-        }
-    }
-}
-
-@Composable
-private fun rememberVideoPoster(file: File?): androidx.compose.ui.graphics.ImageBitmap? {
-    // The same cache path can be replaced after a media refresh. Include its
-    // metadata in the effect key so a poster is regenerated for the new file.
-    val fileKey = file?.let { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
-    val poster by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = fileKey) {
-        value = if (fileKey == null) null else withContext(Dispatchers.IO) {
-            val source = file?.takeIf { it.isFile }
-            val cacheKey = "poster:$fileKey:720"
-            val bitmap = MediaPreviewBitmapCache.get(cacheKey)
-                ?: source?.let { VideoPosterFactory.create(it, 720)?.also { poster ->
-                    MediaPreviewBitmapCache.put(cacheKey, poster)
-                } }
-            bitmap?.asImageBitmap()
-        }
-    }
-    return poster
-}
-
-@Composable
-private fun EmptyMediaState(message: String) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-
