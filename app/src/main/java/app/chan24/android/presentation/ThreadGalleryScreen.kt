@@ -426,8 +426,13 @@ private fun GalleryThumbnail(
         value = withContext(Dispatchers.IO) {
             try {
                 val bitmap = if (isVideo && path.isBlank()) {
-                    repository.localOriginalFile(boardId, file.path)?.let {
-                        VideoPosterFactory.create(it, 720)
+                    val localOriginal = repository.localOriginalFile(boardId, file.path)
+                    if (localOriginal != null) {
+                        VideoPosterFactory.create(localOriginal, 720)
+                    } else {
+                        repository.loadOriginal(boardId, file.path).let { bytes ->
+                            VideoPosterFactory.create(bytes, 720)
+                        }
                     }
                 } else {
                     val bytes = repository.loadThumbnail(boardId, path)
