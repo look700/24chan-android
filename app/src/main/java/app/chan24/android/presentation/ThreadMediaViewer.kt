@@ -1116,7 +1116,9 @@ suspend fun saveMediaToGallery(
     val isImage = item.file.kind == MediaKind.IMAGE || item.file.kind == MediaKind.GIF
     val isVideo = item.file.kind == MediaKind.VIDEO || item.file.kind == MediaKind.VLC
     if (!isImage && !isVideo) throw IOException("Этот формат нельзя сохранить в галерею")
-    val bytes = repository.loadOriginal(boardId, item.file.path)
+    val bytes = item.localFilePath?.let { path ->
+        File(path).takeIf { it.isFile }?.readBytes()
+    } ?: repository.loadOriginal(boardId, item.file.path)
     if (bytes.isEmpty()) throw IOException("Пустой файл")
     val fileName = mediaFileName(item)
     val mimeType = mediaMimeType(fileName, item.file.kind)
@@ -1170,7 +1172,9 @@ private suspend fun prepareMediaShare(
     item: ThreadMediaItem,
     repository: MediaRepository
 ): Pair<Uri, String> = withContext(Dispatchers.IO) {
-    val bytes = repository.loadOriginal(boardId, item.file.path)
+    val bytes = item.localFilePath?.let { path ->
+        File(path).takeIf { it.isFile }?.readBytes()
+    } ?: repository.loadOriginal(boardId, item.file.path)
     if (bytes.isEmpty()) throw IOException("Пустой файл")
     val fileName = mediaFileName(item)
     val directory = File(context.cacheDir, "shared-media")
