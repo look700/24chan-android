@@ -316,8 +316,9 @@ fun ThreadGalleryScreen(
                         items(displayed, key = { it.key }) { cell ->
                             val file = cell.item.file
                             val isVideo = isVideoMedia(file.kind, file.extension)
-                            val hasThumbnail = file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF ||
-                                (isVideo && file.thumbnail.isNotBlank())
+                            // Videos can generate their poster from the original when no server
+                            // thumbnail is supplied; don't replace those tiles with a placeholder.
+                            val hasThumbnail = file.kind == MediaKind.IMAGE || file.kind == MediaKind.GIF || isVideo
                             val tileAspect = if (expanded && file.width > 0 && file.height > 0) {
                                 (file.width.toFloat() / file.height.toFloat()).coerceIn(0.45f, 2.4f)
                             } else 1f
@@ -339,7 +340,8 @@ fun ThreadGalleryScreen(
                                                 Text(
                                                     when (file.kind) {
                                                         MediaKind.AUDIO -> "AUDIO"
-                                                        MediaKind.VIDEO, MediaKind.VLC -> "VIDEO"
+                                                        MediaKind.VIDEO -> "VIDEO"
+                                                        MediaKind.VLC -> if (isVideo) "VIDEO" else "AUDIO"
                                                         else -> "FILE"
                                                     },
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -409,7 +411,7 @@ private fun GalleryThumbnail(
     modifier: Modifier = Modifier
 ) {
     val file = item.file
-    val isVideo = file.kind == MediaKind.VIDEO || file.kind == MediaKind.VLC
+    val isVideo = isVideoMedia(file.kind, file.extension)
     val isAudio = file.kind == MediaKind.AUDIO || (file.kind == MediaKind.VLC && !isVideo)
     val path = if (isVideo) file.thumbnail else file.thumbnail.ifBlank { file.path }
     val cacheKey = if (isVideo && path.isBlank()) {
