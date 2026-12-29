@@ -1364,13 +1364,39 @@ internal fun MediaThumbnail(
             return@produceState
         }
         value = try {
-            val decoded = if (isVideo && file.thumbnail.isBlank()) {
-                val localFile = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    repository.localOriginalFile(boardId, file.path)
-                }
-                localFile?.let {
-                    withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        VideoPosterFactory.create(it, maxDimensionPx)
+            val decoded = if (isVideo) {
+                if (file.thumbnail.isBlank()) {
+                    val localFile = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        repository.localOriginalFile(boardId, file.path)
+                    }
+                    if (localFile != null) {
+                        withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            VideoPosterFactory.create(localFile, maxDimensionPx)
+                        }
+                    } else {
+                        repository.loadOriginal(boardId, file.path).let { bytes ->
+                            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                VideoPosterFactory.create(bytes, maxDimensionPx)
+                            }
+                        }
+                    }
+                } else {
+                    val thumbnailBytes = try {
+                        repository.loadThumbnail(boardId, imagePath)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val thumbnailBitmap = thumbnailBytes?.let { bytes ->
+                        withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            decodeThumbnail(bytes, maxDimensionPx)
+                        }
+                    }
+                    thumbnailBitmap ?: repository.loadOriginal(boardId, file.path).let { bytes ->
+                        withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            VideoPosterFactory.create(bytes, maxDimensionPx)
+                        }
                     }
                 }
             } else {
