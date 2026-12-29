@@ -245,7 +245,7 @@ suspend fun saveMediaToGallery(
     }
 }
 
-private suspend fun prepareMediaShare(
+internal suspend fun prepareMediaShare(
     context: Context,
     boardId: String,
     item: ThreadMediaItem,
