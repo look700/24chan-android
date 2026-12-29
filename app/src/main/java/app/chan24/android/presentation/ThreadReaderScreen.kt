@@ -435,7 +435,7 @@ fun ThreadReaderScreen(
             Triple(
                 visibleItems.firstOrNull()?.index ?: -1,
                 visibleItems.lastOrNull()?.index ?: -1,
-                visibleItems.firstOrNull()?.offset ?: 0
+                listState.firstVisibleItemScrollOffset
             )
         }
             .distinctUntilChanged()
