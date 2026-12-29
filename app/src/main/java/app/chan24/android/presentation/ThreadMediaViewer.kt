@@ -661,7 +661,7 @@ private fun Media3PlayerPage(
 ) {
     val context = LocalContext.current
     val settings = remember {
-        context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE)
+        app.chan24.android.data.SecurePrefs.open(context, "app-settings")
     }
     val muteByDefault = settings.getBoolean("muteVideosByDefault", false)
     val initialPlaybackSpeed = settings.getFloat("playbackSpeed", 1f).coerceIn(0.5f, 2f)
@@ -687,7 +687,7 @@ private fun Media3PlayerPage(
     var seekFraction by remember(item.file.path) { mutableFloatStateOf(0f) }
 
     // Resume position for long videos (iOS PlaybackMemory: >= 60 s, off in paranoia mode).
-    val memory = remember { context.getSharedPreferences("playback-memory", android.content.Context.MODE_PRIVATE) }
+    val memory = remember { app.chan24.android.data.SecurePrefs.open(context, "playback-memory") }
     val memoryKey = "$boardId/${item.file.path}"
     val paranoiaMode = settings.getBoolean("paranoia", false) || settings.getBoolean("paranoia_cleanup_pending", false)
     val exoPlayer = remember(uri, retry, active) {

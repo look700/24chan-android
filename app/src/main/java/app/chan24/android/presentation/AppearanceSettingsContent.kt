@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AppearanceSettingsContent() {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    val prefs = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
     var style by rememberSaveable { mutableStateOf(prefs.getString("appearanceStyle", "modern") ?: "modern") }
     var theme by rememberSaveable { mutableIntStateOf(prefs.getInt("theme", 0).coerceIn(0, 2)) }
     var fontFamily by rememberSaveable { mutableStateOf(prefs.getString("appearanceFontFamily", "styleDefault") ?: "styleDefault") }

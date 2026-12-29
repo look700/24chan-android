@@ -70,13 +70,13 @@ private fun TwoChanPostingDialog(
 ) {
     val context = LocalContext.current
     val api = remember { PostingApi(context) }
-    val prefs = remember { context.getSharedPreferences("posting-drafts", 0) }
-    val appPrefs = remember { context.getSharedPreferences("app-settings", 0) }
+    val prefs = remember { app.chan24.android.data.SecurePrefs.open(context, "posting-drafts") }
+    val appPrefs = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
     val paranoia = remember { appPrefs.getBoolean("paranoia", false) }
     val draftStore = remember { ComposeDraftStore.getInstance(context) }
     val key = "draft:"+board+":"+thread
     val reviewKey = "uncertain:"+board+":"+thread
-    var name by rememberSaveable { mutableStateOf(context.getSharedPreferences("app-settings",0).getString("postName","") ?: "") }
+    var name by rememberSaveable { mutableStateOf(app.chan24.android.data.SecurePrefs.open(context, "app-settings").getString("postName","") ?: "") }
         var subject by rememberSaveable { mutableStateOf("") }
     var comment by rememberSaveable { mutableStateOf(initialText) }
     var commentSelection by remember { mutableStateOf(androidx.compose.ui.text.TextRange(initialText.length)) }
@@ -140,7 +140,7 @@ private fun TwoChanPostingDialog(
                         while(true) { val n=input.read(buffer); if(n<0) break; total+=n; require(total<=remainingBytes) { "Общий размер вложений не должен превышать 40 МБ." }; out.write(buffer,0,n) }
                         out.toByteArray()
                     } ?: error("Не удалось прочитать файл.")
-                    val strip = context.getSharedPreferences("app-settings",0).getBoolean("stripMetadata",true)
+                    val strip = app.chan24.android.data.SecurePrefs.open(context, "app-settings").getBoolean("stripMetadata",true)
                     val bytes = if(strip && (mime=="image/jpeg" || mime=="image/png")) stripPostingImageMetadata(rawBytes,mime) else rawBytes
                     require(bytes.isNotEmpty())
                     val ext=when(mime) {
@@ -598,7 +598,7 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    val draftPrefs=remember { context.getSharedPreferences("fourchan-drafts",0) }
+    val draftPrefs=remember { app.chan24.android.data.SecurePrefs.open(context, "fourchan-drafts") }
     val draftKey="draft:"+board+":"+thread
     val reviewKey="uncertain:"+board+":"+thread
     val inFlightKey="submission-in-flight:"+board+":"+thread
@@ -624,10 +624,10 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                 AndroidView(factory = { ctx ->
                     WebView(ctx).apply {
                         webView=this
-                        val defaultName = context.getSharedPreferences("app-settings",0).getString("fourChanPostName","").orEmpty()
+                        val defaultName = app.chan24.android.data.SecurePrefs.open(context, "app-settings").getString("fourChanPostName","").orEmpty()
                         addJavascriptInterface(object {
                             @JavascriptInterface fun saveDraft(text:String,name:String,subject:String) {
-                                val settingsPrefs = context.getSharedPreferences("app-settings", 0)
+                                val settingsPrefs = app.chan24.android.data.SecurePrefs.open(context, "app-settings")
                                 val boardNameKey = "fourChanBoardName:" + board
                                 if (settingsPrefs.getBoolean("paranoia", false)) {
                                     draftPrefs.edit().remove(draftKey).apply()
@@ -684,14 +684,14 @@ private fun FourChanPostingDialog(board:String,thread:Int,initialText:String,onD
                                     }
                                 }
                                 if (confirmedSubmission) return
-                                val paranoia = context.getSharedPreferences("app-settings", 0).getBoolean("paranoia", false)
+                                val paranoia = app.chan24.android.data.SecurePrefs.open(context, "app-settings").getBoolean("paranoia", false)
                                 val saved = if (paranoia) null else runCatching {
                                     org.json.JSONObject(draftPrefs.getString(draftKey, "{}") ?: "{}")
                                 }.getOrNull()
                                 val savedText = saved?.optString("text").orEmpty().ifBlank { initialText }
                                 val savedName = saved?.optString("name").orEmpty().ifBlank {
                                     if (paranoia) defaultName else
-                                        context.getSharedPreferences("app-settings",0).getString("fourChanBoardName:"+board,defaultName).orEmpty()
+                                        app.chan24.android.data.SecurePrefs.open(context, "app-settings").getString("fourChanBoardName:"+board,defaultName).orEmpty()
                                 }
                                 val savedSubject = saved?.optString("subject").orEmpty()
                                 val values = org.json.JSONArray().put(savedText).put(savedName).put(savedSubject).toString()

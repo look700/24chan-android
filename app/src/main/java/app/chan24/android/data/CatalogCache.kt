@@ -15,7 +15,7 @@ import java.nio.file.StandardCopyOption
 /** Persistent, source-aware cache for board thread catalogs (bump and number order). */
 class CatalogCache(context: Context) {
     private val directory = File(context.applicationContext.filesDir, "catalog-data-cache")
-    private val settings = context.applicationContext.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
+    private val settings = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "app-settings")
     private val lock = Any()
 
     suspend fun read(boardId: String, byNumber: Boolean): List<CatalogThread>? = withContext(Dispatchers.IO) {

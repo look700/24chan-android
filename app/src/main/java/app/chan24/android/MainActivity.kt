@@ -117,8 +117,8 @@ class MainActivity : FragmentActivity() {
                 val boardCacheDeleted = clearDirectory(java.io.File(filesDir, "board-http-cache"))
                 val catalogCacheDeleted = clearDirectory(java.io.File(filesDir, "catalog-data-cache"))
                 val mediaCacheDeleted = clearDirectory(java.io.File(cacheDir, "media-thumbnails"))
-                val metadataCleared = getSharedPreferences("thread-http-cache-metadata", MODE_PRIVATE).edit().clear().commit()
-                val playbackMemoryCleared = getSharedPreferences("playback-memory", MODE_PRIVATE).edit().clear().commit()
+                val metadataCleared = app.chan24.android.data.SecurePrefs.open(this, "thread-http-cache-metadata").edit().clear().commit()
+                val playbackMemoryCleared = app.chan24.android.data.SecurePrefs.open(this, "playback-memory").edit().clear().commit()
                 threadCacheDeleted && boardCacheDeleted && catalogCacheDeleted && mediaCacheDeleted &&
                     metadataCleared && playbackMemoryCleared
             }.getOrDefault(false)

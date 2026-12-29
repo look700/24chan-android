@@ -226,7 +226,7 @@ private fun CombinedCatalogFeed(
     val feedListState = rememberLazyListState()
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val settings = remember(context) { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    val settings = remember(context) { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
     var refreshSettingsRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(settings) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->

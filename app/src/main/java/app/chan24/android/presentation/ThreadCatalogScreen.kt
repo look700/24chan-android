@@ -67,7 +67,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     // iOS keeps the catalog sort in @AppStorage("catalogSort"): it survives restarts and applies to every board.
     val sortContext = LocalContext.current
     val sortPrefs = androidx.compose.runtime.remember(boardId) {
-        sortContext.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE)
+        app.chan24.android.data.SecurePrefs.open(sortContext, "app-settings")
     }
     androidx.compose.runtime.LaunchedEffect(boardId) {
         app.chan24.android.domain.CatalogSort.entries.getOrNull(sortPrefs.getInt("catalogSort", 0))?.let(viewModel::setSort)
@@ -82,7 +82,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     val archiveConfirmation by offlineDownloadManager.confirmation.collectAsStateWithLifecycle()
     val archiveError by offlineDownloadManager.preparationError.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val settings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    val settings = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
     var privacyRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(settings) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->

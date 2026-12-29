@@ -41,7 +41,7 @@ class PostingRejected(message: String) : IOException(message)
 class PostingUncertain(message: String) : IOException(message)
 
 private class PostingCookieJar(context: Context) : CookieJar {
-    private val prefs = context.getSharedPreferences("posting-cookies", Context.MODE_PRIVATE)
+    private val prefs = app.chan24.android.data.SecurePrefs.open(context, "posting-cookies")
     @Synchronized override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         val all = load().filterNot { old -> cookies.any { it.name == old.name && it.domain == old.domain && it.path == old.path } }.toMutableList()
         all.addAll(cookies.filter { it.expiresAt > System.currentTimeMillis() && allowed(it.domain) })

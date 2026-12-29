@@ -227,7 +227,7 @@ fun SettingsCategoryScreen(
 ) {
     val settingsListState = rememberLazyListState()
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    val prefs = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
     val navigationState by navigationStore.state.collectAsStateWithLifecycle()
     val boardState by boardLibraryStore.state.collectAsStateWithLifecycle()
     val contentFilterStore = remember(context) { ContentFilterStore.getInstance(context) }
@@ -609,11 +609,11 @@ private fun PreferenceInfo(message: String) {
 private fun PostingSettingsContent() {
     val context = LocalContext.current
     val api = remember { PostingApi(context) }
-    val prefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
-    val draftPrefs = remember { context.getSharedPreferences("posting-drafts", android.content.Context.MODE_PRIVATE) }
+    val prefs = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
+    val draftPrefs = remember { app.chan24.android.data.SecurePrefs.open(context, "posting-drafts") }
     val composeDraftStore = remember { ComposeDraftStore.getInstance(context) }
     val composeDraftRevision by composeDraftStore.revision.collectAsStateWithLifecycle()
-    val fourChanDraftPrefs = remember { context.getSharedPreferences("fourchan-drafts", android.content.Context.MODE_PRIVATE) }
+    val fourChanDraftPrefs = remember { app.chan24.android.data.SecurePrefs.open(context, "fourchan-drafts") }
     val scope = rememberCoroutineScope()
     var postName by rememberSaveable { mutableStateOf(prefs.getString("postName", "") ?: "") }
     var fourChanName by rememberSaveable { mutableStateOf(prefs.getString("fourChanPostName", "") ?: "") }

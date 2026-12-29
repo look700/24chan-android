@@ -11,8 +11,8 @@ internal data class CachedThread(val rawPayload: String, val lastModified: Strin
 
 internal class ThreadCache(context: Context) {
     private val directory = File(context.filesDir, "thread-http-cache").apply { mkdirs() }
-    private val preferences = context.getSharedPreferences("thread-http-cache-metadata", Context.MODE_PRIVATE)
-    private val settings = context.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
+    private val preferences = app.chan24.android.data.SecurePrefs.open(context, "thread-http-cache-metadata")
+    private val settings = app.chan24.android.data.SecurePrefs.open(context, "app-settings")
     private val maintenanceLock = Any()
     private var writesSincePrune = 0
     private fun paranoia() = settings.getBoolean("paranoia", false) || settings.getBoolean("paranoia_cleanup_pending", false)

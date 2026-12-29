@@ -92,7 +92,7 @@ fun ThreadLibraryScreen(
     var folderToRename by remember { mutableStateOf<app.chan24.android.data.BookmarkFolder?>(null) }
     var renamedFolderName by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
-    val appSettings = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    val appSettings = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
     var sortMode by remember { mutableIntStateOf(appSettings.getInt("openThreadSort", 0).coerceIn(0, 2)) }
     var sectionSettingsRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(appSettings) {

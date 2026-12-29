@@ -49,7 +49,7 @@ fun BoardCatalogScreen(
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val preferences = remember {
-        context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE)
+        app.chan24.android.data.SecurePrefs.open(context, "app-settings")
     }
     var source by rememberSaveable { mutableIntStateOf(preferences.getInt("source", 0).coerceIn(0, 1)) }
     var search by rememberSaveable { mutableStateOf("") }

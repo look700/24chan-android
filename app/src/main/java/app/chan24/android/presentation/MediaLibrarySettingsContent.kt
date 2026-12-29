@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun MediaLibrarySettingsContent(onBack: () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("media-library-settings", android.content.Context.MODE_PRIVATE) }
+    val prefs = remember { app.chan24.android.data.SecurePrefs.open(context, "media-library-settings") }
     var rememberLast by rememberSaveable { mutableStateOf(prefs.getBoolean("mediaLibraryRememberLastSection", true)) }
     var defaultSection by rememberSaveable { mutableStateOf(prefs.getString("mediaLibraryDefaultSection", "saved") ?: "saved") }
     var defaultSort by rememberSaveable { mutableStateOf(prefs.getString("mediaLibraryDefaultSort", "newest") ?: "newest") }

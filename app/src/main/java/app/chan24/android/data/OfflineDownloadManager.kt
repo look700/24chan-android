@@ -50,7 +50,7 @@ class OfflineDownloadManager(
     private val archiveStore: OfflineArchiveStore
 ) {
     private val appContext = context.applicationContext
-    private val prefs = appContext.getSharedPreferences("offline-download-recovery", Context.MODE_PRIVATE)
+    private val prefs = app.chan24.android.data.SecurePrefs.open(appContext, "offline-download-recovery")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableJobs = MutableStateFlow(restoreJobs())
     val jobs: StateFlow<List<ArchiveDownloadJob>> = mutableJobs

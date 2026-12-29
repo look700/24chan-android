@@ -199,9 +199,9 @@ internal object ThreadLibraryReducer {
 
 /** Persistent bookmark, folder, history, and reading-progress state. */
 class ThreadLibraryStore(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("thread-library", Context.MODE_PRIVATE)
-    private val settings = context.applicationContext.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
-    private val navigationSettings = context.applicationContext.getSharedPreferences("app-navigation", Context.MODE_PRIVATE)
+    private val preferences = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "thread-library")
+    private val settings = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "app-settings")
+    private val navigationSettings = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "app-navigation")
     /** Paranoia mode: no history, visit marks, read marks or scroll positions are recorded. */
     private fun paranoia() = settings.getBoolean("paranoia", false) || settings.getBoolean("paranoia_cleanup_pending", false)
     private val lock = Any()

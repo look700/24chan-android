@@ -116,7 +116,7 @@ fun ThreadReaderScreen(
     val archiveJobs by offlineDownloadManager.jobs.collectAsStateWithLifecycle()
     val myPosts by viewModel.myPostsState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val appPrefs = remember { context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE) }
+    val appPrefs = remember { app.chan24.android.data.SecurePrefs.open(context, "app-settings") }
     val contentFilterStore = remember { ContentFilterStore.getInstance(context) }
     val contentFilters by contentFilterStore.state.collectAsStateWithLifecycle()
     var preferenceRevision by remember { mutableIntStateOf(0) }
@@ -1179,7 +1179,7 @@ private fun PostCard(
                 }
             }
             val flagEmoji = remember(post.countryCode) { countryFlagEmoji(post.countryCode) }
-            val showRemoteIcons = remember(postContext) { !postContext.getSharedPreferences("app-settings", 0).getBoolean("paranoia", false) }
+            val showRemoteIcons = remember(postContext) { !app.chan24.android.data.SecurePrefs.open(postContext, "app-settings").getBoolean("paranoia", false) }
             val flagUrl = post.flagPath?.takeIf { showRemoteIcons }?.let { if (it.startsWith("http")) it else "https://2ch.su" + (if (it.startsWith("/")) it else "/$it") }
             val iconUrl = post.iconPath?.takeIf { showRemoteIcons && post.flagPath == null }?.let { if (it.startsWith("http")) it else "https://2ch.su" + (if (it.startsWith("/")) it else "/$it") }
             val metaParts = listOfNotNull(
@@ -1499,10 +1499,10 @@ private data class ReaderBaseData(
 @Composable
 private fun PostReactions(boardId: String, post: ThreadPost, fontSize: Float) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val store = remember { context.getSharedPreferences("reaction-votes", android.content.Context.MODE_PRIVATE) }
+    val store = remember { app.chan24.android.data.SecurePrefs.open(context, "reaction-votes") }
     val api = remember { sharedVoteApi(context) }
     val key = "$boardId/${post.number}"
-    val paranoia = context.getSharedPreferences("app-settings", android.content.Context.MODE_PRIVATE).getBoolean("paranoia", false)
+    val paranoia = app.chan24.android.data.SecurePrefs.open(context, "app-settings").getBoolean("paranoia", false)
     var likes by remember(key, post.likes) { mutableIntStateOf((post.likes ?: 0).coerceAtLeast(0)) }
     var dislikes by remember(key, post.dislikes) { mutableIntStateOf((post.dislikes ?: 0).coerceAtLeast(0)) }
     var voted by remember(key) { mutableStateOf(store.getString(key, null)) }

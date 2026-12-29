@@ -16,7 +16,7 @@ object BackupManager {
     suspend fun export(context: Context): ByteArray = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         val snapshot = BackupCodec.allowedStores.associateWith { name ->
-            appContext.getSharedPreferences(name, Context.MODE_PRIVATE).all
+            app.chan24.android.data.SecurePrefs.open(appContext, name).all
                 .filterKeys(BackupCodec::isAllowedKey)
                 .mapValues { (_, value) -> value ?: "" }
         }
@@ -28,12 +28,12 @@ object BackupManager {
         if (payload.stores.isEmpty()) throw IOException("В резервной копии нет данных для восстановления.")
         val appContext = context.applicationContext
         val snapshots = payload.stores.keys.associateWith { name ->
-            appContext.getSharedPreferences(name, Context.MODE_PRIVATE).all.toMap()
+            app.chan24.android.data.SecurePrefs.open(appContext, name).all.toMap()
         }
         val touched = mutableListOf<String>()
         try {
             payload.stores.forEach { (name, values) ->
-                val preferences = appContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+                val preferences = app.chan24.android.data.SecurePrefs.open(appContext, name)
                 touched += name
                 val editor = preferences.edit()
                 values.forEach { (key, value) ->
@@ -44,7 +44,7 @@ object BackupManager {
             }
         } catch (error: Exception) {
             touched.asReversed().forEach { name ->
-                val preferences = appContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+                val preferences = app.chan24.android.data.SecurePrefs.open(appContext, name)
                 val rollback = preferences.edit().clear()
                 snapshots[name].orEmpty().forEach { (key, value) ->
                     if (value != null) putValue(rollback, key, value)

@@ -41,7 +41,7 @@ internal object AppNavigationReducer {
 }
 
 class AppNavigationStore(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("app-navigation", Context.MODE_PRIVATE)
+    private val preferences = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "app-navigation")
     private val lock = Any()
     private val mutableState = MutableStateFlow(readState())
     val state = mutableState.asStateFlow()

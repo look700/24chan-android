@@ -197,7 +197,7 @@ private fun clearStorageBucket(context: Context, id: String) {
         if (!child.deleteRecursively()) throw IllegalStateException("Не удалось удалить ${child.name}")
     }
     if (id == "threads") {
-        if (!context.getSharedPreferences("thread-http-cache-metadata", Context.MODE_PRIVATE).edit().clear().commit()) {
+        if (!app.chan24.android.data.SecurePrefs.open(context, "thread-http-cache-metadata").edit().clear().commit()) {
             throw IllegalStateException("Не удалось очистить метаданные кэша тредов")
         }
     }

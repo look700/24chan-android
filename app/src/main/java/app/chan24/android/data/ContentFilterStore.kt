@@ -42,7 +42,7 @@ data class ContentFilterState(
 )
 
 class ContentFilterStore private constructor(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("content-filters", Context.MODE_PRIVATE)
+    private val prefs = app.chan24.android.data.SecurePrefs.open(context.applicationContext, "content-filters")
     private val mutableState = MutableStateFlow(readState())
     val state = mutableState.asStateFlow()
 
