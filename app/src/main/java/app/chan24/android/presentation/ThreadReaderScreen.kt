@@ -754,7 +754,6 @@ fun ThreadReaderScreen(
             FastScrollThumb(listState, visiblePosts.size, label = { index ->
                 visiblePosts.getOrNull(index)?.let { if (it.isOriginalPost) "OP" else "№${it.number}" } ?: ""
             })
-            FastScrollArrows(listState, modifier = Modifier.padding(end = 44.dp, bottom = 76.dp))
             }
             }
         }
