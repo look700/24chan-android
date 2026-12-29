@@ -406,12 +406,12 @@ private fun TwoChanPostingDialog(
                         }
                         captchaStep?.image?.let { bytes ->
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                CaptchaBitmap(bytes, 1440, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(max = 320.dp))
+                                CaptchaBitmap(bytes, 2048, Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = 420.dp))
                             }
                         }
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(4),
-                            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(max = 272.dp),
+                            columns = GridCells.Adaptive(minSize = 96.dp),
+                            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = 320.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -429,8 +429,8 @@ private fun TwoChanPostingDialog(
                                             message = e.localizedMessage ?: "Не удалось проверить CAPTCHA."
                                         } finally { busy=false }
                                     }
-                                },enabled=!busy, modifier = Modifier.size(68.dp)) {
-                                    CaptchaBitmap(bytes, 192, Modifier.size(52.dp))
+                                },enabled=!busy, modifier = Modifier.size(88.dp)) {
+                                    CaptchaBitmap(bytes, 384, Modifier.size(72.dp))
                                 }
                             }
                         }
