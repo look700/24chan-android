@@ -548,8 +548,24 @@ private fun StaticImagePage(
                             } else {
                                 // iOS: double-tap zooms to 3x around the tapped point.
                                 scale = 3f
-                                offsetX = (viewportSize.width / 2f - tap.x) * (scale - 1f)
-                                offsetY = (viewportSize.height / 2f - tap.y) * (scale - 1f)
+                                val image = bitmap
+                                if (image != null && viewportSize != IntSize.Zero) {
+                                    val fitScale = minOf(
+                                        viewportSize.width / image.width.toFloat(),
+                                        viewportSize.height / image.height.toFloat()
+                                    )
+                                    val maxX = ((image.width * fitScale * scale - viewportSize.width) / 2f)
+                                        .coerceAtLeast(0f)
+                                    val maxY = ((image.height * fitScale * scale - viewportSize.height) / 2f)
+                                        .coerceAtLeast(0f)
+                                    offsetX = ((viewportSize.width / 2f - tap.x) * (scale - 1f))
+                                        .coerceIn(-maxX, maxX)
+                                    offsetY = ((viewportSize.height / 2f - tap.y) * (scale - 1f))
+                                        .coerceIn(-maxY, maxY)
+                                } else {
+                                    offsetX = 0f
+                                    offsetY = 0f
+                                }
                             }
                             onZoomChanged(scale > 1.02f)
                         })
