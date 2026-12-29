@@ -244,14 +244,21 @@ fun ThreadReaderScreen(
                     }
                 }
                 val currentPosts = viewModel.state.value.posts.associateBy { it.number }
-                var applied = 0
-                translatedEntries.forEach { (number, entry) ->
+                // Publish the completed translation cache as one snapshot. Updating a
+                // SnapshotStateMap once per post can trigger hundreds of intermediate
+                // recompositions on long threads, even though the UI only needs the
+                // final translated state.
+                val applicableEntries = translatedEntries.filter { (number, entry) ->
                     val current = currentPosts[number]
-                    if (current != null && current.html == entry.sourceHtml && current.plainText == entry.sourcePlainText) {
+                    current != null && current.html == entry.sourceHtml &&
+                        current.plainText == entry.sourcePlainText
+                }
+                androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                    applicableEntries.forEach { (number, entry) ->
                         translatedPosts[number] = entry
-                        applied++
                     }
                 }
+                val applied = applicableEntries.size
                 if (applied > 0) {
                     showTranslation = true
                     translationNotice = "Перевод готов. Обработано постов: " + applied + "."
