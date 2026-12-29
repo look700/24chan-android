@@ -1,6 +1,8 @@
 package app.chan24.android.presentation
 
 import android.graphics.Bitmap
+import android.media.MediaDataSource
+import android.media.MediaMetadataRetriever
 import android.media.ThumbnailUtils
 import android.os.Build
 import android.provider.MediaStore
@@ -33,6 +35,57 @@ internal fun isVideoMedia(kind: MediaKind, extension: String): Boolean =
 
 /** Uses Android's thumbnail path instead of decoding a full-resolution video frame. */
 internal object VideoPosterFactory {
+    /**
+     * Decodes a poster directly from downloaded bytes. This deliberately avoids a
+     * temporary file so previews still work when persistent media caching is disabled.
+     */
+    fun create(bytes: ByteArray, maxDimension: Int): Bitmap? {
+        if (bytes.isEmpty() || maxDimension <= 0 || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
+        val retriever = MediaMetadataRetriever()
+        val frame = try {
+            retriever.setDataSource(object : MediaDataSource() {
+                override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+                    if (position >= bytes.size) return -1
+                    val count = minOf(size, bytes.size - position.toInt())
+                    bytes.copyInto(buffer, offset, position.toInt(), position.toInt() + count)
+                    return count
+                }
+
+                override fun getSize(): Long = bytes.size.toLong()
+
+                override fun close() = Unit
+            })
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                retriever.getScaledFrameAtTime(
+                    -1L,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    maxDimension,
+                    maxDimension
+                )
+            } else {
+                retriever.getFrameAtTime(-1L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?.let { scaleToFit(it, maxDimension) }
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        } ?: return null
+        return scaleToFit(frame, maxDimension)
+    }
+
+    private fun scaleToFit(frame: Bitmap, maxDimension: Int): Bitmap {
+        val largest = maxOf(frame.width, frame.height)
+        if (largest <= maxDimension) return frame
+        val scale = maxDimension.toFloat() / largest
+        return Bitmap.createScaledBitmap(
+            frame,
+            (frame.width * scale).toInt().coerceAtLeast(1),
+            (frame.height * scale).toInt().coerceAtLeast(1),
+            true
+        ).also { if (it !== frame) frame.recycle() }
+    }
+
     @Suppress("DEPRECATION")
     fun create(file: File, maxDimension: Int): Bitmap? {
         if (!file.isFile || maxDimension <= 0) return null
@@ -49,14 +102,6 @@ internal object VideoPosterFactory {
             null
         } ?: return null
 
-        val largest = maxOf(frame.width, frame.height)
-        if (largest <= maxDimension) return frame
-        val scale = maxDimension.toFloat() / largest
-        return Bitmap.createScaledBitmap(
-            frame,
-            (frame.width * scale).toInt().coerceAtLeast(1),
-            (frame.height * scale).toInt().coerceAtLeast(1),
-            true
-        ).also { if (it !== frame) frame.recycle() }
+        return scaleToFit(frame, maxDimension)
     }
 }
