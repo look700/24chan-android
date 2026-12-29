@@ -444,12 +444,12 @@ private fun StaticImagePage(
     onZoomChanged: (Boolean) -> Unit
 ) {
     var retry by remember(item.file.path) { mutableIntStateOf(0) }
-    var bitmap by remember(item.file.path) { mutableStateOf<Bitmap?>(null) }
-    var loading by remember(item.file.path) { mutableStateOf(true) }
-    var failed by remember(item.file.path) { mutableStateOf(false) }
+    var bitmap by remember(item.file.path, item.localFilePath) { mutableStateOf<Bitmap?>(null) }
+    var loading by remember(item.file.path, item.localFilePath) { mutableStateOf(true) }
+    var failed by remember(item.file.path, item.localFilePath) { mutableStateOf(false) }
 
     val shouldLoad = active || allowPrefetch
-    LaunchedEffect(boardId, item.file.path, retry, shouldLoad) {
+    LaunchedEffect(boardId, item.file.path, item.localFilePath, retry, shouldLoad) {
         if (!shouldLoad) {
             bitmap = null
             failed = false
@@ -589,10 +589,10 @@ private fun StaticImagePage(
 @Composable
 private fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository: MediaRepository, active: Boolean) {
     var retry by remember(item.file.path) { mutableIntStateOf(0) }
-    var bytes by remember(item.file.path) { mutableStateOf<ByteArray?>(null) }
+    var bytes by remember(item.file.path, item.localFilePath) { mutableStateOf<ByteArray?>(null) }
     var loading by remember(item.file.path) { mutableStateOf(true) }
     var failed by remember(item.file.path) { mutableStateOf(false) }
-    LaunchedEffect(boardId, item.file.path, retry, active) {
+    LaunchedEffect(boardId, item.file.path, item.localFilePath, retry, active) {
         if (!active) {
             bytes = null
             loading = false
