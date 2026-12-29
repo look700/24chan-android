@@ -90,6 +90,11 @@ private data class TranslatedPostHtml(
     val translatedHtml: String
 )
 
+private data class FreshPostSummary(
+    val count: Int,
+    val firstPostNumber: Int?
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.media3.common.util.UnstableApi
 @Composable
@@ -136,6 +141,9 @@ fun ThreadReaderScreen(
     val clipboard = LocalClipboardManager.current
     val metrics = LocalReaderMetrics.current
     val threadSpacing = maxOf(4, metrics.threadPostSpacing + when (readingDensity) { 0 -> -3; 2 -> 4; else -> 0 })
+    val threadTitle = remember(state.posts, state.threadNumber) {
+        threadTitle
+    }
     val archiveJob = archiveJobs.firstOrNull { it.boardId == state.boardId && it.threadNumber == state.threadNumber }
     val topBarScrollBehavior = if (hideTopBar) TopAppBarDefaults.enterAlwaysScrollBehavior() else null
     val archivePreparing = offlineDownloadManager.isPreparing(state.boardId, state.threadNumber)
@@ -189,9 +197,13 @@ fun ThreadReaderScreen(
     var showTranslation by rememberSaveable(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var translatingThread by remember(state.boardId, state.threadNumber) { mutableStateOf(false) }
     var translationNotice by remember(state.boardId, state.threadNumber) { mutableStateOf<String?>(null) }
-    val hasUntranslatedPosts = state.posts.any { post ->
-        val cached = translatedPosts[post.number]
-        cached == null || cached.sourceHtml != post.html || cached.sourcePlainText != post.plainText
+    // The post list and translation-cache size change only when the answer can change.
+    // Avoid rescanning every post during unrelated UI recompositions.
+    val hasUntranslatedPosts = remember(state.posts, translatedPosts.size) {
+        state.posts.any { post ->
+            val cached = translatedPosts[post.number]
+            cached == null || cached.sourceHtml != post.html || cached.sourcePlainText != post.plainText
+        }
     }
 
     fun toggleThreadTranslation() {
@@ -462,7 +474,7 @@ fun ThreadReaderScreen(
                     TextButton(onClick = { readerMenuExpanded = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
                         Column {
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Text(state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(threadTitle, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, contentDescription = null)
                             }
                             Text(if (query.isBlank()) "${state.posts.size} постов" else "Найдено: ${visiblePosts.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -493,7 +505,7 @@ fun ThreadReaderScreen(
                             )
                         }
                         ModernDropdownMenuItem(text = { Text(if (bookmarked) "Убрать из закладок" else "Добавить в закладки") }, onClick = {
-                            libraryStore.toggleBookmark(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}")
+                            libraryStore.toggleBookmark(state.boardId, state.threadNumber, threadTitle)
                             readerMenuExpanded = false
                         })
                         ModernDropdownMenuItem(text = { Text("Добавить в подборку") }, onClick = {
@@ -512,7 +524,7 @@ fun ThreadReaderScreen(
                         HorizontalDivider()
                         ModernDropdownMenuItem(text = { Text(when { archivePreparing -> "Подготовка офлайн-копии…"; archiveJob?.error != null -> "Повторить загрузку"; archiveJob != null -> "Офлайн-копия загружается…"; offlineDownloadManager.isArchived(state.boardId, state.threadNumber) -> "Обновить офлайн-копию"; else -> "Скачать тред" }) }, enabled = !archivePreparing && (archiveJob == null || archiveJob.error != null), onClick = {
                             if (archiveJob?.error != null) offlineDownloadManager.retry(archiveJob.id)
-                            else offlineDownloadManager.request(state.boardId, state.threadNumber, state.posts.firstOrNull()?.subject ?: "Тред №${state.threadNumber}")
+                            else offlineDownloadManager.request(state.boardId, state.threadNumber, threadTitle)
                             readerMenuExpanded = false
                         })
                         ModernDropdownMenuItem(text = { Text(if (bulkSaveInProgress) "Сохраняю медиа…" else "Сохранить медиа в приложении") }, enabled = mediaItems.isNotEmpty() && !bulkSaveInProgress, onClick = {
@@ -523,7 +535,7 @@ fun ThreadReaderScreen(
                                 var saved = 0
                                 var existing = 0
                                 var failed = 0
-                                val title = state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}"
+                                val title = threadTitle
                                 state.posts.forEach { post ->
                                     post.files.forEach { file ->
                                         runCatching { savedMediaStore.save(state.boardId, state.threadNumber, title, post.number, file, mediaRepository) }
@@ -688,7 +700,7 @@ fun ThreadReaderScreen(
                                 runCatching {
                                     savedMediaStore.save(
                                         state.boardId, state.threadNumber,
-                                        state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}",
+                                        threadTitle,
                                         postNumber, file, mediaRepository
                                     )
                                 }
@@ -699,15 +711,25 @@ fun ThreadReaderScreen(
                 }
             }
             val freshPosts by produceState(
-                initialValue = emptyList<ThreadPost>(),
+                initialValue = FreshPostSummary(0, null),
                 state.posts,
                 readAtOpen
             ) {
                 value = withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    if (readAtOpen > 0) state.posts.filter { it.number > readAtOpen } else emptyList()
+                    var count = 0
+                    var firstPostNumber: Int? = null
+                    if (readAtOpen > 0) {
+                        state.posts.forEach { post ->
+                            if (post.number > readAtOpen) {
+                                count++
+                                if (firstPostNumber == null) firstPostNumber = post.number
+                            }
+                        }
+                    }
+                    FreshPostSummary(count, firstPostNumber)
                 }
             }
-            val firstNew = freshPosts.firstOrNull()?.number
+            val firstNew = freshPosts.firstPostNumber
             if (firstNew != null && seenMax < firstNew) {
                 Surface(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = 16.dp)
@@ -723,7 +745,7 @@ fun ThreadReaderScreen(
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(androidx.compose.material.icons.Icons.Filled.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("${freshPosts.size} новых", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text("${freshPosts.count} новых", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -751,7 +773,7 @@ fun ThreadReaderScreen(
                                         collection.id,
                                         state.boardId,
                                         state.threadNumber,
-                                        state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}"
+                                        threadTitle
                                     )
                                     showCollectionPicker = false
                                 }, modifier = Modifier.fillMaxWidth()) { Text(collection.name) }
@@ -784,7 +806,7 @@ fun ThreadReaderScreen(
                             id,
                             state.boardId,
                             state.threadNumber,
-                            state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}"
+                            threadTitle
                         )
                         showCreateCollection = false
                     } else collectionError = "Введите уникальное непустое название (до 40 символов)."
@@ -909,7 +931,7 @@ fun ThreadReaderScreen(
                                             runCatching {
                                                 savedMediaStore.save(
                                                     state.boardId, state.threadNumber,
-                                                    state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}",
+                                                    threadTitle,
                                                     postNumber, file, mediaRepository
                                                 )
                                             }
@@ -929,7 +951,7 @@ fun ThreadReaderScreen(
             mediaItems = mediaItems,
             boardId = state.boardId,
             threadNumber = state.threadNumber,
-            threadTitle = state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}",
+            threadTitle = threadTitle,
             expanded = expandGallery && !disableMedia,
             repository = mediaRepository,
             savedMediaStore = savedMediaStore,
@@ -945,7 +967,7 @@ fun ThreadReaderScreen(
             repository = mediaRepository,
             savedMediaStore = savedMediaStore,
             threadNumber = state.threadNumber,
-            threadTitle = state.posts.firstOrNull()?.subject?.takeIf { it.isNotBlank() } ?: "Тред №${state.threadNumber}",
+            threadTitle = threadTitle,
             allowSave = !paranoia,
             allowPrefetch = !paranoia,
             onDismiss = { viewerIndex = -1 },
