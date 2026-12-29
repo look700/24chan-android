@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="favorites" android:enabled="true" android:shortcutShortLabel="@string/shortcut_favorites">
+        <intent android:action="android.intent.action.VIEW" android:data="chan24://tab/favorites"
+            android:targetPackage="app.chan24.android" android:targetClass="app.chan24.android.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="bookmarks" android:enabled="true" android:shortcutShortLabel="@string/shortcut_bookmarks">
+        <intent android:action="android.intent.action.VIEW" android:data="chan24://tab/bookmarks"
+            android:targetPackage="app.chan24.android" android:targetClass="app.chan24.android.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="media" android:enabled="true" android:shortcutShortLabel="@string/shortcut_media">
+        <intent android:action="android.intent.action.VIEW" android:data="chan24://tab/media"
+            android:targetPackage="app.chan24.android" android:targetClass="app.chan24.android.MainActivity" />
+    </shortcut>
+</shortcuts>

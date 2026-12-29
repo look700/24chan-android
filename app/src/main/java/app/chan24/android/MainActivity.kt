@@ -42,6 +42,29 @@ private const val MAX_RETAINED_SCREEN_STATES = 12
 class MainActivity : FragmentActivity() {
     private val appPrefs by lazy { getSharedPreferences("app-settings", MODE_PRIVATE) }
     private var locked by mutableStateOf(false)
+    private var incomingTarget by mutableStateOf<app.chan24.android.domain.IncomingTarget?>(null)
+
+    private fun handleIncomingIntent(intent: android.content.Intent?) {
+        intent ?: return
+        val target = when (intent.action) {
+            android.content.Intent.ACTION_VIEW -> intent.data?.let {
+                app.chan24.android.domain.IncomingLink.parse(it.scheme, it.host, it.path, it.fragment)
+            }
+            android.content.Intent.ACTION_SEND ->
+                app.chan24.android.domain.IncomingLink.parseSharedText(intent.getStringExtra(android.content.Intent.EXTRA_TEXT))
+            else -> null
+        }
+        if (target != null) incomingTarget = target
+        // Consumed: a rotation or process restore must not reopen it.
+        intent.action = null
+        intent.data = null
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
     private var unlocking = false
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "privacyBlur" || key == "hideOnCapture") applyPrivacyShield()
@@ -184,6 +207,7 @@ class MainActivity : FragmentActivity() {
         httpClient.setSlowConnection(
             getSharedPreferences("app-settings", MODE_PRIVATE).getBoolean("slowConnection", false)
         )
+        if (savedInstanceState == null) handleIncomingIntent(intent)
         setContent {
             val navigationState by navigationStore.state.collectAsStateWithLifecycle()
             val visibleTabs = navigationState.visibleTabs
@@ -283,6 +307,26 @@ class MainActivity : FragmentActivity() {
                 settingsCategory = null
                 showThreadCollections = false
                 returnToCollectionsAfterReader = false
+            }
+
+            val pendingIncoming = incomingTarget
+            LaunchedEffect(pendingIncoming) {
+                when (pendingIncoming) {
+                    is app.chan24.android.domain.IncomingTarget.Thread -> {
+                        incomingTarget = null
+                        openLibraryThread(pendingIncoming.boardId, pendingIncoming.number, "Тред ${pendingIncoming.number}")
+                        pendingTargetPost = pendingIncoming.post
+                    }
+                    is app.chan24.android.domain.IncomingTarget.Tab -> {
+                        incomingTarget = null
+                        settingsCategory = null
+                        showThreadCollections = false
+                        selectedBoard = null
+                        selectedThread = 0
+                        if (pendingIncoming.tab in visibleTabs) selectedTab = pendingIncoming.tab
+                    }
+                    null -> Unit
+                }
             }
 
             val openMyPost: (String, Int, Int, String) -> Unit = { boardId, number, targetPost, title ->

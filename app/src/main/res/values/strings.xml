@@ -1,2 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app_name">24chan</string></resources>
+<resources>
+    <string name="app_name">24chan</string>
+    <string name="shortcut_favorites">Избранное</string>
+    <string name="shortcut_bookmarks">Треды</string>
+    <string name="shortcut_media">Медиа</string>
+</resources>
