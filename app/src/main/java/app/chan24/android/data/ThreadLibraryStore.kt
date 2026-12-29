@@ -221,12 +221,14 @@ class ThreadLibraryStore(context: Context) {
                 delay(120)
                 while (persistenceRequests.tryReceive().isSuccess) delay(120)
                 val generation = synchronized(lock) { reloadGeneration }
+                // Drain both queues atomically. Taking a snapshot and clearing in
+                // separate critical sections can erase a scroll/read update that arrives
+                // between them, leaving the newest position unpersisted.
                 val pending = synchronized(pendingLock) {
-                    pendingReadProgress.toMap() to pendingScrollPositions.toMap()
-                }
-                synchronized(pendingLock) {
-                    pendingReadProgress.clear()
-                    pendingScrollPositions.clear()
+                    (pendingReadProgress.toMap() to pendingScrollPositions.toMap()).also {
+                        pendingReadProgress.clear()
+                        pendingScrollPositions.clear()
+                    }
                 }
                 if (paranoia()) continue
                 val snapshot = synchronized(lock) {
