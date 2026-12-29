@@ -592,5 +592,3 @@ internal fun TwoChanPostingDialog(
         )
     }
 }
-
-}
