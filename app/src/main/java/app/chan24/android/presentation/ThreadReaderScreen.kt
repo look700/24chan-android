@@ -483,6 +483,11 @@ fun ThreadReaderScreen(
                     }
                     ModernDropdownMenu(expanded = readerMenuExpanded, onDismissRequest = { readerMenuExpanded = false }) {
                         ModernDropdownMenuItem(text = { Text("Информация о треде") }, onClick = { infoDialogVisible = true; readerMenuExpanded = false })
+                        ModernDropdownMenuItem(text = { Text(when { archivePreparing -> "Подготовка офлайн-копии…"; archiveJob?.error != null -> "Повторить загрузку"; archiveJob != null -> "Офлайн-копия загружается…"; offlineDownloadManager.isArchived(state.boardId, state.threadNumber) -> "Обновить офлайн-копию"; else -> "Скачать тред" }) }, enabled = !archivePreparing && (archiveJob == null || archiveJob.error != null), onClick = {
+                            if (archiveJob?.error != null) offlineDownloadManager.retry(archiveJob.id)
+                            else offlineDownloadManager.request(state.boardId, state.threadNumber, threadTitle)
+                            readerMenuExpanded = false
+                        })
                         ModernDropdownMenuItem(text = { Text("Галерея (${mediaItems.size})") }, enabled = mediaItems.isNotEmpty(), onClick = { galleryVisible = true; readerMenuExpanded = false })
                         ModernDropdownMenuItem(text = { Text(if (mediaOnly) "Показать весь тред" else "Только медиа") }, onClick = { mediaOnly = !mediaOnly; readerMenuExpanded = false })
                         ModernDropdownMenuItem(text = { Text(if (hideMediaInFeed) "Показывать медиа при чтении" else "Скрывать медиа при чтении") }, onClick = {
@@ -523,11 +528,6 @@ fun ThreadReaderScreen(
                         ModernDropdownMenuItem(text = { Text("В начало") }, onClick = { if (state.posts.isNotEmpty()) scope.launch { listState.animateScrollToItem(0) }; readerMenuExpanded = false })
                         ModernDropdownMenuItem(text = { Text("К последнему посту") }, onClick = { if (visiblePosts.isNotEmpty()) scope.launch { listState.animateScrollToItem(visiblePosts.lastIndex) }; readerMenuExpanded = false })
                         HorizontalDivider()
-                        ModernDropdownMenuItem(text = { Text(when { archivePreparing -> "Подготовка офлайн-копии…"; archiveJob?.error != null -> "Повторить загрузку"; archiveJob != null -> "Офлайн-копия загружается…"; offlineDownloadManager.isArchived(state.boardId, state.threadNumber) -> "Обновить офлайн-копию"; else -> "Скачать тред" }) }, enabled = !archivePreparing && (archiveJob == null || archiveJob.error != null), onClick = {
-                            if (archiveJob?.error != null) offlineDownloadManager.retry(archiveJob.id)
-                            else offlineDownloadManager.request(state.boardId, state.threadNumber, threadTitle)
-                            readerMenuExpanded = false
-                        })
                         ModernDropdownMenuItem(text = { Text(if (bulkSaveInProgress) "Сохраняю медиа…" else "Сохранить медиа в приложении") }, enabled = mediaItems.isNotEmpty() && !bulkSaveInProgress, onClick = {
                             readerMenuExpanded = false
                             bulkSaveInProgress = true

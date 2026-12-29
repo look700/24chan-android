@@ -162,6 +162,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         modifier = if (catalogScrollBehavior != null) {
             Modifier.nestedScroll(catalogScrollBehavior.nestedScrollConnection)
         } else Modifier,
@@ -312,7 +313,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             top = if (catalogStatusMessage != null) 42.dp else 0.dp,
-                            bottom = 24.dp
+                            bottom = 8.dp
                         )
                     ) {
                         items(threads, key = { it.id }) { thread ->
@@ -475,7 +476,6 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                             }
                         }
                     }
-                    if (catalogGrid) FastScrollArrows(catalogGridState) else FastScrollArrows(catalogListState)
                     catalogStatusMessage?.let { message ->
                         Surface(
                             modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
