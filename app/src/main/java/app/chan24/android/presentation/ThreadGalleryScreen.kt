@@ -436,23 +436,37 @@ private fun GalleryThumbnail(
                             VideoPosterFactory.create(bytes, 720)
                         }
                     }
+                } else if (isVideo) {
+                    val thumbnailBytes = try {
+                        repository.loadThumbnail(boardId, path)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val decodedThumbnail = thumbnailBytes?.let { bytes ->
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
+                        val sample = if (maxDimension > 1440) (maxDimension / 1440).coerceAtLeast(1) else 1
+                        BitmapFactory.decodeByteArray(
+                            bytes, 0, bytes.size,
+                            BitmapFactory.Options().apply { inSampleSize = sample }
+                        )
+                    }
+                    decodedThumbnail ?: repository.loadOriginal(boardId, file.path).let { original ->
+                        VideoPosterFactory.create(original, 720)
+                    }
                 } else {
                     val bytes = repository.loadThumbnail(boardId, path)
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                     val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
                     val sample = if (maxDimension > 1440) (maxDimension / 1440).coerceAtLeast(1) else 1
-                    val decoded = BitmapFactory.decodeByteArray(
+                    BitmapFactory.decodeByteArray(
                         bytes, 0, bytes.size,
                         BitmapFactory.Options().apply { inSampleSize = sample }
                     )
-                    if (isVideo && decoded == null) {
-                        repository.loadOriginal(boardId, file.path).let { original ->
-                            VideoPosterFactory.create(original, 720)
-                        }
-                    } else {
-                        decoded
-                    }
                 }
                 bitmap?.also { MediaPreviewBitmapCache.put(cacheKey, it) }?.asImageBitmap()
             } catch (cancelled: CancellationException) {
