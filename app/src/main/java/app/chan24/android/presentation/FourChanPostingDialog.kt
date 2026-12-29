@@ -262,3 +262,4 @@ internal fun FourChanPostingDialog(board:String,thread:Int,initialText:String,on
             }
         }
     }
+}
