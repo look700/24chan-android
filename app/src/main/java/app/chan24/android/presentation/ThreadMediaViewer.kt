@@ -478,6 +478,14 @@ private fun StaticImagePage(
     var offsetX by remember(boardId, item.file.path) { mutableFloatStateOf(0f) }
     var offsetY by remember(boardId, item.file.path) { mutableFloatStateOf(0f) }
     var viewportSize by remember(boardId, item.file.path) { mutableStateOf(IntSize.Zero) }
+
+    // A page can remain composed while the pager moves away and back. Re-sync the
+    // parent gesture lock when it becomes active again, otherwise a retained zoom
+    // state can coexist with an enabled pager and the swipe-to-dismiss gesture.
+    LaunchedEffect(active) {
+        if (active) onZoomChanged(scale > 1.02f)
+    }
+
     val transformState = rememberTransformableState { zoom, pan, _ ->
         val nextScale = (scale * zoom).coerceIn(1f, 6f)
         scale = nextScale
