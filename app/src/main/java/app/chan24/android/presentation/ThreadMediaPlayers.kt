@@ -125,7 +125,9 @@ internal fun Media3PlayerPage(
     var muteOverride by remember(item.file.path) { mutableStateOf(false) }
     var speedMenu by remember(item.file.path) { mutableStateOf(false) }
     var controlsVisible by remember(item.file.path) { mutableStateOf(true) }
-    val effectiveMuted = (item.file.kind != MediaKind.AUDIO && muteByDefault && !muteOverride) || muted
+    val videoLike = MediaGalleryFilterPolicy.isVideoLike(item.file.kind, item.file.extension)
+    val audioLike = MediaGalleryFilterPolicy.isAudioLike(item.file.kind, item.file.extension)
+    val effectiveMuted = (videoLike && muteByDefault && !muteOverride) || muted
     val uri = remember(boardId, item.file.path, item.localFilePath, repository) {
         item.localFilePath?.let { path ->
             File(path).takeIf { it.isFile }?.let(Uri::fromFile)
@@ -210,7 +212,7 @@ internal fun Media3PlayerPage(
             onDispose {
                 if (!settings.getBoolean("paranoia", false) &&
                     !settings.getBoolean("paranoia_cleanup_pending", false) &&
-                    item.file.kind != MediaKind.AUDIO) {
+                    videoLike) {
                     val duration = exoPlayer.duration
                     val position = exoPlayer.currentPosition
                     if (duration >= 60_000L && position > 3_000L && position < duration - 5_000L) {
@@ -331,7 +333,7 @@ internal fun Media3PlayerPage(
                 }
             )
 
-            if (item.file.kind == MediaKind.AUDIO) {
+            if (audioLike) {
                 Text(
                     "♫",
                     modifier = Modifier.align(Alignment.Center),
