@@ -232,7 +232,7 @@ internal fun FourChanPostingDialog(board:String,thread:Int,initialText:String,on
                                 context.grantUriPermission(context.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 pendingSavedMediaUri = uri
                                 val view = webView ?: throw IllegalStateException("Форма публикации ещё не готова.")
-                                view.evaluateJavascript('(function(){var input=document.querySelector("input[type=file]");if(input){input.click();return true;}return false;})()') { result ->
+                                view.evaluateJavascript("""(function(){var input=document.querySelector("input[type=file]");if(input){input.click();return true;}return false;})()""") { result ->
                                     if (result != "true") {
                                         pendingSavedMediaUri = null
                                         error = "Не удалось открыть поле вложения на 4chan. Сначала нажмите кнопку добавления файла в форме."
