@@ -61,6 +61,20 @@ class ThreadParserTest {
         assertEquals(listOf(4), ThreadParser.parseTwoChan(payload).map { it.number })
     }
 
+
+    @Test fun parsesIncrementalTwoChanPostsWithoutRequiringNonEmptyDelta() {
+        val delta = """{"result":1,"posts":[{"num":10,"comment":"edited"},{"num":12,"comment":"new"}]}"""
+        val posts = ThreadParser.parseTwoChanDelta(delta)
+        assertEquals(listOf(10, 12), posts.map { it.number })
+        assertEquals("edited", posts.first().plainText)
+        assertTrue(ThreadParser.parseTwoChanDelta("""{"result":1,"posts":[]}""").isEmpty())
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsFailedIncrementalTwoChanParserResult() {
+        ThreadParser.parseTwoChanDelta("""{"result":0,"posts":[]}""")
+    }
+
     @Test fun mergesTwoChanIncrementalPostsByNumberAndRefreshesBoundaryPost() {
         val existing = """{"threads":[{"posts":[{"num":10,"comment":"old"},{"num":11,"comment":"keep"}]}]}"""
         val delta = """{"result":1,"posts":[{"num":10,"comment":"updated"},{"num":12,"comment":"new"}]}"""

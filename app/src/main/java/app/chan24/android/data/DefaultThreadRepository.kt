@@ -50,8 +50,11 @@ class DefaultThreadRepository(context: Context, private val remote: ThreadRemote
                     val lastNumber = cachedPosts.lastOrNull()?.number
                         ?: throw IllegalStateException("В кэше 2ch отсутствуют посты")
                     val delta = remote.fetchTwoChanDelta(boardId, threadNumber, lastNumber)
+                    val deltaPosts = withContext(Dispatchers.Default) { ThreadParser.parseTwoChanDelta(delta) }
                     val mergedRaw = withContext(Dispatchers.Default) { remote.mergeTwoChan(cached.rawPayload, delta) }
-                    val posts = parse(boardId, mergedRaw)
+                    val posts = withContext(Dispatchers.Default) {
+                        mergeTwoChanPosts(cachedPosts, deltaPosts)
+                    }
                     cache.write(boardId, threadNumber, mergedRaw)
                     return@withLock ThreadSnapshot(boardId, threadNumber, posts, lastFull)
                 } catch (cancelled: CancellationException) {
@@ -71,6 +74,18 @@ class DefaultThreadRepository(context: Context, private val remote: ThreadRemote
             cache.write(boardId, threadNumber, raw, fullRefreshAt = now)
             ThreadSnapshot(boardId, threadNumber, posts, now)
         }
+
+
+    /** Applies a 2ch delta without reparsing every previously cached post. */
+    private fun mergeTwoChanPosts(
+        existing: List<app.chan24.android.domain.ThreadPost>,
+        delta: List<app.chan24.android.domain.ThreadPost>
+    ): List<app.chan24.android.domain.ThreadPost> {
+        if (delta.isEmpty()) return existing
+        val merged = existing.associateByTo(sortedMapOf()) { it.number }
+        delta.forEach { merged[it.number] = it }
+        return merged.values.toList()
+    }
 
     /** JSON decoding and domain mapping can be substantial for large threads. */
     private suspend fun parse(boardId: String, raw: String) = withContext(Dispatchers.Default) {

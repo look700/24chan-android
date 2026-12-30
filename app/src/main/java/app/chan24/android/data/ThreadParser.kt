@@ -38,14 +38,30 @@ internal object ThreadParser {
             is JsonArray -> root
             else -> null
         } ?: throw IllegalArgumentException("Неизвестный формат ответа 2ch")
-        return items.mapNotNull { element ->
+        return parseTwoChanItems(items, allowEmpty = false)
+    }
+
+    /** Parses only the posts returned by the incremental endpoint; an empty delta is valid. */
+    fun parseTwoChanDelta(payload: String): List<ThreadPost> {
+        val root = json.parseToJsonElement(payload) as? JsonObject
+            ?: throw IllegalArgumentException("Некорректный ответ обновления 2ch")
+        require(root["result"]?.jsonPrimitive?.content?.toIntOrNull() == 1) {
+            "Инкрементальный API 2ch вернул неуспешный результат"
+        }
+        val items = root["posts"] as? JsonArray
+            ?: throw IllegalArgumentException("В ответе обновления 2ch отсутствуют посты")
+        return parseTwoChanItems(items, allowEmpty = true)
+    }
+
+    private fun parseTwoChanItems(items: JsonArray, allowEmpty: Boolean): List<ThreadPost> {
+        val posts = items.mapNotNull { element ->
             val item = element as? JsonObject ?: return@mapNotNull null
             val number = item.int("num")
             if (number <= 0) return@mapNotNull null
             parseCommon(item, number, isOp = item.int("op") == 1)
-        }.distinctBy(ThreadPost::number).sortedBy(ThreadPost::number).also {
-            if (it.isEmpty()) throw IllegalStateException("Сервер 2ch не вернул посты")
-        }
+        }.distinctBy(ThreadPost::number).sortedBy(ThreadPost::number)
+        if (!allowEmpty && posts.isEmpty()) throw IllegalStateException("Сервер 2ch не вернул посты")
+        return posts
     }
 
     fun parseFourChan(payload: String, boardId: String): List<ThreadPost> {
