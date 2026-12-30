@@ -50,7 +50,7 @@ internal object PostTranslator {
             }
             result.putAll(translated)
         }
-        result
+        return result
     }
 
     private suspend fun translateChunk(text: String): String {
