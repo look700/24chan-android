@@ -93,20 +93,25 @@ class ThreadReaderViewModel(
             val previous = mutableState.value
             mutableState.value = previous.copy(isLoading = true, errorMessage = null, notice = null)
             try {
-                if (previous.posts.isEmpty()) {
-                    val cached = repository.cachedThread(boardId, threadNumber)
-                    val archived = if (cached == null) archiveStore?.readThread(boardId, threadNumber) else null
-                    if (request != generation) return@launch
-                    val available = cached ?: archived
-                    if (available != null) {
-                        myPostsStore?.recordReplies(boardId, threadNumber, available.posts)
-                        mutableState.value = mutableState.value.copy(
-                            posts = available.posts, isShowingCache = true,
-                            notice = if (archived != null) "Офлайн-архив · сохранённая копия" else null
-                        )
+                val loaded = repository.loadThread(
+                    boardId, threadNumber, forceFull
+                ) { cached ->
+                    if (previous.posts.isEmpty() && request == generation) {
+                        // The repository has already parsed this cache payload and will reuse
+                        // the same parsed posts for conditional/delta synchronization.
+                        val archived = if (cached == null) archiveStore?.readThread(boardId, threadNumber) else null
+                        if (request == generation) {
+                            val available = cached ?: archived
+                            if (available != null) {
+                                myPostsStore?.recordReplies(boardId, threadNumber, available.posts)
+                                mutableState.value = mutableState.value.copy(
+                                    posts = available.posts, isShowingCache = true,
+                                    notice = if (archived != null) "Офлайн-архив · сохранённая копия" else null
+                                )
+                            }
+                        }
                     }
                 }
-                val loaded = repository.loadThread(boardId, threadNumber, forceFull)
                 if (request != generation) return@launch
                 // Reuse unchanged post instances so Compose can skip unchanged PostCards
                 // on periodic refreshes of large threads. The server snapshot still defines

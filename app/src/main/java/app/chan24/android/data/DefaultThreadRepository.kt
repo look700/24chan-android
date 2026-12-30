@@ -24,13 +24,25 @@ class DefaultThreadRepository(context: Context, private val remote: ThreadRemote
             ThreadSnapshot(boardId, threadNumber, posts, cached.lastFullRefreshAt)
         }
 
-    override suspend fun loadThread(boardId: String, threadNumber: Int, forceFullRefresh: Boolean): ThreadSnapshot =
-        locks.withLock("$boardId/$threadNumber") {
-            val now = System.currentTimeMillis()
-            val cached = cache.read(boardId, threadNumber)
-            val cachedPosts = cached?.let { parseCachedOrNull(boardId, it.rawPayload) }
-            if (cached != null && cachedPosts == null) cache.invalidate(boardId, threadNumber)
-            if (boardId.startsWith("4:")) {
+    override suspend fun loadThread(
+        boardId: String,
+        threadNumber: Int,
+        forceFullRefresh: Boolean,
+        onCachedSnapshot: suspend (ThreadSnapshot?) -> Unit
+    ): ThreadSnapshot = locks.withLock("$boardId/$threadNumber") {
+        val now = System.currentTimeMillis()
+        val cached = cache.read(boardId, threadNumber)
+        val cachedPosts = cached?.let { parseCachedOrNull(boardId, it.rawPayload) }
+        if (cached != null && cachedPosts == null) cache.invalidate(boardId, threadNumber)
+
+        // Publish this exact parsed cache snapshot to the reader before network I/O.
+        // The same parsed posts are then reused below for 304/delta handling.
+        val cachedSnapshot = cachedPosts?.let {
+            ThreadSnapshot(boardId, threadNumber, it, cached.lastFullRefreshAt)
+        }
+        onCachedSnapshot(cachedSnapshot)
+
+        if (boardId.startsWith("4:")) {
                 val validator = if (cachedPosts != null && !forceFullRefresh) cached?.lastModified else null
                 val response = remote.fetch(boardId, threadNumber, validator)
                 if (response.notModified) {
