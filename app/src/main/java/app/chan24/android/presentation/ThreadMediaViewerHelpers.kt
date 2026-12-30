@@ -97,23 +97,44 @@ internal fun MediaUnavailablePage(message: String) {
     }
 }
 
+internal fun viewerImageSampleSize(width: Int, height: Int, maxDimension: Int): Int {
+    if (width <= 0 || height <= 0 || maxDimension <= 0) return 1
+    var sample = 1
+    while ((width / sample > maxDimension || height / sample > maxDimension) &&
+        sample <= (1 shl 29)
+    ) {
+        sample *= 2
+    }
+    return sample
+}
+
 internal fun decodeViewerImage(bytes: ByteArray, maxDimension: Int): Bitmap? {
-    if (bytes.isEmpty()) return null
+    if (bytes.isEmpty() || maxDimension <= 0) return null
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-    var sample = 1
-    while (bounds.outWidth / sample > maxDimension ||
-        bounds.outHeight / sample > maxDimension
-    ) sample *= 2
 
     return BitmapFactory.decodeByteArray(
         bytes,
         0,
         bytes.size,
         BitmapFactory.Options().apply {
-            inSampleSize = sample
+            inSampleSize = viewerImageSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+    )
+}
+
+internal fun decodeViewerImage(file: File, maxDimension: Int): Bitmap? {
+    if (!file.isFile || maxDimension <= 0) return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    return BitmapFactory.decodeFile(
+        file.absolutePath,
+        BitmapFactory.Options().apply {
+            inSampleSize = viewerImageSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
     )

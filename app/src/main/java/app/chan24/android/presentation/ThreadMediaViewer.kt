@@ -461,10 +461,18 @@ internal fun StaticImagePage(
         failed = false
         bitmap = null
         try {
-            val bytes = item.localFilePath?.let { path ->
-                withContext(Dispatchers.IO) { File(path).takeIf { it.isFile }?.readBytes() }
-            } ?: repository.loadOriginal(boardId, item.file.path)
-            bitmap = withContext(Dispatchers.Default) { decodeViewerImage(bytes, 2048) }
+            // Decode saved/offline/disk-cached files directly. Reading a large local
+            // original into a second ByteArray before decoding needlessly doubles peak
+            // memory while the decoded Bitmap is being allocated.
+            val localFile = item.localFilePath?.let(::File)?.takeIf { it.isFile }
+                ?: withContext(Dispatchers.IO) { repository.localOriginalFile(boardId, item.file.path) }
+            val localBitmap = localFile?.let { file ->
+                withContext(Dispatchers.IO) { decodeViewerImage(file, 2048) }
+            }
+            bitmap = localBitmap ?: run {
+                val bytes = repository.loadOriginal(boardId, item.file.path)
+                withContext(Dispatchers.Default) { decodeViewerImage(bytes, 2048) }
+            }
             failed = bitmap == null
         } catch (cancelled: CancellationException) {
             throw cancelled
