@@ -71,6 +71,7 @@ class MainActivity : FragmentActivity() {
     }
     private var unlocking = false
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "paranoia" || key == app.chan24.android.data.BookmarkNotifier.KEY_ENABLED) app.chan24.android.data.BookmarkNotifier.sync(applicationContext)
         if (key == "privacyBlur" || key == "hideOnCapture") applyPrivacyShield()
         if (key == "paranoia" && appPrefs.getBoolean("paranoia", false)) clearLocalTraces()
         if (key == "appLock" && !appPrefs.getBoolean("appLock", false)) locked = false
@@ -224,6 +225,7 @@ class MainActivity : FragmentActivity() {
             getSharedPreferences("app-settings", MODE_PRIVATE).getBoolean("slowConnection", false)
         )
         if (savedInstanceState == null) handleIncomingIntent(intent)
+        app.chan24.android.data.BookmarkNotifier.sync(applicationContext)
         setContent {
             val navigationState by navigationStore.state.collectAsStateWithLifecycle()
             val visibleTabs = navigationState.visibleTabs
