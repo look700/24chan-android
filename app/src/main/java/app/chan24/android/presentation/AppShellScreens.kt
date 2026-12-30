@@ -81,7 +81,8 @@ internal val settingsEntries = listOf(
     SettingsEntry("downloads", "Загрузки", "Текущие задачи, прогресс, скорость и управление", "⇩"),
     SettingsEntry("backup", "Резервная копия", "Экспорт и восстановление настроек и данных", "↻"),
     SettingsEntry("posting", "Публикация постов", "Имена, сессии, черновики и вложения", "➤"),
-    SettingsEntry("about", "Справка и сведения", "Помощь, версия и информация о приложении", "ⓘ")
+    SettingsEntry("about", "Справка и сведения", "Помощь, версия и информация о приложении", "ⓘ"),
+    SettingsEntry("support", "Поддержать разработку", "Добровольная поддержка проекта 24chan", "♥")
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,7 +103,8 @@ fun SettingsHomeScreen(onOpenCategory: (String) -> Unit) {
             "Чтение" to setOf("reading", "filters"),
             "Приватность и защита" to setOf("privacy", "security"),
             "Данные" to setOf("storage", "downloads", "backup"),
-            "Дополнительно" to setOf("posting", "about")
+            "Дополнительно" to setOf("posting", "about"),
+            "Поддержка проекта" to setOf("support")
         ).mapNotNull { (title, ids) ->
             title to entries.filter { it.id in ids }
         }.filter { it.second.isNotEmpty() }
@@ -314,7 +316,7 @@ fun SettingsCategoryScreen(
     }) { insets ->
         Column(
             Modifier.fillMaxSize().padding(insets).then(
-                if (category == "storage" || category == "downloads" || category == "appearance" || category == "about") Modifier else Modifier.verticalScroll(rememberScrollState())
+                if (category == "storage" || category == "downloads" || category == "appearance" || category == "about" || category == "support") Modifier else Modifier.verticalScroll(rememberScrollState())
             )
         ) {
             when (category) {
@@ -444,6 +446,7 @@ fun SettingsCategoryScreen(
                     }
                 }
                 "posting" -> PostingSettingsContent()
+                "support" -> SupportDevelopmentScreen()
                 else -> AboutContent()
             }
         }
