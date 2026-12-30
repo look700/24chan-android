@@ -33,8 +33,16 @@ internal class ThreadCache(context: Context) {
                       fullRefreshAt: Long? = null) = withContext(Dispatchers.IO) {
         if (paranoia()) return@withContext
         val bytes = rawPayload.toByteArray(Charsets.UTF_8)
-        // The network result is still usable even when it is too large for the disposable disk cache.
-        if (bytes.isEmpty() || bytes.size > MAX_CACHE_BYTES) return@withContext
+        // Never leave an older snapshot behind when a newer server response cannot be cached.
+        // Otherwise cachedThread() could later present stale posts as the latest available copy.
+        if (bytes.isEmpty() || bytes.size > MAX_CACHE_BYTES) {
+            file(boardId, number).delete()
+            preferences.edit()
+                .remove("lm:${key(boardId, number)}")
+                .remove("full:${key(boardId, number)}")
+                .apply()
+            return@withContext
+        }
         val destination = file(boardId, number)
         val temporary = File(directory, destination.name + ".tmp")
         try {
