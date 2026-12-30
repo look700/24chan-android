@@ -37,8 +37,16 @@ fun OfflineArchiveManagementScreen(
     searchQuery: String? = null
 ) {
     val archives by archiveStore.entries.collectAsStateWithLifecycle()
+    val folders by archiveStore.folders.collectAsStateWithLifecycle()
     val jobs by downloadManager.jobs.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
+    var folderFilter by rememberSaveable { mutableStateOf("all") }
+    var folderMenuExpanded by remember { mutableStateOf(false) }
+    var folderDialog by remember { mutableStateOf<String?>(null) }
+    var folderName by remember { mutableStateOf("") }
+    var editingFolderId by remember { mutableStateOf<String?>(null) }
+    var folderError by remember { mutableStateOf<String?>(null) }
+    var moveFolderDialog by remember { mutableStateOf(false) }
     val effectiveQuery = searchQuery ?: query
     var selectedBoard by rememberSaveable { mutableStateOf("all") }
     var boardMenu by remember { mutableStateOf(false) }
@@ -53,9 +61,10 @@ fun OfflineArchiveManagementScreen(
     val archiveListState = rememberLazyListState()
     val context = LocalContext.current
     val boards = remember(archives,jobs) { (archives.map { it.boardId } + jobs.map { it.boardId }).distinct().sorted() }
-    val filteredArchives = remember(archives,effectiveQuery,selectedBoard) {
+    val filteredArchives = remember(archives,effectiveQuery,selectedBoard,folderFilter) {
         archives.filter { entry ->
             (selectedBoard=="all" || entry.boardId==selectedBoard) &&
+                (folderFilter=="all" || (entry.folderId ?: "root")==folderFilter) &&
                 (effectiveQuery.isBlank() || entry.title.contains(effectiveQuery,true) || entry.boardId.contains(effectiveQuery,true) ||
                     entry.threadNumber.toString().contains(effectiveQuery))
         }.sortedByDescending { it.archivedAt }
@@ -77,7 +86,7 @@ fun OfflineArchiveManagementScreen(
     LaunchedEffect(archives) {
         selectedIds = selectedIds.intersect(archives.mapTo(mutableSetOf()) { it.id })
     }
-    LaunchedEffect(effectiveQuery, selectedBoard) {
+    LaunchedEffect(effectiveQuery, selectedBoard, folderFilter) {
         selectionMode = false
         selectedIds = emptySet()
     }
@@ -148,7 +157,42 @@ fun OfflineArchiveManagementScreen(
                         }
                     }
                 }
-                Spacer(Modifier.weight(1f))
+                Box {
+                    TextButton(onClick={folderMenuExpanded=true}) {
+                        Text(when(folderFilter) {
+                            "all" -> "Все папки"
+                            "root" -> "Без папки"
+                            else -> folders.firstOrNull { it.id==folderFilter }?.name ?: "Все папки"
+                        })
+                    }
+                    ModernDropdownMenu(expanded=folderMenuExpanded,onDismissRequest={folderMenuExpanded=false}) {
+                        ModernDropdownMenuItem(text={Text(if(folderFilter=="all") "✓ Все папки" else "Все папки")},
+                            onClick={folderFilter="all";folderMenuExpanded=false})
+                        ModernDropdownMenuItem(text={Text(if(folderFilter=="root") "✓ Без папки" else "Без папки")},
+                            onClick={folderFilter="root";folderMenuExpanded=false})
+                        folders.forEach { folder ->
+                            ModernDropdownMenuItem(text={Text(if(folderFilter==folder.id) "✓ ${folder.name}" else folder.name)},
+                                onClick={folderFilter=folder.id;folderMenuExpanded=false})
+                        }
+                        HorizontalDivider()
+                        ModernDropdownMenuItem(text={Text("Создать папку")},onClick={
+                            folderName="";editingFolderId=null;folderError=null
+                            folderDialog="create";folderMenuExpanded=false
+                        })
+                        folders.firstOrNull { it.id==folderFilter }?.let { folder ->
+                            ModernDropdownMenuItem(text={Text("Переименовать папку")},onClick={
+                                folderName=folder.name;editingFolderId=folder.id;folderError=null
+                                folderDialog="rename";folderMenuExpanded=false
+                            })
+                            ModernDropdownMenuItem(text={Text("Удалить папку")},onClick={
+                                editingFolderId=folder.id;folderDialog="delete";folderMenuExpanded=false
+                            })
+                        }
+                    }
+                }
+                if(selectionMode && selectedIds.isNotEmpty()) {
+                    TextButton(onClick={moveFolderDialog=true}) { Text("В папку (${selectedIds.size})") }
+                }
                 TextButton(onClick={scope.launch { busy=true; try { archiveStore.reconcile() } finally { busy=false } }},enabled=!busy) {
                     Text(if(busy) "Проверяю…" else "Проверить")
                 }
@@ -247,6 +291,12 @@ fun OfflineArchiveManagementScreen(
                                     color = if (entry.missingThread || entry.missingFiles > 0)
                                         MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
                                 )
+                                entry.folderId?.let { folderId ->
+                                    folders.firstOrNull { it.id==folderId }?.let { folder ->
+                                        Text("Папка: ${folder.name}",style=MaterialTheme.typography.labelSmall,
+                                            color=MaterialTheme.colorScheme.primary)
+                                    }
+                                }
                                 if(!selectionMode) Row(verticalAlignment=Alignment.CenterVertically) {
                                     if (entry.missingThread || entry.missingFiles > 0) {
                                         TextButton(
@@ -265,6 +315,64 @@ fun OfflineArchiveManagementScreen(
                 }
             }
         }
+    }
+    folderDialog?.let { mode ->
+        AlertDialog(
+            onDismissRequest={folderDialog=null;folderError=null},
+            title={Text(if(mode=="create") "Новая папка" else if(mode=="rename") "Переименовать папку" else "Удалить папку?")},
+            text={
+                if(mode=="delete") Text("Треды останутся в офлайн-хранилище и будут перемещены в раздел «Без папки».")
+                else Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value=folderName,onValueChange={folderName=it.take(40)},
+                        singleLine=true,label={Text("Название папки")})
+                    folderError?.let { Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton={
+                TextButton(onClick={
+                    scope.launch {
+                        try {
+                            when(mode) {
+                                "create" -> {
+                                    val created=archiveStore.createFolder(folderName)
+                                    folderFilter=created.id
+                                }
+                                "rename" -> editingFolderId?.let { archiveStore.renameFolder(it,folderName) }
+                                "delete" -> editingFolderId?.let {
+                                    archiveStore.deleteFolder(it)
+                                    folderFilter="all"
+                                }
+                            }
+                            folderDialog=null;folderError=null
+                        } catch(error:Exception) {
+                            folderError=error.message ?: "Не удалось выполнить операцию"
+                        }
+                    }
+                }) { Text(if(mode=="delete") "Удалить папку" else "Сохранить") }
+            },
+            dismissButton={TextButton(onClick={folderDialog=null;folderError=null}) { Text("Отмена") }}
+        )
+    }
+    if(moveFolderDialog) {
+        AlertDialog(
+            onDismissRequest={moveFolderDialog=false},
+            title={Text("Переместить треды (${selectedIds.size})")},
+            text={
+                Column {
+                    TextButton(onClick={
+                        scope.launch { archiveStore.moveToFolder(selectedIds,null) }
+                        moveFolderDialog=false
+                    }) { Text("Без папки") }
+                    folders.forEach { folder ->
+                        TextButton(onClick={
+                            scope.launch { archiveStore.moveToFolder(selectedIds,folder.id) }
+                            moveFolderDialog=false
+                        }) { Text(folder.name) }
+                    }
+                }
+            },
+            confirmButton={TextButton(onClick={moveFolderDialog=false}) { Text("Готово") }}
+        )
     }
     pendingDelete?.let { entry ->
         AlertDialog(onDismissRequest={pendingDelete=null},title={Text("Удалить офлайн-копию?")},
