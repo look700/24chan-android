@@ -184,6 +184,7 @@ internal fun Media3PlayerPage(
             if (!isSeeking) positionMs = player.currentPosition.coerceAtLeast(0L)
             playbackState = player.playbackState
             isPlaying = player.isPlaying
+            if (!inline) VideoPlaybackSignal.fullScreenPlaying = isPlaying
             delay(200)
         }
     }
@@ -210,6 +211,7 @@ internal fun Media3PlayerPage(
             }
             exoPlayer.addListener(listener)
             onDispose {
+                if (!inline) VideoPlaybackSignal.fullScreenPlaying = false
                 if (!settings.getBoolean("paranoia", false) &&
                     !settings.getBoolean("paranoia_cleanup_pending", false) &&
                     videoLike) {

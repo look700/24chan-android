@@ -2,6 +2,7 @@ package app.chan24.android
 
 import app.chan24.android.data.SecurePrefs
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.biometric.BiometricPrompt
@@ -170,6 +171,18 @@ class MainActivity : FragmentActivity() {
                 .setAllowedAuthenticators(APP_LOCK_AUTHENTICATORS)
                 .build()
         )
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Android-native: keep a playing full-screen video visible when the user presses Home.
+        if (app.chan24.android.presentation.VideoPlaybackSignal.fullScreenPlaying && !locked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                enterPictureInPictureMode(
+                    android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build()
+                )
+            }
+        }
     }
 
     override fun onStart() {

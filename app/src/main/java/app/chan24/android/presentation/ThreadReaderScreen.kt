@@ -483,8 +483,9 @@ fun ThreadReaderScreen(
                     }
                     ModernDropdownMenu(expanded = readerMenuExpanded, onDismissRequest = { readerMenuExpanded = false }) {
                         ModernDropdownMenuItem(text = { Text("Информация о треде") }, onClick = { infoDialogVisible = true; readerMenuExpanded = false })
-                        ModernDropdownMenuItem(text = { Text(when { archivePreparing -> "Подготовка офлайн-копии…"; archiveJob?.error != null -> "Повторить загрузку"; archiveJob != null -> "Офлайн-копия загружается…"; offlineDownloadManager.isArchived(state.boardId, state.threadNumber) -> "Обновить офлайн-копию"; else -> "Скачать тред" }) }, enabled = !archivePreparing && (archiveJob == null || archiveJob.error != null), onClick = {
-                            if (archiveJob?.error != null) offlineDownloadManager.retry(archiveJob.id)
+                        ModernDropdownMenuItem(text = { Text(when { archivePreparing -> "Подготовка офлайн-копии…"; archiveJob?.error != null -> "Повторить загрузку"; archiveJob != null -> if (archiveJob.totalFiles > 0) "Отменить загрузку (${archiveJob.completedFiles} из ${archiveJob.totalFiles})" else "Отменить загрузку"; offlineDownloadManager.isArchived(state.boardId, state.threadNumber) -> "Обновить офлайн-копию"; else -> "Скачать тред" }) }, enabled = !archivePreparing, onClick = {
+                            if (archiveJob != null && archiveJob.error == null) offlineDownloadManager.cancel(archiveJob.id)
+                            else if (archiveJob?.error != null) offlineDownloadManager.retry(archiveJob.id)
                             else offlineDownloadManager.request(state.boardId, state.threadNumber, threadTitle)
                             readerMenuExpanded = false
                         })
