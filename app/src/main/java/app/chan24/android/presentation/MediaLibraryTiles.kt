@@ -60,7 +60,9 @@ internal fun MediaLibraryTileActions(
     onToggleFavorite: () -> Unit,
     onOpenSource: () -> Unit,
     onDetails: () -> Unit,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    onMove: (() -> Unit)? = null,
+    onRename: (() -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -83,6 +85,18 @@ internal fun MediaLibraryTileActions(
                 expanded = false
                 onDetails()
             })
+            onMove?.let { move ->
+                ModernDropdownMenuItem(text = { Text("Переместить в папку") }, onClick = {
+                    expanded = false
+                    move()
+                })
+            }
+            onRename?.let { rename ->
+                ModernDropdownMenuItem(text = { Text("Переименовать") }, onClick = {
+                    expanded = false
+                    rename()
+                })
+            }
             onDelete?.let { delete ->
                 ModernDropdownMenuItem(text = { Text("Удалить") }, onClick = {
                     expanded = false

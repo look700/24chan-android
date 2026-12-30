@@ -182,6 +182,14 @@ fun MediaLibraryScreen(
     var selectedMedia by remember { mutableStateOf<SelectedMedia?>(null) }
     var selectedDetails by remember { mutableStateOf<MediaLibraryDetails?>(null) }
     var pendingRemoval by remember { mutableStateOf<SavedMediaEntry?>(null) }
+    val savedFolders by store.folders.collectAsStateWithLifecycle()
+    var folderFilter by rememberSaveable { mutableStateOf("all") }
+    var folderDialog by remember { mutableStateOf<String?>(null) }
+    var folderName by remember { mutableStateOf("") }
+    var editingFolderId by remember { mutableStateOf<String?>(null) }
+    var movingEntry by remember { mutableStateOf<SavedMediaEntry?>(null) }
+    var folderMenuExpanded by remember { mutableStateOf(false) }
+    var folderError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val savedGridState = rememberLazyGridState()
     val archiveGridState = rememberLazyGridState()
@@ -291,6 +299,7 @@ fun MediaLibraryScreen(
                 }
             }
             val savedResult = if (sectionSnapshot == "saved") saved.filter { item ->
+                (folderFilter == "all" || (item.folderId ?: "root") == folderFilter) &&
                 (boardSnapshot.isBlank() || item.boardId == boardSnapshot) &&
                     (querySnapshot.isBlank() || item.name.contains(querySnapshot, true) ||
                         item.boardId.contains(querySnapshot, true) || item.threadTitle.contains(querySnapshot, true) ||
@@ -418,6 +427,40 @@ fun MediaLibraryScreen(
                             }
                         }
                     }
+                    if (section == "saved") {
+                        Box {
+                            IconButton(onClick = { folderMenuExpanded = true }) {
+                                Icon(androidx.compose.material.icons.Icons.Filled.Folder, contentDescription = "Папки")
+                            }
+                            ModernDropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
+                                ModernDropdownMenuItem(text = { Text(if (folderFilter == "all") "✓ Все файлы" else "Все файлы") }, onClick = {
+                                    folderFilter = "all"; folderMenuExpanded = false
+                                })
+                                ModernDropdownMenuItem(text = { Text(if (folderFilter == "root") "✓ Без папки" else "Без папки") }, onClick = {
+                                    folderFilter = "root"; folderMenuExpanded = false
+                                })
+                                savedFolders.forEach { folder ->
+                                    ModernDropdownMenuItem(text = { Text(if (folderFilter == folder.id) "✓ ${folder.name}" else folder.name) }, onClick = {
+                                        folderFilter = folder.id; folderMenuExpanded = false
+                                    })
+                                }
+                                HorizontalDivider()
+                                ModernDropdownMenuItem(text = { Text("Создать папку") }, onClick = {
+                                    folderName = ""; editingFolderId = null; folderError = null
+                                    folderDialog = "create"; folderMenuExpanded = false
+                                })
+                                savedFolders.firstOrNull { it.id == folderFilter }?.let { selectedFolder ->
+                                    ModernDropdownMenuItem(text = { Text("Переименовать папку") }, onClick = {
+                                        folderName = selectedFolder.name; editingFolderId = selectedFolder.id
+                                        folderError = null; folderDialog = "rename"; folderMenuExpanded = false
+                                    })
+                                    ModernDropdownMenuItem(text = { Text("Удалить папку") }, onClick = {
+                                        editingFolderId = selectedFolder.id; folderDialog = "delete"; folderMenuExpanded = false
+                                    })
+                                }
+                            }
+                        }
+                    }
                     if (section == "cache") {
                         IconButton(onClick = { cacheRefresh++ }, enabled = !cacheScanning) {
                             Icon(androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = "Обновить")
@@ -517,7 +560,13 @@ fun MediaLibraryScreen(
                                                     item.postNumber, item.savedAt, 1, "Сохранённая копия"))
                                             )
                                         },
-                                        onDelete = { pendingRemoval = item }
+                                        onDelete = { pendingRemoval = item },
+                                        onMove = { movingEntry = item },
+                                        onRename = {
+                                            movingEntry = item
+                                            folderName = item.name
+                                            folderDialog = "rename-file"
+                                        }
                                     )
                                 }
                             )
@@ -661,6 +710,71 @@ fun MediaLibraryScreen(
 
             }
         }
+    }
+    folderDialog?.let { mode ->
+        AlertDialog(
+            onDismissRequest = { folderDialog = null; folderError = null },
+            title = { Text(when (mode) {
+                "create" -> "Новая папка"
+                "rename" -> "Переименовать папку"
+                "delete" -> "Удалить папку?"
+                else -> "Переименовать файл"
+            }) },
+            text = {
+                when (mode) {
+                    "create", "rename", "rename-file" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = folderName, onValueChange = { folderName = it },
+                            singleLine = true, label = { Text(if (mode == "rename-file") "Имя файла" else "Название папки") }
+                        )
+                        folderError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    }
+                    "delete" -> Text("Файлы останутся в медиатеке и будут перемещены в раздел «Без папки».")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            when (mode) {
+                                "create" -> {
+                                    val created = store.createFolder(folderName)
+                                    folderFilter = created.id
+                                }
+                                "rename" -> editingFolderId?.let { store.renameFolder(it, folderName) }
+                                "delete" -> editingFolderId?.let { store.deleteFolder(it); folderFilter = "all" }
+                                "rename-file" -> movingEntry?.let { store.renameEntry(it.id, folderName) }
+                            }
+                            folderDialog = null; folderError = null
+                        } catch (error: Exception) {
+                            folderError = error.message ?: "Не удалось выполнить операцию"
+                        }
+                    }
+                }) { Text(if (mode == "delete") "Удалить папку" else "Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { folderDialog = null; folderError = null }) { Text("Отмена") } }
+        )
+    }
+    movingEntry?.let { item ->
+        AlertDialog(
+            onDismissRequest = { movingEntry = null },
+            title = { Text("Переместить в папку") },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        scope.launch { store.moveToFolder(setOf(item.id), null) }
+                        movingEntry = null
+                    }) { Text("Без папки") }
+                    savedFolders.forEach { folder ->
+                        TextButton(onClick = {
+                            scope.launch { store.moveToFolder(setOf(item.id), folder.id) }
+                            movingEntry = null
+                        }) { Text(folder.name) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { movingEntry = null }) { Text("Готово") } }
+        )
     }
     pendingRemoval?.let { item ->
         AlertDialog(
