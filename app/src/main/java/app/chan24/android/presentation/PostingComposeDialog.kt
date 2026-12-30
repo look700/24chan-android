@@ -69,6 +69,7 @@ fun PostingComposeDialog(
 internal fun TwoChanPostingDialog(
     board: String, thread: Int, initialText: String, onDismiss: () -> Unit, onPosted: (Int) -> Unit
 ) {
+    val hapticView = androidx.compose.ui.platform.LocalView.current
     val context = LocalContext.current
     val api = remember { PostingApi(context) }
     val prefs = remember { SecurePrefs.open(context, "posting-drafts") }
@@ -221,6 +222,7 @@ internal fun TwoChanPostingDialog(
                     }
                     draftRecords = runCatching { draftStore.records(board, thread) }.getOrDefault(draftRecords)
                     prefs.edit().remove(key).remove(reviewKey).apply()
+                    Haptics.confirm(hapticView)
                     onPosted(result.number)
                 }
                 PostingResult.AcceptedWithoutNumber -> {

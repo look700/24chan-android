@@ -581,6 +581,36 @@ internal fun NavigationSettingsContent(
             else "Раз в ~30 минут приложение проверяет закладки в фоне и сообщает о новых постах. Выключено по умолчанию. Текст уведомления скрыт на заблокированном экране."
         )
         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        Text("Android", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
+            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        var hapticEnabled by remember { mutableStateOf(notifyPrefs.getBoolean(Haptics.KEY, true)) }
+        PreferenceToggle("Тактильный отклик", hapticEnabled, { enabled ->
+            hapticEnabled = enabled
+            notifyPrefs.edit().putBoolean(Haptics.KEY, enabled).apply()
+        })
+        PreferenceInfo("Лёгкая вибрация при закладках, обновлении и отправке поста. Работает только если вибрация включена в системе.")
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable {
+                        runCatching {
+                            notifyContext.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
+                                    android.net.Uri.parse("package:" + notifyContext.packageName)
+                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Открывать ссылки 2ch и 4chan в приложении", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown, contentDescription = null)
+            }
+            PreferenceInfo("Откроются системные настройки: включите «Открывать поддерживаемые ссылки» и отметьте нужные адреса.")
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
 
         PreferenceToggle("Автоматически скрывать нижнюю панель в открытом треде",
             state.autoHideBottomBar, store::setAutoHideBottomBar)

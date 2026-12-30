@@ -64,7 +64,8 @@ import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, libraryStore: ThreadLibraryStore, boardLibraryStore: BoardLibraryStore, offlineDownloadManager: OfflineDownloadManager, mediaRepository: MediaRepository, onBack: () -> Unit, onOpenThread: (app.chan24.android.domain.CatalogThread) -> Unit, onPostCreated: (Int) -> Unit = {}) {
+fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCatalogViewModel, libraryStore: ThreadLibraryStore, boardLibraryStore: BoardLibraryStore, offlineDownloadManager: OfflineDownloadManager, mediaRepository: MediaRepository, onBack: () -> Unit, onOpenThread: (app.chan24.android.domain.CatalogThread) -> Unit, onPostCreated: (Int) -> Unit = {}, selectedThreadId: Int = 0) {
+    val hapticView = androidx.compose.ui.platform.LocalView.current
     // iOS keeps the catalog sort in @AppStorage("catalogSort"): it survives restarts and applies to every board.
     val sortContext = LocalContext.current
     val sortPrefs = androidx.compose.runtime.remember(boardId) {
@@ -271,7 +272,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                     }
                     PullToRefreshBox(
                         isRefreshing = catalogPulling,
-                        onRefresh = { catalogPulling = true; viewModel.refresh() },
+                        onRefresh = { Haptics.confirm(hapticView); catalogPulling = true; viewModel.refresh() },
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
                     Box(Modifier.fillMaxSize()) {
@@ -292,6 +293,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                 val bookmarked = library.bookmarks.any { it.boardId == boardId && it.number == thread.id }
                                 val visited = "$boardId/${thread.id}" in library.readProgress
                                 ThreadCatalogGridCard(
+                                    selected = selectedThreadId == thread.id,
                                     boardId = boardId,
                                     thread = thread,
                                     mediaRepository = mediaRepository,
@@ -299,7 +301,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                     visited = visited,
                                     collapsed = isCollapsed,
                                     onOpen = { onOpenThread(thread) },
-                                    onBookmark = { libraryStore.toggleBookmark(boardId, thread.id, thread.title) },
+                                    onBookmark = { Haptics.tick(hapticView); libraryStore.toggleBookmark(boardId, thread.id, thread.title) },
                                     onHide = { contentFilterStore.hideThread(boardId, thread.id) },
                                     onToggleCollapsed = { contentFilterStore.toggleCollapsedThread(boardId, thread.id) },
                                     downloaded = offlineDownloadManager.isArchived(boardId, thread.id),
@@ -454,7 +456,7 @@ fun ThreadCatalogScreen(boardId: String, boardName: String, viewModel: ThreadCat
                                 ModernDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                     ModernDropdownMenuItem(
                                         text = { Text(if (bookmarked) "Убрать из закладок" else "Добавить в закладки") },
-                                        onClick = { libraryStore.toggleBookmark(boardId, thread.id, thread.title); menuExpanded = false }
+                                        onClick = { Haptics.tick(hapticView); libraryStore.toggleBookmark(boardId, thread.id, thread.title); menuExpanded = false }
                                     )
                                     ModernDropdownMenuItem(
                                         text = { Text(if (downloaded) "Обновить офлайн-копию" else "Скачать тред") },

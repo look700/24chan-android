@@ -1,5 +1,6 @@
 package app.chan24.android.presentation
 
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -43,7 +44,8 @@ fun ThreadCatalogGridCard(
     onToggleCollapsed: () -> Unit,
     downloaded: Boolean,
     downloadPending: Boolean,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    selected: Boolean = false
 ) {
     var menuExpanded by remember(thread.id) { mutableStateOf(false) }
     // iOS GridCard shows the first attachment; the list layout shows up to four.
@@ -67,7 +69,9 @@ fun ThreadCatalogGridCard(
         readerStyle == ReaderStyle.MODERN -> RoundedCornerShape(8.dp)
         else -> MaterialTheme.shapes.medium
     }
-    val cardColor = if (readerStyle == ReaderStyle.MODERN) MaterialTheme.colorScheme.surface else postPalette.opSurface
+    val baseCardColor = if (readerStyle == ReaderStyle.MODERN) MaterialTheme.colorScheme.surface else postPalette.opSurface
+    // Two-pane (tablet/foldable): the thread open on the right is tinted here.
+    val cardColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).compositeOver(baseCardColor) else baseCardColor
 
     Surface(
         modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = if (visited) 0.6f else 1f }.clickable(onClick = onOpen).drawWithContent {

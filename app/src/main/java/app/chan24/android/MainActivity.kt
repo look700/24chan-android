@@ -462,7 +462,7 @@ class MainActivity : FragmentActivity() {
                                 myPostsStore.add(board.id, number, number)
                                 // iOS opens the freshly created thread right after posting.
                                 if (number > 0) selectedThread = number
-                            })
+                            }, selectedThreadId = if (twoPaneWidth) selectedThread else 0)
                         }
                         val twoPane = twoPaneWidth
                         saveableStateHolder.SaveableStateProvider(screenKey) {

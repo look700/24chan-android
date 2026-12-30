@@ -111,6 +111,7 @@ fun ThreadReaderScreen(
     initialTargetPost: Int = 0,
     onTargetHandled: () -> Unit = {}
 ) {
+    val hapticView = androidx.compose.ui.platform.LocalView.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val threadCollections by threadCollectionsStore.collections.collectAsStateWithLifecycle()
@@ -512,7 +513,7 @@ fun ThreadReaderScreen(
                             )
                         }
                         ModernDropdownMenuItem(text = { Text(if (bookmarked) "Убрать из закладок" else "Добавить в закладки") }, onClick = {
-                            libraryStore.toggleBookmark(state.boardId, state.threadNumber, threadTitle)
+                            Haptics.tick(hapticView); libraryStore.toggleBookmark(state.boardId, state.threadNumber, threadTitle)
                             readerMenuExpanded = false
                         })
                         ModernDropdownMenuItem(text = { Text("Добавить в подборку") }, onClick = {
@@ -656,7 +657,7 @@ fun ThreadReaderScreen(
             }
             PullToRefreshBox(
                 isRefreshing = pulling,
-                onRefresh = { pulling = true; viewModel.refresh(true) },
+                onRefresh = { Haptics.confirm(hapticView); pulling = true; viewModel.refresh(true) },
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) {
             Box(Modifier.fillMaxSize()) {
