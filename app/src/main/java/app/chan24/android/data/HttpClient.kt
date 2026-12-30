@@ -72,7 +72,7 @@ class HttpClient(
         repeat(MAX_ATTEMPTS) { attempt ->
             try {
                 execute(request).use { response ->
-                    val modified = response.header("Last-Modified") ?: ifModifiedSince
+                    val modified = resolveLastModified(response.code, response.header("Last-Modified"), ifModifiedSince)
                     if (response.code == 304) return@withContext HttpResult(304, null, modified)
                     if (response.isSuccessful) {
                         val body = response.body ?: throw EmptyHttpResponseException()
@@ -153,6 +153,13 @@ class HttpClient(
         private val RETRYABLE = setOf(408, 425, 429, 500, 502, 503, 504)
     }
 }
+/**
+ * A previous validator is reusable only for 304 responses. A successful 200 without
+ * Last-Modified must clear the old value rather than treating it as current metadata.
+ */
+internal fun resolveLastModified(statusCode: Int, responseLastModified: String?, requestedLastModified: String?): String? =
+    responseLastModified ?: if (statusCode == 304) requestedLastModified else null
+
 class HttpStatusException(val statusCode: Int) : IOException("Сервер вернул HTTP $statusCode")
 class ResponseTooLargeException : IOException("Ответ сервера превышает допустимый размер")
 
