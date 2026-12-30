@@ -237,39 +237,7 @@ fun MediaLibraryScreen(
         }
         archiveScanning = true
         try {
-            val indexed = mutableListOf<CachedMediaRow>()
-            for (batch in archives.chunked(3)) {
-                val results = coroutineScope {
-                    batch.map { entry ->
-                        async(Dispatchers.IO) {
-                            val snapshot = archiveStore.readThread(entry.boardId, entry.threadNumber)
-                                ?: return@async emptyList()
-                            snapshot.posts.flatMap { post ->
-                                post.files.mapNotNull { file ->
-                                    if (!MediaLibraryStoragePolicy.includesDownloadedMedia(file.kind)) return@mapNotNull null
-                                    val localFile = archiveStore.localMediaFile(entry.boardId, file.path)
-                                        ?: return@mapNotNull null
-                                    CachedMediaRow(
-                                        id = mediaRepository.resolveMediaUrl(entry.boardId, file.path) ?: "${entry.boardId}/${file.path}",
-                                        path = file.path, boardId = entry.boardId, threadNumber = entry.threadNumber,
-                                        threadTitle = entry.title, postNumber = post.number,
-                                        name = file.name, sizeKb = file.sizeKb, kind = file.kind,
-                                        timestamp = post.timestamp,
-                                        sources = listOf(MediaSourceReference(entry.boardId, entry.threadNumber, entry.title, post.number, post.timestamp, 0, "Офлайн")),
-                                        localFilePath = localFile.absolutePath
-                                    )
-                                }
-                            }
-                        }
-                    }.awaitAll()
-                }
-                results.forEach(indexed::addAll)
-            }
-            archivedMedia = withContext(Dispatchers.Default) {
-                mergeMediaRows(indexed).sortedWith(
-                    compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() }
-                )
-            }
+            archivedMedia = scanArchivedMedia(archives, archiveStore, mediaRepository)
         } finally {
             if (currentCoroutineContext().isActive) archiveScanning = false
         }
@@ -283,75 +251,10 @@ fun MediaLibraryScreen(
         }
         cacheScanning = true
         try {
-            val archiveKeys = archives.mapTo(hashSetOf()) { "${it.boardId}/${it.threadNumber}" }
-            val bookmarkKeys = library.bookmarks.mapTo(hashSetOf()) { "${it.boardId}/${it.number}" }
-            val threads = (archives.map { Triple(it.boardId, it.threadNumber, it.title) } +
-                library.bookmarks.map { Triple(it.boardId, it.number, it.title) } +
-                library.history.map { Triple(it.boardId, it.number, it.title) })
-                .distinctBy { "${it.first}/${it.second}" }
-            val indexed = mutableListOf<CachedMediaRow>()
-            var lastPublish = System.currentTimeMillis()
-            for (batch in threads.chunked(3)) {
-                val results = coroutineScope {
-                    batch.map { (board, number, title) ->
-                        async(Dispatchers.IO) {
-                            val snapshot = threadRepository.cachedThread(board, number) ?: return@async emptyList()
-                            snapshot.posts.flatMap { post ->
-                                post.files.mapNotNull { file ->
-                                    val hasOriginalCache = mediaRepository.isOriginalCached(board, file.path)
-                                    val hasOfflineArchive = archiveStore.localMediaFile(board, file.path) != null
-                                    if (!MediaLibraryStoragePolicy.includesCachedMedia(
-                                            kind = file.kind,
-                                            hasOriginalCache = hasOriginalCache,
-                                            hasOfflineArchive = hasOfflineArchive
-                                        )) return@mapNotNull null
-                                    val localFile = mediaRepository.localOriginalFile(board, file.path)
-                                    CachedMediaRow(
-                                        id = mediaRepository.resolveMediaUrl(board, file.path) ?: "${board}/${file.path}",
-                                        path = file.path,
-                                        boardId = board,
-                                        threadNumber = number,
-                                        threadTitle = title,
-                                        postNumber = post.number,
-                                        name = file.name,
-                                        sizeKb = file.sizeKb,
-                                        kind = file.kind,
-                                        timestamp = post.timestamp,
-                                        sources = listOf(MediaSourceReference(
-                                            board, number, title, post.number, post.timestamp,
-                                            when {
-                                                "${board}/${number}" in archiveKeys -> 0
-                                                "${board}/${number}" in bookmarkKeys -> 1
-                                                else -> 3
-                                            },
-                                            when {
-                                                "${board}/${number}" in archiveKeys -> "Офлайн"
-                                                "${board}/${number}" in bookmarkKeys -> "Закладки"
-                                                else -> "История"
-                                            }
-                                        )),
-                                        localFilePath = localFile?.absolutePath
-                                    )
-                                }
-                            }
-                        }
-                    }.awaitAll()
-                }
-                results.forEach(indexed::addAll)
-                val tick = System.currentTimeMillis()
-                if (indexed.isNotEmpty() && tick - lastPublish > 1500L) {
-                    lastPublish = tick
-                    val partial = indexed.toList()
-                    cachedMedia = withContext(Dispatchers.Default) {
-                        mergeMediaRows(partial).sortedByDescending { it.timestamp }
-                    }
-                }
-            }
-            cachedMedia = withContext(Dispatchers.Default) {
-                mergeMediaRows(indexed).sortedWith(
-                    compareByDescending<CachedMediaRow> { it.timestamp }.thenBy { it.name.lowercase() }
-                )
-            }
+            cachedMedia = scanCachedMedia(
+                archives, library.bookmarks, library.history,
+                threadRepository, archiveStore, mediaRepository
+            ) { partial -> cachedMedia = partial }
         } finally {
             if (currentCoroutineContext().isActive) cacheScanning = false
         }
