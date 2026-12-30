@@ -12,14 +12,17 @@ class DefaultThreadRepository(context: Context, private val remote: ThreadRemote
     private val cache = ThreadCache(context.applicationContext)
     private val locks = KeyedMutex<String>()
 
-    override suspend fun cachedThread(boardId: String, threadNumber: Int): ThreadSnapshot? {
-        val cached = cache.read(boardId, threadNumber) ?: return null
-        val posts = parseCachedOrNull(boardId, cached.rawPayload) ?: run {
-            cache.invalidate(boardId, threadNumber)
-            return null
+    override suspend fun cachedThread(boardId: String, threadNumber: Int): ThreadSnapshot? =
+        locks.withLock("$boardId/$threadNumber") {
+            val cached = cache.read(boardId, threadNumber) ?: return@withLock null
+            val posts = parseCachedOrNull(boardId, cached.rawPayload) ?: run {
+                // Keep invalidation serialized with loadThread(): otherwise a stale read
+                // could delete a newer snapshot written by a concurrent network refresh.
+                cache.invalidate(boardId, threadNumber)
+                return@withLock null
+            }
+            ThreadSnapshot(boardId, threadNumber, posts, cached.lastFullRefreshAt)
         }
-        return ThreadSnapshot(boardId, threadNumber, posts, cached.lastFullRefreshAt)
-    }
 
     override suspend fun loadThread(boardId: String, threadNumber: Int, forceFullRefresh: Boolean): ThreadSnapshot =
         locks.withLock("$boardId/$threadNumber") {
