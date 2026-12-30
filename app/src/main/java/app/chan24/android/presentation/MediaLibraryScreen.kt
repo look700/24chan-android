@@ -277,13 +277,14 @@ fun MediaLibraryScreen(
     var visibleArchived by remember { mutableStateOf<List<CachedMediaRow>>(emptyList()) }
     var visibleCache by remember { mutableStateOf<List<CachedMediaRow>>(emptyList()) }
 
-    LaunchedEffect(section, saved, archivedMedia, cachedMedia, query, filter, sort, favoriteIds, selectedBoard) {
+    LaunchedEffect(section, saved, archivedMedia, cachedMedia, query, filter, sort, favoriteIds, selectedBoard, folderFilter) {
         val sectionSnapshot = section
         val querySnapshot = query
         val filterSnapshot = filter
         val sortSnapshot = sort
         val favoriteSnapshot = favoriteIds
         val boardSnapshot = selectedBoard
+        val folderFilterSnapshot = folderFilter
         // Search is intentionally debounced; section changes and data updates still apply immediately.
         if (querySnapshot.isNotBlank()) delay(120)
         val result = withContext(Dispatchers.Default) {
@@ -299,7 +300,7 @@ fun MediaLibraryScreen(
                 }
             }
             val savedResult = if (sectionSnapshot == "saved") saved.filter { item ->
-                (folderFilter == "all" || (item.folderId ?: "root") == folderFilter) &&
+                (folderFilterSnapshot == "all" || (item.folderId ?: "root") == folderFilterSnapshot) &&
                 (boardSnapshot.isBlank() || item.boardId == boardSnapshot) &&
                     (querySnapshot.isBlank() || item.name.contains(querySnapshot, true) ||
                         item.boardId.contains(querySnapshot, true) || item.threadTitle.contains(querySnapshot, true) ||
