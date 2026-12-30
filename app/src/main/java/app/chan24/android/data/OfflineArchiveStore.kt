@@ -68,6 +68,29 @@ class OfflineArchiveStore(context: Context) {
         }
     }
 
+    suspend fun saveMediaFile(boardId: String, path: String, source: File): Boolean = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val url = MediaUrlResolver.resolve(boardId, path)
+                ?: throw IOException("Недопустимый адрес вложения")
+            if (!source.isFile || source.length() !in 1..MAX_MEDIA_BYTES.toLong()) {
+                throw IOException("Недопустимый размер вложения")
+            }
+            val destination = mediaFile(url.toString(), path)
+            if (destination.isFile && destination.length() in 1..MAX_MEDIA_BYTES.toLong()) return@withContext false
+            val temporary = File(destination.parentFile, destination.name + ".tmp")
+            try {
+                source.inputStream().buffered().use { input ->
+                    temporary.outputStream().buffered().use { output -> input.copyTo(output, 32 * 1024) }
+                }
+                if (!temporary.renameTo(destination)) {
+                    destination.delete()
+                    if (!temporary.renameTo(destination)) throw IOException("Не удалось сохранить офлайн-медиа")
+                }
+            } finally { temporary.delete() }
+            true
+        }
+    }
+
     fun localMediaFile(boardId: String, path: String): File? {
         val url = MediaUrlResolver.resolve(boardId, path) ?: return null
         return mediaFile(url.toString(), path).takeIf { it.isFile && it.length() in 1..MAX_MEDIA_BYTES.toLong() }

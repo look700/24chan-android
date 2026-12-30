@@ -35,7 +35,8 @@ data class ArchiveDownloadJob(
     val boardId: String, val threadNumber: Int, val title: String, val startedAt: Long,
     val completedFiles: Int = 0, val totalFiles: Int = 0,
     val bytesDownloaded: Long = 0, val expectedBytes: Long = 0,
-    val currentFileName: String? = null, val isPaused: Boolean = false,
+    val currentFileName: String? = null, val currentFileBytes: Long = 0L,
+    val currentFileExpectedBytes: Long = 0L, val isPaused: Boolean = false,
     val isCancelling: Boolean = false, val error: String? = null
 ) {
     val id: String get() = "${boardId}/${threadNumber}"
@@ -169,6 +170,7 @@ class OfflineDownloadManager(
                 var completed = 0
                 var bytes = 0L
                 var missing = 0
+                var lastProgressAt = 0L
                 for ((_, file) in files) {
                     pause.first { !it }
                     currentCoroutineContext().ensureActive()
@@ -186,28 +188,56 @@ class OfflineDownloadManager(
                             continue
                         }
                     }
-                    var downloaded: ByteArray? = null
+                    var downloadedBytes = 0L
+                    var downloaded = false
                     for (attempt in 0..2) {
+                        val temporary = java.io.File.createTempFile("24chan-archive-", ".part", appContext.cacheDir)
                         try {
-                            updateJob(id) { it.copy(currentFileName = file.name) }
-                            val data = downloadSemaphore.withPermit { mediaRepository.loadOriginal(boardId, file.path) }
-                            archiveStore.saveMedia(boardId, file.path, data)
-                            downloaded = data
+                            updateJob(id) { it.copy(currentFileName = file.name, currentFileBytes = 0L,
+                                currentFileExpectedBytes = file.sizeKb.coerceAtLeast(0).toLong() * 1024L) }
+                            downloadSemaphore.withPermit {
+                                mediaRepository.downloadOriginalToFile(
+                                    boardId = boardId,
+                                    path = file.path,
+                                    destination = temporary,
+                                    onProgress = { received, contentLength ->
+                                        val now = System.currentTimeMillis()
+                                        if (now - lastProgressAt >= 120L || (contentLength > 0L && received >= contentLength)) {
+                                            lastProgressAt = now
+                                            updateJob(id) {
+                                                it.copy(
+                                                    bytesDownloaded = bytes + received,
+                                                    expectedBytes = if (contentLength > 0L && it.expectedBytes < bytes + contentLength)
+                                                        bytes + contentLength else it.expectedBytes,
+                                                    currentFileBytes = received,
+                                                    currentFileExpectedBytes = contentLength
+                                                )
+                                            }
+                                        }
+                                    },
+                                    checkpoint = { pause.first { paused -> !paused } }
+                                )
+                            }
+                            archiveStore.saveMediaFile(boardId, file.path, temporary)
+                            downloadedBytes = temporary.length()
+                            downloaded = true
                             break
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
                             if (attempt < 2) delay(500L * (attempt + 1))
-                        }
+                        } finally { temporary.delete() }
                     }
-                    if (downloaded == null) {
+                    if (!downloaded) {
                         missing++
                         completed++
-                        updateJob(id) { it.copy(completedFiles = completed, currentFileName = null) }
+                        updateJob(id) { it.copy(completedFiles = completed, currentFileName = null,
+                            currentFileBytes = 0L, currentFileExpectedBytes = 0L) }
                     } else {
                         completed++
-                        bytes += downloaded.size.toLong()
-                        updateJob(id) { it.copy(completedFiles = completed, bytesDownloaded = bytes, currentFileName = null) }
+                        bytes += downloadedBytes
+                        updateJob(id) { it.copy(completedFiles = completed, bytesDownloaded = bytes,
+                            currentFileName = null, currentFileBytes = 0L, currentFileExpectedBytes = 0L) }
                     }
                 }
                 pause.first { !it }
@@ -219,7 +249,8 @@ class OfflineDownloadManager(
                 removeJob(id)
                 throw cancelled
             } catch (error: Exception) {
-                updateJob(id) { it.copy(error = error.message ?: "Ошибка офлайн-загрузки", isPaused = false, currentFileName = null) }
+                updateJob(id) { it.copy(error = error.message ?: "Ошибка офлайн-загрузки", isPaused = false, currentFileName = null, currentFileBytes = 0L, currentFileExpectedBytes = 0L) }
+                persistJobs()
             } finally {
                 if (archiveSessionStarted) withContext(NonCancellable) { archiveStore.finishDownload() }
                 pauseSignals.remove(id)
@@ -262,8 +293,9 @@ class OfflineDownloadManager(
     }
 
     private fun updateJob(id: String, transform: (ArchiveDownloadJob) -> ArchiveDownloadJob) {
+        // Progress changes arrive several times per second. Keep them in memory; persist
+        // only lifecycle transitions and terminal state to avoid synchronous prefs churn.
         mutableJobs.update { current -> current.map { if (it.id == id) transform(it) else it } }
-        persistJobs()
     }
     private fun removeJob(id: String) {
         mutableJobs.update { current -> current.filterNot { it.id == id } }

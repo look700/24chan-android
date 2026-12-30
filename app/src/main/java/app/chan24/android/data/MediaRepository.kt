@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -146,6 +147,54 @@ class MediaRepository(context: Context) {
                 throw error
             }
         }
+
+    suspend fun downloadOriginalToFile(
+        boardId: String,
+        path: String,
+        destination: File,
+        onProgress: suspend (downloadedBytes: Long, expectedBytes: Long) -> Unit = { _, _ -> },
+        checkpoint: suspend () -> Unit = {}
+    ): Long = withContext(Dispatchers.IO) {
+        val url = MediaUrlResolver.resolve(boardId, path)
+            ?: throw IOException("Недопустимый адрес вложения")
+        val temporary = File(destination.parentFile, destination.name + ".part")
+        try {
+            val request = Request.Builder().url(url)
+                .header("Accept", "*/*")
+                .header("User-Agent", GenericUserAgent.VALUE)
+                .header("Referer", mediaReferer(boardId)).get().build()
+            executeCancellable(request).use { response ->
+                if (!response.isSuccessful) throw IOException("Не удалось загрузить медиа (HTTP " + response.code + ")")
+                val body = response.body ?: throw IOException("Пустой ответ с медиа")
+                val expected = body.contentLength().coerceAtLeast(0L)
+                if (expected > MAX_ORIGINAL_BYTES.toLong()) throw IOException("Файл слишком большой")
+                var total = 0L
+                body.byteStream().use { input ->
+                    temporary.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            checkpoint()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > MAX_ORIGINAL_BYTES) throw IOException("Файл слишком большой")
+                            output.write(buffer, 0, count)
+                            onProgress(total, expected)
+                        }
+                    }
+                }
+                if (total <= 0L) throw IOException("Пустой ответ с медиа")
+                destination.delete()
+                if (!temporary.renameTo(destination)) throw IOException("Не удалось подготовить загруженный файл")
+                total
+            }
+        } catch (cancelled: CancellationException) {
+            temporary.delete(); destination.delete(); throw cancelled
+        } catch (error: Exception) {
+            temporary.delete(); destination.delete(); throw error
+        }
+    }
 
     fun playbackCallFactory(boardId: String): okhttp3.Call.Factory =
         client.newBuilder().addInterceptor { chain ->

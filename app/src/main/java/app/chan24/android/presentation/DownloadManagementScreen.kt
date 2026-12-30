@@ -83,8 +83,11 @@ internal fun DownloadManagementScreen(manager: OfflineDownloadManager) {
 private fun DownloadJobCard(job: ArchiveDownloadJob, manager: OfflineDownloadManager) {
     val elapsedSeconds = ((System.currentTimeMillis() - job.startedAt).coerceAtLeast(1L) / 1000L).coerceAtLeast(1L)
     val averageBytesPerSecond = job.bytesDownloaded / elapsedSeconds
+    val currentFraction = if (job.currentFileExpectedBytes > 0L) {
+        (job.currentFileBytes.toFloat() / job.currentFileExpectedBytes.toFloat()).coerceIn(0f, 1f)
+    } else 0f
     val progress = if (job.totalFiles > 0) {
-        (job.completedFiles.toFloat() / job.totalFiles.toFloat()).coerceIn(0f, 1f)
+        ((job.completedFiles + currentFraction) / job.totalFiles.toFloat()).coerceIn(0f, 1f)
     } else 0f
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -115,10 +118,23 @@ private fun DownloadJobCard(job: ArchiveDownloadJob, manager: OfflineDownloadMan
             job.currentFileName?.takeIf { it.isNotBlank() }?.let {
                 Text("Сейчас: $it", style = MaterialTheme.typography.bodySmall,
                     maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (job.currentFileExpectedBytes > 0L) {
+                    Text(
+                        "Текущий файл: ${formatDownloadBytes(job.currentFileBytes)} из ${formatDownloadBytes(job.currentFileExpectedBytes)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (job.currentFileBytes > 0L) {
+                    Text(
+                        "Текущий файл: ${formatDownloadBytes(job.currentFileBytes)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             when {
                 job.isCancelling -> Text("Отмена загрузки…", color = MaterialTheme.colorScheme.error)
-                job.isPaused -> Text("Приостановлено. Текущий файл завершён; продолжение начнётся со следующего.",
+                job.isPaused -> Text("Приостановлено. Текущий файл продолжится с того же места.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 job.error != null -> Text(job.error, color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
