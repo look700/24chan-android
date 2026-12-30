@@ -78,6 +78,7 @@ internal val settingsEntries = listOf(
     SettingsEntry("privacy", "Приватность и поведение", "История, локальные данные и режим паранойи", "◉"),
     SettingsEntry("security", "Защита приложения", "Блокировка и защита данных", "▣"),
     SettingsEntry("storage", "Хранилище и очистка", "Кэш, архивы и сохранённые файлы", "▤"),
+    SettingsEntry("downloads", "Загрузки", "Текущие задачи, прогресс, скорость и управление", "⇩"),
     SettingsEntry("backup", "Резервная копия", "Экспорт и восстановление настроек и данных", "↻"),
     SettingsEntry("posting", "Публикация постов", "Имена, сессии, черновики и вложения", "➤"),
     SettingsEntry("about", "Справка и сведения", "Помощь, версия и информация о приложении", "ⓘ")
@@ -100,7 +101,7 @@ fun SettingsHomeScreen(onOpenCategory: (String) -> Unit) {
             "Навигация" to setOf("navigation"),
             "Чтение" to setOf("reading", "filters"),
             "Приватность и защита" to setOf("privacy", "security"),
-            "Данные" to setOf("storage", "backup"),
+            "Данные" to setOf("storage", "downloads", "backup"),
             "Дополнительно" to setOf("posting", "about")
         ).mapNotNull { (title, ids) ->
             title to entries.filter { it.id in ids }
@@ -197,6 +198,7 @@ internal fun settingsIcon(id: String): androidx.compose.ui.graphics.vector.Image
         "privacy" -> VisibilityOff
         "security" -> Lock
         "storage" -> Storage
+        "downloads" -> androidx.compose.material.icons.filled.Download
         "backup" -> Backup
         "posting" -> Edit
         else -> Info
@@ -410,6 +412,7 @@ fun SettingsCategoryScreen(
                     PreferenceToggle("Защищать экран от скриншотов и записи", bool("hideOnCapture", false), { setBool("hideOnCapture", it) })
                     PreferenceInfo("Блокировка запрашивает биометрию или код устройства при каждом возвращении в приложение. На Android 13 и новее скрытие снимка в списке приложений не блокирует обычные скриншоты. Защита от захвата использует FLAG_SECURE и блокирует скриншоты и запись экрана. На Android 12 и старше для скрытия снимка в списке приложений также требуется FLAG_SECURE.")
                 }
+                "downloads" -> DownloadManagementScreen(downloadManager)
                 "storage" -> {
                     if (showOfflineArchives) {
                         OfflineArchiveManagementScreen(archiveStore, downloadManager,
