@@ -407,7 +407,7 @@ fun ThreadReaderScreen(
             lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 while (true) {
                     delay(30_000)
-                    if (!viewModel.state.value.isLoading && !viewModel.state.value.isShowingCache && !viewModel.state.value.isGone) viewModel.refresh()
+                    if (!viewModel.state.value.isLoading && !viewModel.state.value.isGone) viewModel.refresh()
                 }
             }
         }
