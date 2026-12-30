@@ -28,8 +28,11 @@ data class SavedMediaEntry(
     val height: Int,
     val kind: MediaKind,
     val savedAt: Long,
-    val localPath: String
+    val localPath: String,
+    val folderId: String? = null
 )
+
+data class SavedMediaFolder(val id: String, val name: String, val createdAt: Long)
 
 class SavedMediaStore(context: Context) {
     private val appContext = context.applicationContext
@@ -38,6 +41,46 @@ class SavedMediaStore(context: Context) {
     private val mutex = Mutex()
     private val mutableEntries = MutableStateFlow(readEntries())
     val entries: StateFlow<List<SavedMediaEntry>> = mutableEntries
+    private val mutableFolders = MutableStateFlow(readFolders())
+    val folders: StateFlow<List<SavedMediaFolder>> = mutableFolders
+
+    suspend fun createFolder(name: String): SavedMediaFolder = mutex.withLock {
+        val clean = name.trim().replace(Regex("\\s+"), " ").take(40)
+        require(clean.isNotBlank()) { "Введите название папки" }
+        require(mutableFolders.value.none { it.name.equals(clean, ignoreCase = true) }) { "Папка с таким названием уже существует" }
+        val folder = SavedMediaFolder(java.util.UUID.randomUUID().toString(), clean, System.currentTimeMillis())
+        mutableFolders.value = (mutableFolders.value + folder).sortedBy { it.name.lowercase() }
+        persistFolders()
+        folder
+    }
+
+    suspend fun renameFolder(id: String, name: String) = mutex.withLock {
+        val clean = name.trim().replace(Regex("\\s+"), " ").take(40)
+        require(clean.isNotBlank()) { "Введите название папки" }
+        require(mutableFolders.value.none { it.id != id && it.name.equals(clean, ignoreCase = true) }) { "Папка с таким названием уже существует" }
+        mutableFolders.value = mutableFolders.value.map { if (it.id == id) it.copy(name = clean) else it }
+        persistFolders()
+    }
+
+    suspend fun deleteFolder(id: String) = mutex.withLock {
+        mutableFolders.value = mutableFolders.value.filterNot { it.id == id }
+        mutableEntries.value = mutableEntries.value.map { if (it.folderId == id) it.copy(folderId = null) else it }
+        persistFolders()
+        persist()
+    }
+
+    suspend fun moveToFolder(entryIds: Set<String>, folderId: String?) = mutex.withLock {
+        require(folderId == null || mutableFolders.value.any { it.id == folderId }) { "Папка не найдена" }
+        mutableEntries.value = mutableEntries.value.map { if (it.id in entryIds) it.copy(folderId = folderId) else it }
+        persist()
+    }
+
+    suspend fun renameEntry(entryId: String, name: String) = mutex.withLock {
+        val clean = name.trim().replace(Regex("[/\\\\\\u0000-\\u001f]"), "_").take(120)
+        require(clean.isNotBlank()) { "Введите имя файла" }
+        mutableEntries.value = mutableEntries.value.map { if (it.id == entryId) it.copy(name = clean) else it }
+        persist()
+    }
 
     suspend fun save(
         boardId: String,
@@ -177,9 +220,29 @@ class SavedMediaStore(context: Context) {
                 put("kind", entry.kind.name)
                 put("savedAt", entry.savedAt)
                 put("localPath", entry.localPath)
+                put("folderId", entry.folderId ?: JSONObject.NULL)
             })
         }
         prefs.edit().putString("entries.v1", array.toString()).apply()
+    }
+
+    private fun persistFolders() {
+        val array = JSONArray()
+        mutableFolders.value.forEach { folder -> array.put(JSONObject().apply {
+            put("id", folder.id); put("name", folder.name); put("createdAt", folder.createdAt)
+        }) }
+        prefs.edit().putString("folders.v1", array.toString()).apply()
+    }
+
+    private fun readFolders(): List<SavedMediaFolder> {
+        val raw = prefs.getString("folders.v1", null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { i ->
+                val item = array.optJSONObject(i) ?: return@mapNotNull null
+                SavedMediaFolder(item.getString("id"), item.getString("name"), item.optLong("createdAt"))
+            }.sortedBy { it.name.lowercase() }
+        }.getOrDefault(emptyList())
     }
 
     private fun readEntries(): List<SavedMediaEntry> {
@@ -203,7 +266,8 @@ class SavedMediaStore(context: Context) {
                     height = item.optInt("height"),
                     kind = kind,
                     savedAt = item.optLong("savedAt"),
-                    localPath = item.getString("localPath")
+                    localPath = item.getString("localPath"),
+                    folderId = if (item.isNull("folderId")) null else item.optString("folderId").takeIf(String::isNotBlank)
                 )
             }.sortedByDescending { it.savedAt }
         }.getOrDefault(emptyList())

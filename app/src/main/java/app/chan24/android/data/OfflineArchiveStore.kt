@@ -24,8 +24,11 @@ data class OfflineArchiveEntry(
     val mediaCount: Int,
     val totalBytes: Long,
     val missingFiles: Int = 0,
-    val missingThread: Boolean = false
+    val missingThread: Boolean = false,
+    val folderId: String? = null
 )
+
+data class OfflineArchiveFolder(val id: String, val name: String, val createdAt: Long)
 
 class OfflineArchiveStore(context: Context) {
     private val app = context.applicationContext
@@ -36,6 +39,39 @@ class OfflineArchiveStore(context: Context) {
     private var activeDownloads = 0
     private val mutableEntries = MutableStateFlow(readEntries())
     val entries: StateFlow<List<OfflineArchiveEntry>> = mutableEntries
+    private val mutableFolders = MutableStateFlow(readFolders())
+    val folders: StateFlow<List<OfflineArchiveFolder>> = mutableFolders
+
+    suspend fun createFolder(name: String): OfflineArchiveFolder = mutex.withLock {
+        val clean = name.trim().replace(Regex("\\s+"), " ").take(40)
+        require(clean.isNotBlank()) { "Введите название папки" }
+        require(mutableFolders.value.none { it.name.equals(clean, ignoreCase = true) }) { "Папка с таким названием уже существует" }
+        val folder = OfflineArchiveFolder(java.util.UUID.randomUUID().toString(), clean, System.currentTimeMillis())
+        mutableFolders.value = (mutableFolders.value + folder).sortedBy { it.name.lowercase() }
+        persistFolders()
+        folder
+    }
+
+    suspend fun renameFolder(id: String, name: String) = mutex.withLock {
+        val clean = name.trim().replace(Regex("\\s+"), " ").take(40)
+        require(clean.isNotBlank()) { "Введите название папки" }
+        require(mutableFolders.value.none { it.id != id && it.name.equals(clean, ignoreCase = true) }) { "Папка с таким названием уже существует" }
+        mutableFolders.value = mutableFolders.value.map { if (it.id == id) it.copy(name = clean) else it }
+        persistFolders()
+    }
+
+    suspend fun deleteFolder(id: String) = mutex.withLock {
+        mutableFolders.value = mutableFolders.value.filterNot { it.id == id }
+        mutableEntries.value = mutableEntries.value.map { if (it.folderId == id) it.copy(folderId = null) else it }
+        persistFolders()
+        persist()
+    }
+
+    suspend fun moveToFolder(entryIds: Set<String>, folderId: String?) = mutex.withLock {
+        require(folderId == null || mutableFolders.value.any { it.id == folderId }) { "Папка не найдена" }
+        mutableEntries.value = mutableEntries.value.map { if (it.id in entryIds) it.copy(folderId = folderId) else it }
+        persist()
+    }
 
     fun contains(boardId: String, threadNumber: Int): Boolean =
         mutableEntries.value.any { it.boardId == boardId && it.threadNumber == threadNumber }
@@ -336,8 +372,28 @@ class OfflineArchiveStore(context: Context) {
                 OfflineArchiveEntry(o.getString("id"), o.getString("boardId"), o.getInt("threadNumber"),
                     o.optString("title"), o.optLong("archivedAt"), o.optInt("postCount"),
                     o.optInt("mediaCount"), o.optLong("totalBytes"), o.optInt("missingFiles"),
-                    o.optBoolean("missingThread", false))
+                    o.optBoolean("missingThread", false),
+                    if (o.isNull("folderId")) null else o.optString("folderId").takeIf(String::isNotBlank))
             }.sortedByDescending { it.archivedAt }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun persistFolders() {
+        val array = JSONArray()
+        mutableFolders.value.forEach { folder -> array.put(JSONObject().apply {
+            put("id", folder.id); put("name", folder.name); put("createdAt", folder.createdAt)
+        }) }
+        prefs.edit().putString("folders.v1", array.toString()).apply()
+    }
+
+    private fun readFolders(): List<OfflineArchiveFolder> {
+        val raw = prefs.getString("folders.v1", null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { i ->
+                val item = array.optJSONObject(i) ?: return@mapNotNull null
+                OfflineArchiveFolder(item.getString("id"), item.getString("name"), item.optLong("createdAt"))
+            }.sortedBy { it.name.lowercase() }
         }.getOrDefault(emptyList())
     }
 
@@ -347,7 +403,7 @@ class OfflineArchiveStore(context: Context) {
             put("id", e.id); put("boardId", e.boardId); put("threadNumber", e.threadNumber)
             put("title", e.title); put("archivedAt", e.archivedAt); put("postCount", e.postCount)
             put("mediaCount", e.mediaCount); put("totalBytes", e.totalBytes); put("missingFiles", e.missingFiles)
-            put("missingThread", e.missingThread)
+            put("missingThread", e.missingThread); put("folderId", e.folderId ?: JSONObject.NULL)
         }) }
         prefs.edit().putString("entries.v1", array.toString()).apply()
     }
