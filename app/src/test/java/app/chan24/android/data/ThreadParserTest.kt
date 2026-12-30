@@ -70,6 +70,13 @@ class ThreadParserTest {
         assertTrue(ThreadParser.parseTwoChanDelta("""{"result":1,"posts":[]}""").isEmpty())
     }
 
+    @Test fun incrementalDuplicateBoundaryUsesNewestPost() {
+        val delta = """{"result":1,"posts":[{"num":10,"comment":"stale"},{"num":10,"comment":"latest"},{"num":12,"comment":"new"}]}"""
+        val posts = ThreadParser.parseTwoChanDelta(delta)
+        assertEquals(listOf(10, 12), posts.map { it.number })
+        assertEquals("latest", posts.first().plainText)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsFailedIncrementalTwoChanParserResult() {
         ThreadParser.parseTwoChanDelta("""{"result":0,"posts":[]}""")

@@ -54,12 +54,15 @@ internal object ThreadParser {
     }
 
     private fun parseTwoChanItems(items: JsonArray, allowEmpty: Boolean): List<ThreadPost> {
-        val posts = items.mapNotNull { element ->
-            val item = element as? JsonObject ?: return@mapNotNull null
+        // The incremental API can repeat a boundary post. Keep its newest occurrence,
+        // matching the raw JSON cache merger, which applies delta entries last.
+        val postsByNumber = linkedMapOf<Int, ThreadPost>()
+        items.forEach { element ->
+            val item = element as? JsonObject ?: return@forEach
             val number = item.int("num")
-            if (number <= 0) return@mapNotNull null
-            parseCommon(item, number, isOp = item.int("op") == 1)
-        }.distinctBy(ThreadPost::number).sortedBy(ThreadPost::number)
+            if (number > 0) postsByNumber[number] = parseCommon(item, number, isOp = item.int("op") == 1)
+        }
+        val posts = postsByNumber.values.sortedBy(ThreadPost::number)
         if (!allowEmpty && posts.isEmpty()) throw IllegalStateException("Сервер 2ch не вернул посты")
         return posts
     }
