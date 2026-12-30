@@ -312,7 +312,7 @@ fun SettingsCategoryScreen(
     }) { insets ->
         Column(
             Modifier.fillMaxSize().padding(insets).then(
-                if (category == "storage" || category == "appearance") Modifier else Modifier.verticalScroll(rememberScrollState())
+                if (category == "storage" || category == "appearance" || category == "about") Modifier else Modifier.verticalScroll(rememberScrollState())
             )
         ) {
             when (category) {

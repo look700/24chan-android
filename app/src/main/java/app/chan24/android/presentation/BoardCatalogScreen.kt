@@ -79,7 +79,11 @@ fun BoardCatalogScreen(
     val pinnedBoards = remember(library.pinned, boardById) { library.pinned.mapNotNull(boardById::get) }
     val recentBoards = remember(library.recent, boardById) { library.recent.mapNotNull(boardById::get) }
     val favoriteBoards = remember(library.favorites, boardById) { library.favorites.mapNotNull(boardById::get) }
-    val groupedBoards = remember(visible) { visible.groupBy(Board::category).toList() }
+    val groupedBoards = remember(visible) { visible.groupBy(Board::category).toList().sortedBy { (category, boards) ->
+        // Adult sections go to the very bottom of the list (stable sort keeps the site's own order otherwise).
+        val adult = boards.any { it.isNsfw } || category.contains("взросл", true) || category.contains("adult", true) || category.contains("nsfw", true)
+        if (adult) 1 else 0
+    } }
     val pinnedIds = remember(pinnedBoards) { pinnedBoards.map(Board::id) }
 
     Scaffold(
