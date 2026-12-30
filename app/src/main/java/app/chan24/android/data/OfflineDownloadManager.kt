@@ -1,6 +1,7 @@
 package app.chan24.android.data
 
 import android.content.Context
+import app.chan24.android.domain.MediaAttachment
 import app.chan24.android.domain.ThreadRepository
 import app.chan24.android.domain.ThreadSnapshot
 import kotlinx.coroutines.CancellationException
@@ -75,6 +76,22 @@ class OfflineDownloadManager(
     )
     private val mediaRequests = ConcurrentHashMap<String, PendingMediaDownload>()
     private val downloadSemaphore = Semaphore(permits = 2)
+
+    init {
+        // Media downloads outlive the thread screen. Restore their request metadata
+        // and resume them when the application process recreates this manager.
+        restoreMediaRequests().forEach { (id, request) ->
+            mediaRequests[id] = request
+            if (request.store.localFile(request.boardId, request.file.path) != null) {
+                removeJob(id)
+            } else {
+                startMediaDownload(
+                    request.boardId, request.threadNumber, request.threadTitle,
+                    request.postNumber, request.file, request.store
+                )
+            }
+        }
+    }
     private val preparedSnapshots = ConcurrentHashMap<String, ThreadSnapshot>()
 
     fun request(boardId: String, threadNumber: Int, title: String) {
@@ -397,23 +414,81 @@ class OfflineDownloadManager(
     @Synchronized
     private fun persistJobs() {
         val array = JSONArray()
-        mutableJobs.value.filter { it.jobType == DownloadJobType.ARCHIVE }.forEach { job ->
+        mutableJobs.value.forEach { job ->
             array.put(JSONObject().apply {
-                put("boardId", job.boardId); put("threadNumber", job.threadNumber)
-                put("title", job.title); put("startedAt", job.startedAt)
+                put("boardId", job.boardId)
+                put("threadNumber", job.threadNumber)
+                put("title", job.title)
+                put("startedAt", job.startedAt)
+                put("jobType", job.jobType.name)
+                put("jobId", job.id)
+                if (job.jobType == DownloadJobType.MEDIA) {
+                    mediaRequests[job.id]?.let { request ->
+                        put("threadTitle", request.threadTitle)
+                        put("postNumber", request.postNumber)
+                        put("path", request.file.path)
+                        put("thumbnail", request.file.thumbnail)
+                        put("name", request.file.name)
+                        put("sizeKb", request.file.sizeKb)
+                        put("width", request.file.width)
+                        put("height", request.file.height)
+                        put("duration", request.file.duration)
+                    }
+                }
             })
         }
         prefs.edit().putString("jobs.v1", array.toString()).apply()
     }
+
     private fun restoreJobs(): List<ArchiveDownloadJob> {
         val raw = prefs.getString("jobs.v1", null) ?: return emptyList()
         return runCatching {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { i ->
                 val o = array.optJSONObject(i) ?: return@mapNotNull null
+                val type = runCatching { DownloadJobType.valueOf(o.optString("jobType", "ARCHIVE")) }
+                    .getOrDefault(DownloadJobType.ARCHIVE)
                 ArchiveDownloadJob(
-                    o.getString("boardId"), o.getInt("threadNumber"), o.optString("title"),
-                    o.optLong("startedAt"), error = "Загрузка прервана закрытием приложения. Нажмите «Повторить»."
+                    boardId = o.getString("boardId"),
+                    threadNumber = o.getInt("threadNumber"),
+                    title = o.optString("title"),
+                    startedAt = o.optLong("startedAt"),
+                    error = "Загрузка прервана закрытием приложения. Восстанавливаю задачу…",
+                    jobType = type,
+                    jobId = o.optString("jobId").takeIf { it.isNotBlank() && type == DownloadJobType.MEDIA }
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun restoreMediaRequests(): List<Pair<String, PendingMediaDownload>> {
+        val raw = prefs.getString("jobs.v1", null) ?: return emptyList()
+        val store = SavedMediaStore.getInstance(appContext)
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { i ->
+                val o = array.optJSONObject(i) ?: return@mapNotNull null
+                if (o.optString("jobType") != DownloadJobType.MEDIA.name) return@mapNotNull null
+                val boardId = o.optString("boardId").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val threadNumber = o.optInt("threadNumber").takeIf { it > 0 } ?: return@mapNotNull null
+                val path = o.optString("path").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val jobId = o.optString("jobId").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val file = MediaAttachment(
+                    path = path,
+                    thumbnail = o.optString("thumbnail"),
+                    name = o.optString("name").ifBlank { path.substringAfterLast('/') },
+                    sizeKb = o.optInt("sizeKb"),
+                    width = o.optInt("width"),
+                    height = o.optInt("height"),
+                    duration = o.optString("duration")
+                )
+                jobId to PendingMediaDownload(
+                    boardId = boardId,
+                    threadNumber = threadNumber,
+                    threadTitle = o.optString("threadTitle").ifBlank { o.optString("title") },
+                    postNumber = o.optInt("postNumber"),
+                    file = file,
+                    store = store
                 )
             }
         }.getOrDefault(emptyList())
