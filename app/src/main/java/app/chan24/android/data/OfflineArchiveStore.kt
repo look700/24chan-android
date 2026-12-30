@@ -167,7 +167,8 @@ class OfflineArchiveStore(context: Context) {
                 id = id, boardId = snapshot.boardId, threadNumber = snapshot.threadNumber,
                 title = title, archivedAt = System.currentTimeMillis(), postCount = snapshot.posts.size,
                 mediaCount = mediaKeys(file).size, totalBytes = totalBytes,
-                missingFiles = missingFiles, missingThread = false
+                missingFiles = missingFiles, missingThread = false,
+                folderId = previous?.folderId
             )
             mutableEntries.value = (listOf(entry) + mutableEntries.value.filterNot { it.id == id })
                 .sortedByDescending { it.archivedAt }
