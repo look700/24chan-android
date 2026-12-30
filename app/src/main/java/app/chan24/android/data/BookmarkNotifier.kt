@@ -77,6 +77,7 @@ object BookmarkNotifier {
         if (boardId.startsWith("4:")) Uri.parse("https://boards.4chan.org/${boardId.removePrefix("4:")}/thread/$number")
         else Uri.parse("https://2ch.su/$boardId/res/$number.html")
 
+    @android.annotation.SuppressLint("MissingPermission") // canPost() checks POST_NOTIFICATIONS and the global switch right below
     internal fun notify(context: Context, bookmark: ThreadBookmark, newPosts: Int) {
         if (!canPost(context)) return
         ensureChannel(context)
