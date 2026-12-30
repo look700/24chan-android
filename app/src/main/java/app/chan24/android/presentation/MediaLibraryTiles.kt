@@ -61,6 +61,7 @@ internal fun MediaLibraryTileActions(
     onToggleFavorite: () -> Unit,
     onOpenSource: () -> Unit,
     onDetails: () -> Unit,
+    onSave: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onMove: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null
@@ -86,6 +87,12 @@ internal fun MediaLibraryTileActions(
                 expanded = false
                 onDetails()
             })
+            onSave?.let { save ->
+                ModernDropdownMenuItem(text = { Text("Добавить в медиатеку") }, onClick = {
+                    expanded = false
+                    save()
+                })
+            }
             onMove?.let { move ->
                 ModernDropdownMenuItem(text = { Text("Переместить в папку") }, onClick = {
                     expanded = false

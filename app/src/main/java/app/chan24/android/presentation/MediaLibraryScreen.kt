@@ -675,6 +675,37 @@ fun MediaLibraryScreen(
                                         onDetails = {
                                             selectedDetails = MediaLibraryDetails(item.name, item.kind, item.sizeKb,
                                                 "Есть · локальная копия", item.sources)
+                                        },
+                                        onSave = {
+                                            val sourceFile = item.localFilePath?.let(::File)
+                                            if (sourceFile == null) {
+                                                android.widget.Toast.makeText(context, "Локальный файл недоступен", android.widget.Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                scope.launch {
+                                                    runCatching {
+                                                        store.saveFromFile(
+                                                            item.primarySource.boardId,
+                                                            item.primarySource.threadNumber,
+                                                            item.primarySource.threadTitle,
+                                                            item.primarySource.postNumber,
+                                                            MediaAttachment(item.path, name = item.name, sizeKb = item.sizeKb,
+                                                                width = 0, height = 0),
+                                                            sourceFile
+                                                        )
+                                                    }.onSuccess { added ->
+                                                        android.widget.Toast.makeText(
+                                                            context,
+                                                            if (added) "Добавлено в медиатеку" else "Файл уже есть в медиатеке",
+                                                            android.widget.Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }.onFailure { error ->
+                                                        android.widget.Toast.makeText(
+                                                            context, error.localizedMessage ?: "Не удалось сохранить файл",
+                                                            android.widget.Toast.LENGTH_LONG
+                                                        ).show()
+                                                    }
+                                                }
+                                            }
                                         }
                                     )
                                 }
