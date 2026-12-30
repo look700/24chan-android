@@ -386,28 +386,7 @@ fun SettingsCategoryScreen(
                     PreferenceInfo("Скрытие медиа убирает вложения из ленты, но оставляет доступ к галерее. Автообновление приостанавливается в режиме медленного соединения.")
                 }
                 "navigation" -> NavigationSettingsContent(navigationStore, boardLibraryStore, prefs)
-                "filters" -> {
-                    PreferenceToggle("Скрывать доски 18+", boardState.hideNsfw, boardLibraryStore::setHideNsfw)
-                    ContentFilterSettingsContent(boardLibraryStore)
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    Text("Управление состоянием тредов", Modifier.padding(start = 16.dp, top = 8.dp),
-                        style = MaterialTheme.typography.titleSmall)
-                    TextButton(
-                        onClick = { contentFilterStore.clearCollapsedThreads() },
-                        enabled = contentFilterState.collapsedThreads.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Развернуть свёрнутые треды (${contentFilterState.collapsedThreads.size})")
-                    }
-                    TextButton(
-                        onClick = { contentFilterStore.clearHiddenThreads() },
-                        enabled = contentFilterState.hiddenThreads.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Вернуть скрытые треды (${contentFilterState.hiddenThreads.size})")
-                    }
-                    PreferenceInfo("Эти действия снимают только локальные отметки скрытия и сворачивания. Сами треды, закладки и скачанные архивы не удаляются.")
-                }
+                "filters" -> ContentFilterSettingsContent(boardLibraryStore)
                 "privacy" -> {
                     PreferenceToggle("Медленное соединение", bool("slowConnection", false), {
                         setBool("slowConnection", it)

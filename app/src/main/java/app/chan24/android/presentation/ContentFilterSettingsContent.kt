@@ -1,8 +1,6 @@
 package app.chan24.android.presentation
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,7 +33,7 @@ fun ContentFilterSettingsContent(boardLibraryStore: BoardLibraryStore) {
     var clearAction by remember { mutableStateOf<String?>(null) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxWidth().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Фильтры содержимого", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
