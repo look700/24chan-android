@@ -119,10 +119,13 @@ internal fun MediaThumbnail(
                             VideoPosterFactory.create(localFile, maxDimensionPx)
                         }
                     } else {
-                        repository.loadOriginal(boardId, file.path).let { bytes ->
+                        val temporary = repository.downloadOriginalPreviewFile(boardId, file.path)
+                        try {
                             withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                VideoPosterFactory.create(bytes, maxDimensionPx)
+                                VideoPosterFactory.create(temporary, maxDimensionPx)
                             }
+                        } finally {
+                            temporary.delete()
                         }
                     }
                 } else {

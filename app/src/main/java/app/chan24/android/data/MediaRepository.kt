@@ -92,6 +92,61 @@ class MediaRepository(context: Context) {
         return file.takeIf { it.isFile && it.length() in 1..MAX_ORIGINAL_BYTES.toLong() }
     }
 
+    /**
+     * Streams an uncached original to a short-lived file for video poster extraction.
+     * Unlike loadOriginal(), this never creates a full-size in-memory ByteArray.
+     * The caller owns the returned file and must delete it after use.
+     */
+    suspend fun downloadOriginalPreviewFile(boardId: String, path: String): File =
+        withContext(Dispatchers.IO) {
+            val url = MediaUrlResolver.resolve(boardId, path)
+                ?: throw IOException("Недопустимый адрес вложения")
+            val extension = url.pathSegments.lastOrNull()
+                ?.substringAfterLast('.', "bin")
+                ?.takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) }
+                ?: "bin"
+            val temporary = File.createTempFile("24chan-video-preview-", ".$extension", cacheDirectory)
+            try {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Accept", "*/*")
+                    .header("User-Agent", GenericUserAgent.VALUE)
+                    .header("Referer", mediaReferer(boardId))
+                    .get()
+                    .build()
+                executeCancellable(request).use { response ->
+                    if (!response.isSuccessful) {
+                        throw IOException("Не удалось загрузить медиа (HTTP " + response.code + ")")
+                    }
+                    val body = response.body ?: throw IOException("Пустой ответ с медиа")
+                    if (body.contentLength() > MAX_ORIGINAL_BYTES.toLong()) {
+                        throw IOException("Файл слишком большой")
+                    }
+                    var total = 0L
+                    body.byteStream().use { input ->
+                        temporary.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(32 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > MAX_ORIGINAL_BYTES) throw IOException("Файл слишком большой")
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    if (total <= 0L) throw IOException("Пустой ответ с медиа")
+                }
+                temporary
+            } catch (cancelled: CancellationException) {
+                temporary.delete()
+                throw cancelled
+            } catch (error: Exception) {
+                temporary.delete()
+                throw error
+            }
+        }
+
     fun playbackCallFactory(boardId: String): okhttp3.Call.Factory =
         client.newBuilder().addInterceptor { chain ->
             val request = chain.request().newBuilder()
