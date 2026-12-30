@@ -283,10 +283,28 @@ class OfflineArchiveStore(context: Context) {
 
     private fun cleanupUnreferencedMedia() {
         val retained = mutableSetOf<String>()
-        root.listFiles()?.filter { it.isFile && it.name.endsWith(".thread.json") }?.forEach { file ->
-            val keys = readMediaKeys(file) ?: return
-            keys.forEach(retained::add)
+        val archives = root.listFiles()?.filter { it.isFile && it.name.endsWith(".thread.json") }.orEmpty()
+
+        for (file in archives) {
+            val manifestKeys = readMediaKeys(file)
+            if (manifestKeys != null) {
+                retained.addAll(manifestKeys)
+                continue
+            }
+
+            // Older archive versions did not persist archiveMediaKeys. Rebuild the
+            // references from the snapshot before considering any media deletion.
+            // If an archive cannot be decoded, abort cleanup rather than risk deleting
+            // media that may still be its only offline copy.
+            val snapshot = runCatching {
+                decodeSnapshot(JSONObject(file.readText(Charsets.UTF_8)))
+            }.getOrNull() ?: return
+            snapshot.posts.asSequence()
+                .flatMap { it.files.asSequence() }
+                .mapNotNull { media -> MediaUrlResolver.resolve(snapshot.boardId, media.path)?.toString() }
+                .forEach(retained::add)
         }
+
         val retainedDigests = retained.mapTo(mutableSetOf(), ::digest)
         mediaRoot.listFiles()?.filter { it.isFile && it.extension == "bin" }?.forEach { file ->
             if (file.nameWithoutExtension !in retainedDigests) file.delete()
