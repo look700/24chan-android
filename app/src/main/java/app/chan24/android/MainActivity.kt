@@ -11,6 +11,9 @@ import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -410,11 +413,12 @@ class MainActivity : FragmentActivity() {
                 ) { contentInsets ->
                     Box(Modifier.fillMaxSize().padding(contentInsets)) {
                         val board = selectedBoard
+                        val twoPaneWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
                         // Keep rememberSaveable and list scroll state of every screen while it is not on top (iOS keeps a NavigationStack per tab).
                         val screenKey = when {
                             showThreadCollections -> "threadCollections"
                             settingsCategory != null -> "settings:$settingsCategory"
-                            board != null && selectedThread > 0 -> "reader:${board.id}:$selectedThread"
+                            board != null && selectedThread > 0 && !twoPaneWidth -> "reader:${board.id}:$selectedThread"
                             board != null -> "catalog:${board.id}"
                             else -> "tab:${selectedTab.name}"
                         }
@@ -429,6 +433,36 @@ class MainActivity : FragmentActivity() {
                             }
                             retainedScreenKeys = ArrayList(updatedKeys)
                         }
+                        val readerPane: @Composable (Board) -> Unit = { board ->
+                        val title = if (board.service == BoardService.FOUR_CHAN)
+                            "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
+                        ThreadReaderScreen(
+                            boardTitle = title,
+                            viewModel = threadReaderViewModel(board.id, selectedThread),
+                            mediaRepository = mediaRepository,
+                            libraryStore = threadLibraryStore,
+                            savedMediaStore = savedMediaStore,
+                            offlineDownloadManager = offlineDownloadManager,
+                            threadCollectionsStore = threadCollectionsStore,
+                            onBack = closeReader,
+                            initialTargetPost = pendingTargetPost,
+                            onTargetHandled = { pendingTargetPost = 0 }
+                        )
+                        }
+                        val catalogPane: @Composable (Board) -> Unit = { board ->
+                        val title = if (board.service == BoardService.FOUR_CHAN)
+                            "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
+                        ThreadCatalogScreen(board.id, title, threadCatalogViewModel(board.id), threadLibraryStore, boardLibraryStore, offlineDownloadManager, mediaRepository,
+                            onBack = { selectedBoard = null }, onOpenThread = { thread ->
+                                threadLibraryStore.visitThread(board.id, thread.id, thread.title, allowHistory = navigationState.historyEnabled)
+                                selectedThread = thread.id
+                            }, onPostCreated = { number ->
+                                myPostsStore.add(board.id, number, number)
+                                // iOS opens the freshly created thread right after posting.
+                                if (number > 0) selectedThread = number
+                            })
+                        }
+                        val twoPane = twoPaneWidth
                         saveableStateHolder.SaveableStateProvider(screenKey) {
                         when {
                             showThreadCollections -> ThreadCollectionsScreen(
@@ -453,35 +487,24 @@ class MainActivity : FragmentActivity() {
                                 onOpenThread = openLibraryThread,
                                 onOpenMediaLibrary = { switchTab(AppTab.MEDIA) }
                             )
-                            board != null && selectedThread > 0 -> {
-                                val title = if (board.service == BoardService.FOUR_CHAN)
-                                    "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
-                                ThreadReaderScreen(
-                                    boardTitle = title,
-                                    viewModel = threadReaderViewModel(board.id, selectedThread),
-                                    mediaRepository = mediaRepository,
-                                    libraryStore = threadLibraryStore,
-                                    savedMediaStore = savedMediaStore,
-                                    offlineDownloadManager = offlineDownloadManager,
-                                    threadCollectionsStore = threadCollectionsStore,
-                                    onBack = closeReader,
-                                    initialTargetPost = pendingTargetPost,
-                                    onTargetHandled = { pendingTargetPost = 0 }
-                                )
+                            board != null && twoPane -> Row(Modifier.fillMaxSize()) {
+                                // Android-native adaptation: tablets and landscape show the catalog and the thread side by side.
+                                Box(Modifier.weight(0.38f).fillMaxHeight()) {
+                                    saveableStateHolder.SaveableStateProvider("pane-catalog:${board.id}") { catalogPane(board) }
+                                }
+                                androidx.compose.material3.VerticalDivider()
+                                Box(Modifier.weight(0.62f).fillMaxHeight()) {
+                                    if (selectedThread > 0) {
+                                        saveableStateHolder.SaveableStateProvider("pane-reader:${board.id}:$selectedThread") { readerPane(board) }
+                                    } else {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Text("Выберите тред", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
                             }
-                            board != null -> {
-                                val title = if (board.service == BoardService.FOUR_CHAN)
-                                    "4chan /" + board.id.removePrefix("4:") + "/" else "/${board.id}/"
-                                ThreadCatalogScreen(board.id, title, threadCatalogViewModel(board.id), threadLibraryStore, boardLibraryStore, offlineDownloadManager, mediaRepository,
-                                    onBack = { selectedBoard = null }, onOpenThread = { thread ->
-                                        threadLibraryStore.visitThread(board.id, thread.id, thread.title, allowHistory = navigationState.historyEnabled)
-                                        selectedThread = thread.id
-                                    }, onPostCreated = { number ->
-                                        myPostsStore.add(board.id, number, number)
-                                        // iOS opens the freshly created thread right after posting.
-                                        if (number > 0) selectedThread = number
-                                    })
-                            }
+                            board != null && selectedThread > 0 -> readerPane(board)
+                            board != null -> catalogPane(board)
                             else -> when (selectedTab) {
                                 AppTab.BOARDS -> BoardCatalogScreen(
                                     boardViewModel, boardLibraryStore,
