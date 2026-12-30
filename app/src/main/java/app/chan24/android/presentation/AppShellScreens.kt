@@ -1,6 +1,5 @@
 package app.chan24.android.presentation
 
-import app.chan24.android.data.BookmarkNotifier
 import app.chan24.android.data.SecurePrefs
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -557,31 +556,6 @@ internal fun NavigationSettingsContent(
         }, enabled = !showReplies || showHistory || showMyPosts)
         PreferenceInfo("Во вкладке «История» должен оставаться хотя бы один внутренний раздел. Отключение истории просмотров в настройках приватности отдельно управляет сбором просмотренных тредов.")
         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-        Text("Уведомления", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
-            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        val notifyContext = LocalContext.current
-        val notifyPrefs = remember { SecurePrefs.open(notifyContext, "app-settings") }
-        var notifyEnabled by remember { mutableStateOf(notifyPrefs.getBoolean(BookmarkNotifier.KEY_ENABLED, false)) }
-        val notifyParanoia = notifyPrefs.getBoolean("paranoia", false)
-        fun applyNotify(enabled: Boolean) {
-            notifyEnabled = enabled
-            notifyPrefs.edit().putBoolean(BookmarkNotifier.KEY_ENABLED, enabled).apply()
-            BookmarkNotifier.sync(notifyContext)
-        }
-        val notifyPermission = rememberLauncherForActivityResult(
-            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-        ) { granted -> applyNotify(granted) }
-        PreferenceToggle("Новые посты в закладках", notifyEnabled && !notifyParanoia, { wanted ->
-            if (wanted && BookmarkNotifier.needsPermissionRequest(notifyContext)) {
-                notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            } else applyNotify(wanted)
-        }, enabled = !notifyParanoia)
-        PreferenceInfo(
-            if (notifyParanoia) "В режиме паранойи уведомления отключены."
-            else "Раз в ~30 минут приложение проверяет закладки в фоне и сообщает о новых постах. Выключено по умолчанию. Текст уведомления скрыт на заблокированном экране."
-        )
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-
         PreferenceToggle("Автоматически скрывать нижнюю панель в открытом треде",
             state.autoHideBottomBar, store::setAutoHideBottomBar)
         PreferenceToggle("Повторное нажатие вкладки возвращает к началу",
