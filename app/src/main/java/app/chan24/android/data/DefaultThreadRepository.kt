@@ -14,16 +14,19 @@ class DefaultThreadRepository(context: Context, private val remote: ThreadRemote
 
     override suspend fun cachedThread(boardId: String, threadNumber: Int): ThreadSnapshot? {
         val cached = cache.read(boardId, threadNumber) ?: return null
-        return runCatching {
-            ThreadSnapshot(boardId, threadNumber, parse(boardId, cached.rawPayload), cached.lastFullRefreshAt)
-        }.getOrNull()
+        val posts = parseCachedOrNull(boardId, cached.rawPayload) ?: run {
+            cache.invalidate(boardId, threadNumber)
+            return null
+        }
+        return ThreadSnapshot(boardId, threadNumber, posts, cached.lastFullRefreshAt)
     }
 
     override suspend fun loadThread(boardId: String, threadNumber: Int, forceFullRefresh: Boolean): ThreadSnapshot =
         locks.withLock("$boardId/$threadNumber") {
             val now = System.currentTimeMillis()
             val cached = cache.read(boardId, threadNumber)
-            val cachedPosts = cached?.let { runCatching { parse(boardId, it.rawPayload) }.getOrNull() }
+            val cachedPosts = cached?.let { parseCachedOrNull(boardId, it.rawPayload) }
+            if (cached != null && cachedPosts == null) cache.invalidate(boardId, threadNumber)
             if (boardId.startsWith("4:")) {
                 val validator = if (cachedPosts != null && !forceFullRefresh) cached?.lastModified else null
                 val response = remote.fetch(boardId, threadNumber, validator)
@@ -85,6 +88,15 @@ class DefaultThreadRepository(context: Context, private val remote: ThreadRemote
         val merged = existing.associateByTo(sortedMapOf()) { it.number }
         delta.forEach { merged[it.number] = it }
         return merged.values.toList()
+    }
+
+    /** Cached payloads are untrusted persisted data; cancellation must still propagate. */
+    private suspend fun parseCachedOrNull(boardId: String, raw: String) = try {
+        parse(boardId, raw)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
     }
 
     /** JSON decoding and domain mapping can be substantial for large threads. */

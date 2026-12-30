@@ -22,11 +22,34 @@ internal class ThreadCache(context: Context) {
     suspend fun read(boardId: String, number: Int): CachedThread? = withContext(Dispatchers.IO) {
         if (paranoia()) return@withContext null
         val target = file(boardId, number)
-        if (!target.isFile || target.length() !in 1L..MAX_CACHE_BYTES.toLong()) return@withContext null
-        val raw = runCatching { target.readText(Charsets.UTF_8) }.getOrNull() ?: return@withContext null
+        if (!target.isFile) return@withContext null
+        if (!isValidThreadCacheLength(target.length())) {
+            invalidateBlocking(boardId, number)
+            return@withContext null
+        }
+        val raw = try {
+            target.readText(Charsets.UTF_8)
+        } catch (_: IOException) {
+            invalidateBlocking(boardId, number)
+            return@withContext null
+        }
         target.setLastModified(System.currentTimeMillis())
         CachedThread(raw, preferences.getString("lm:${key(boardId, number)}", null),
             preferences.getLong("full:${key(boardId, number)}", 0L))
+    }
+
+    suspend fun invalidate(boardId: String, number: Int) = withContext(Dispatchers.IO) {
+        invalidateBlocking(boardId, number)
+    }
+
+    private fun invalidateBlocking(boardId: String, number: Int) {
+        val target = file(boardId, number)
+        target.delete()
+        File(directory, target.name + ".tmp").delete()
+        preferences.edit()
+            .remove("lm:${key(boardId, number)}")
+            .remove("full:${key(boardId, number)}")
+            .apply()
     }
 
     suspend fun write(boardId: String, number: Int, rawPayload: String, lastModified: String? = null,
@@ -106,3 +129,6 @@ internal class ThreadCache(context: Context) {
         private const val MAX_TOTAL_CACHE_BYTES = 128L * 1024 * 1024
     }
 }
+
+internal fun isValidThreadCacheLength(length: Long): Boolean =
+    length in 1L..(16L * 1024L * 1024L)
