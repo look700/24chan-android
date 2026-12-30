@@ -65,6 +65,7 @@ import androidx.compose.runtime.getValue
 import app.chan24.android.domain.ThreadPost
 import app.chan24.android.domain.MediaKind
 import app.chan24.android.data.MediaRepository
+import app.chan24.android.data.MediaUrlResolver
 import app.chan24.android.data.ContentFilterStore
 import app.chan24.android.data.ContentFilterEvaluator
 import app.chan24.android.data.ThreadLibraryStore
@@ -218,10 +219,6 @@ fun ThreadReaderScreen(
             translationNotice = null
             return
         }
-        if (Build.VERSION.SDK_INT < 31) {
-            translationNotice = "Встроенный офлайн-перевод доступен начиная с Android 12."
-            return
-        }
         val postsToTranslate = state.posts.filter { post ->
             val cached = translatedPosts[post.number]
             cached == null || cached.sourceHtml != post.html || cached.sourcePlainText != post.plainText
@@ -245,7 +242,7 @@ fun ThreadReaderScreen(
                     }
                 }
                 val translated = if (requests.isEmpty()) emptyMap()
-                    else AndroidSystemPostTranslator.translate(context, requests)
+                    else PostTranslator.translate(requests)
                 val translatedEntries = withContext(kotlinx.coroutines.Dispatchers.Default) {
                     postsToTranslate.associate { post ->
                         post.number to TranslatedPostHtml(
@@ -275,14 +272,14 @@ fun ThreadReaderScreen(
                 val applied = applicableEntries.size
                 if (applied > 0) {
                     showTranslation = true
-                    translationNotice = "Перевод готов. Обработано постов: " + applied + "."
+                    translationNotice = "Перевод Google Translate готов. Обработано постов: " + applied + ". Текст постов отправляется сервису для перевода."
                 } else {
                     translationNotice = "Посты изменились во время перевода. Повторите попытку."
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                translationNotice = error.message ?: "Не удалось выполнить офлайн-перевод."
+                translationNotice = error.message ?: "Не удалось выполнить перевод."
             } finally {
                 translatingThread = false
             }
@@ -505,7 +502,7 @@ fun ThreadReaderScreen(
                                         translatingThread -> "Перевожу тред…"
                                         showTranslation && !hasUntranslatedPosts -> "Показать оригинал"
                                         showTranslation -> "Перевести новые посты"
-                                        else -> "Перевести на русский"
+                                        else -> "Перевести на русский (онлайн)"
                                     })
                                 },
                                 enabled = !translatingThread && state.posts.isNotEmpty(),
@@ -534,21 +531,28 @@ fun ThreadReaderScreen(
                             readerMenuExpanded = false
                             bulkSaveInProgress = true
                             bulkSaveStatus = null
-                            scope.launch {
-                                var saved = 0
-                                var existing = 0
-                                var failed = 0
-                                val title = threadTitle
-                                state.posts.forEach { post ->
-                                    post.files.forEach { file ->
-                                        runCatching { savedMediaStore.save(state.boardId, state.threadNumber, title, post.number, file, mediaRepository) }
-                                            .onSuccess { if (it) saved++ else existing++ }
-                                            .onFailure { failed++ }
-                                    }
-                                }
-                                bulkSaveStatus = "Сохранено: $saved · уже было: $existing · ошибок: $failed"
-                                bulkSaveInProgress = false
+                            val title = threadTitle
+                            val uniqueFiles = state.posts.flatMap { post ->
+                                post.files.map { post.number to it }
+                            }.distinctBy { (_, file) ->
+                                MediaUrlResolver.resolve(state.boardId, file.path)?.toString() ?: file.path
                             }
+                            var alreadySaved = 0
+                            var queued = 0
+                            uniqueFiles.forEach { (postNumber, file) ->
+                                if (savedMediaStore.localFile(state.boardId, file.path) != null) {
+                                    alreadySaved++
+                                } else if (offlineDownloadManager.startMediaDownload(
+                                        state.boardId, state.threadNumber, title,
+                                        postNumber, file, savedMediaStore
+                                    )) {
+                                    queued++
+                                } else {
+                                    alreadySaved++
+                                }
+                            }
+                            bulkSaveStatus = "Добавлено в очередь: $queued · уже сохранено: $alreadySaved"
+                            bulkSaveInProgress = false
                         })
                         ModernDropdownMenuItem(
                             text = { Text(if (gallerySaveInProgress) "Сохраняю в галерею…" else "Сохранить медиа в галерею телефона") },
@@ -700,15 +704,10 @@ fun ThreadReaderScreen(
                         onNavigateToPost = { target -> openBranch(BranchNode(target, BranchMode.POST)) },
                         onOpenMedia = { viewerIndex = it },
                         onSaveMedia = { file, postNumber ->
-                            scope.launch {
-                                runCatching {
-                                    savedMediaStore.save(
-                                        state.boardId, state.threadNumber,
-                                        threadTitle,
-                                        postNumber, file, mediaRepository
-                                    )
-                                }
-                            }
+                            offlineDownloadManager.startMediaDownload(
+                                state.boardId, state.threadNumber, threadTitle,
+                                postNumber, file, savedMediaStore
+                            )
                         },
                         onSaveMediaToGallery = { file, postNumber -> requestGallerySave(listOf(ThreadMediaItem(postNumber, file))) }
                     )
@@ -934,16 +933,11 @@ fun ThreadReaderScreen(
                                     onNavigateToPost = { target -> navigateBranch(BranchNode(target, BranchMode.POST)) },
                                     onOpenMedia = { viewerIndex = it },
                                     onSaveMedia = { file, postNumber ->
-                                        scope.launch {
-                                            runCatching {
-                                                savedMediaStore.save(
-                                                    state.boardId, state.threadNumber,
-                                                    threadTitle,
-                                                    postNumber, file, mediaRepository
-                                                )
-                                            }
-                                        }
-                                    },
+                            offlineDownloadManager.startMediaDownload(
+                                state.boardId, state.threadNumber, threadTitle,
+                                postNumber, file, savedMediaStore
+                            )
+                        },
                                     onSaveMediaToGallery = { file, postNumber -> requestGallerySave(listOf(ThreadMediaItem(postNumber, file))) }
                                 )
                             }
@@ -973,6 +967,7 @@ fun ThreadReaderScreen(
             boardId = state.boardId,
             repository = mediaRepository,
             savedMediaStore = savedMediaStore,
+            downloadManager = offlineDownloadManager,
             threadNumber = state.threadNumber,
             threadTitle = threadTitle,
             allowSave = !paranoia,

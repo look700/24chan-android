@@ -94,6 +94,44 @@ class SavedMediaStore(context: Context) {
         true
     }
 
+    suspend fun saveFromFile(
+        boardId: String, threadNumber: Int, threadTitle: String, postNumber: Int,
+        file: MediaAttachment, source: File
+    ): Boolean = mutex.withLock {
+        val url = MediaUrlResolver.resolve(boardId, file.path) ?: throw IOException("Недопустимый адрес вложения")
+        if (!source.isFile || source.length() !in 1..MAX_SAVED_MEDIA_BYTES.toLong()) throw IOException("Недопустимый размер файла")
+        val id = url.toString()
+        val alreadySaved = withContext(Dispatchers.IO) { mutableEntries.value.any { it.id == id && resolveLocalFile(it) != null } }
+        if (alreadySaved) return@withLock false
+        val digest = MessageDigest.getInstance("SHA-256").digest(id.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val extension = file.name.substringAfterLast('.', file.extension).lowercase()
+            .filter { it.isLetterOrDigit() }.take(8).ifBlank { "bin" }
+        val destination = File(directory, "$digest.$extension")
+        val temporary = File(directory, "$digest.$extension.tmp")
+        try {
+            withContext(Dispatchers.IO) {
+                source.inputStream().buffered().use { input ->
+                    temporary.outputStream().buffered().use { output -> input.copyTo(output, 32 * 1024) }
+                }
+                if (!temporary.renameTo(destination)) {
+                    destination.delete()
+                    if (!temporary.renameTo(destination)) throw IOException("Не удалось записать файл медиатеки")
+                }
+            }
+        } finally { temporary.delete() }
+        val entry = SavedMediaEntry(
+            id = id, boardId = boardId, threadNumber = threadNumber, threadTitle = threadTitle,
+            postNumber = postNumber, path = file.path, name = file.name,
+            sizeKb = maxOf(file.sizeKb, ((source.length() + 1023) / 1024).toInt()),
+            width = file.width, height = file.height, kind = file.kind,
+            savedAt = System.currentTimeMillis(), localPath = destination.absolutePath
+        )
+        mutableEntries.value = (listOf(entry) + mutableEntries.value.filterNot { it.id == id }).sortedByDescending { it.savedAt }
+        withContext(Dispatchers.IO) { persist() }
+        true
+    }
+
     suspend fun remove(entry: SavedMediaEntry) = mutex.withLock {
         withContext(Dispatchers.IO) { resolveLocalFile(entry)?.delete() }
         mutableEntries.value = mutableEntries.value.filterNot { it.id == entry.id }

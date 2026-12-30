@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 data class ArchiveEstimate(val postCount: Int, val mediaCount: Int, val estimatedBytes: Long)
@@ -31,15 +32,19 @@ data class ArchiveConfirmation(
     val boardId: String, val threadNumber: Int, val title: String,
     val estimate: ArchiveEstimate, val isUpdate: Boolean
 )
+enum class DownloadJobType { ARCHIVE, MEDIA }
+
 data class ArchiveDownloadJob(
     val boardId: String, val threadNumber: Int, val title: String, val startedAt: Long,
     val completedFiles: Int = 0, val totalFiles: Int = 0,
     val bytesDownloaded: Long = 0, val expectedBytes: Long = 0,
     val currentFileName: String? = null, val currentFileBytes: Long = 0L,
     val currentFileExpectedBytes: Long = 0L, val isPaused: Boolean = false,
-    val isCancelling: Boolean = false, val error: String? = null
+    val isCancelling: Boolean = false, val error: String? = null,
+    val jobType: DownloadJobType = DownloadJobType.ARCHIVE,
+    val jobId: String? = null
 ) {
-    val id: String get() = "${boardId}/${threadNumber}"
+    val id: String get() = jobId ?: "${boardId}/${threadNumber}"
     val fraction: Float get() = if (totalFiles <= 0) 0f else
         (completedFiles.toFloat() / totalFiles).coerceIn(0f, 1f)
 }
@@ -63,6 +68,12 @@ class OfflineDownloadManager(
     val preparationError: StateFlow<String?> = mutableError
     private val running = ConcurrentHashMap<String, Job>()
     private val pauseSignals = ConcurrentHashMap<String, MutableStateFlow<Boolean>>()
+    private data class PendingMediaDownload(
+        val boardId: String, val threadNumber: Int, val threadTitle: String,
+        val postNumber: Int, val file: app.chan24.android.domain.MediaAttachment,
+        val store: SavedMediaStore
+    )
+    private val mediaRequests = ConcurrentHashMap<String, PendingMediaDownload>()
     private val downloadSemaphore = Semaphore(permits = 2)
     private val preparedSnapshots = ConcurrentHashMap<String, ThreadSnapshot>()
 
@@ -262,6 +273,79 @@ class OfflineDownloadManager(
         task.start()
     }
 
+    fun startMediaDownload(
+        boardId: String,
+        threadNumber: Int,
+        threadTitle: String,
+        postNumber: Int,
+        file: app.chan24.android.domain.MediaAttachment,
+        savedMediaStore: SavedMediaStore
+    ): Boolean {
+        val canonical = MediaUrlResolver.resolve(boardId, file.path)?.toString() ?: return false
+        if (savedMediaStore.localFile(boardId, file.path) != null) return false
+        val id = "media:" + java.util.UUID.nameUUIDFromBytes(canonical.toByteArray(Charsets.UTF_8)).toString()
+        if (running[id]?.isActive == true) return false
+        mediaRequests[id] = PendingMediaDownload(boardId, threadNumber, threadTitle, postNumber, file, savedMediaStore)
+        mutableJobs.update { current ->
+            current.filterNot { it.id == id } + ArchiveDownloadJob(
+                boardId = boardId, threadNumber = threadNumber,
+                title = file.name.ifBlank { "Медиа из треда №$threadNumber" },
+                startedAt = System.currentTimeMillis(), totalFiles = 1,
+                expectedBytes = file.sizeKb.coerceAtLeast(0).toLong() * 1024L,
+                currentFileName = file.name, jobType = DownloadJobType.MEDIA, jobId = id
+            )
+        }
+        persistJobs()
+        val pause = MutableStateFlow(false)
+        pauseSignals[id] = pause
+        val task = scope.launch(context = Dispatchers.IO, start = CoroutineStart.LAZY) {
+            var temporary: java.io.File? = null
+            try {
+                downloadSemaphore.withPermit {
+                    temporary = java.io.File.createTempFile("24chan-media-", ".part", appContext.cacheDir)
+                    mediaRepository.downloadOriginalToFile(
+                        boardId = boardId, path = file.path, destination = temporary!!,
+                        onProgress = { received, contentLength ->
+                            updateJob(id) {
+                                it.copy(
+                                    bytesDownloaded = received,
+                                    expectedBytes = if (contentLength > 0L) contentLength else it.expectedBytes,
+                                    currentFileBytes = received, currentFileExpectedBytes = contentLength
+                                )
+                            }
+                        },
+                        checkpoint = { pause.first { paused -> !paused } }
+                    )
+                }
+                savedMediaStore.saveFromFile(
+                    boardId, threadNumber, threadTitle, postNumber, file,
+                    temporary ?: throw IOException("Файл загрузки потерян")
+                )
+                removeJob(id)
+            } catch (cancelled: CancellationException) {
+                removeJob(id)
+                throw cancelled
+            } catch (error: Exception) {
+                updateJob(id) {
+                    it.copy(
+                        error = error.message ?: "Не удалось сохранить медиа",
+                        currentFileName = null, currentFileBytes = 0L, currentFileExpectedBytes = 0L,
+                        isPaused = false, isCancelling = false
+                    )
+                }
+                persistJobs()
+            } finally {
+                temporary?.delete()
+                pauseSignals.remove(id)
+                running.remove(id)
+                persistJobs()
+            }
+        }
+        running[id] = task
+        task.start()
+        return true
+    }
+
     fun pause(id: String) {
         pauseSignals[id]?.value = true
         updateJob(id) { it.copy(isPaused = true) }
@@ -277,7 +361,12 @@ class OfflineDownloadManager(
     }
     fun retry(id: String) {
         val job = mutableJobs.value.firstOrNull { it.id == id } ?: return
-        if (job.error != null) start(job.boardId, job.threadNumber, job.title)
+        if (job.error == null) return
+        if (job.jobType == DownloadJobType.MEDIA) {
+            mediaRequests[id]?.let {
+                startMediaDownload(it.boardId, it.threadNumber, it.threadTitle, it.postNumber, it.file, it.store)
+            }
+        } else start(job.boardId, job.threadNumber, job.title)
     }
     suspend fun removeArchive(entry: OfflineArchiveEntry) {
         cancel(entry.id)
@@ -288,6 +377,8 @@ class OfflineDownloadManager(
         running.values.toList().forEach { it.cancel() }
         running.values.toList().forEach { it.join() }
         mutableJobs.update { emptyList() }
+        mediaRequests.clear()
+        pauseSignals.clear()
         persistJobs()
         archiveStore.removeAll()
     }
@@ -299,12 +390,14 @@ class OfflineDownloadManager(
     }
     private fun removeJob(id: String) {
         mutableJobs.update { current -> current.filterNot { it.id == id } }
+        mediaRequests.remove(id)
+        pauseSignals.remove(id)
         persistJobs()
     }
     @Synchronized
     private fun persistJobs() {
         val array = JSONArray()
-        mutableJobs.value.forEach { job ->
+        mutableJobs.value.filter { it.jobType == DownloadJobType.ARCHIVE }.forEach { job ->
             array.put(JSONObject().apply {
                 put("boardId", job.boardId); put("threadNumber", job.threadNumber)
                 put("title", job.title); put("startedAt", job.startedAt)

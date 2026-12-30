@@ -97,13 +97,19 @@ private fun DownloadJobCard(job: ArchiveDownloadJob, manager: OfflineDownloadMan
             Text(job.title.ifBlank { "Тред №${job.threadNumber}" }, fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.titleSmall)
             Text(
-                "${job.boardId} · тред №${job.threadNumber}",
+                (if (job.jobType == app.chan24.android.data.DownloadJobType.MEDIA) "Медиа" else "Архив треда") +
+                    " · ${job.boardId} · тред №${job.threadNumber}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Файлы: ${job.completedFiles} / ${job.totalFiles}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (job.jobType == app.chan24.android.data.DownloadJobType.MEDIA) {
+                        if (job.error == null) "Сохранение медиа" else "Медиа не сохранено"
+                    } else "Файлы: ${job.completedFiles} / ${job.totalFiles}",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
             }
             Text(

@@ -107,6 +107,7 @@ fun ThreadMediaViewer(
     boardId: String,
     repository: MediaRepository,
     savedMediaStore: SavedMediaStore,
+    downloadManager: app.chan24.android.data.OfflineDownloadManager? = null,
     threadNumber: Int,
     threadTitle: String,
     allowSave: Boolean = true,
@@ -306,13 +307,25 @@ fun ThreadMediaViewer(
                                     scope.launch {
                                         savingPath = activeItem.file.path
                                         try {
-                                            val didSave = savedMediaStore.save(
-                                                activeItem.sourceBoardId ?: boardId,
-                                                activeItem.sourceThreadNumber ?: threadNumber,
-                                                activeItem.sourceThreadTitle ?: threadTitle,
-                                                activeItem.postNumber, activeItem.file, repository
-                                            )
-                                            actionStatus = activeItem.file.path to if (didSave) "Добавлено в медиатеку" else "Уже сохранено в медиатеку"
+                                            val sourceBoard = activeItem.sourceBoardId ?: boardId
+                                            val sourceThread = activeItem.sourceThreadNumber ?: threadNumber
+                                            val sourceTitle = activeItem.sourceThreadTitle ?: threadTitle
+                                            val manager = downloadManager
+                                            if (manager != null) {
+                                                val queued = manager.startMediaDownload(
+                                                    sourceBoard, sourceThread, sourceTitle,
+                                                    activeItem.postNumber, activeItem.file, savedMediaStore
+                                                )
+                                                actionStatus = activeItem.file.path to
+                                                    if (queued) "Добавлено в очередь загрузок" else "Уже сохранено или загружается"
+                                            } else {
+                                                val didSave = savedMediaStore.save(
+                                                    sourceBoard, sourceThread, sourceTitle,
+                                                    activeItem.postNumber, activeItem.file, repository
+                                                )
+                                                actionStatus = activeItem.file.path to
+                                                    if (didSave) "Добавлено в медиатеку" else "Уже сохранено в медиатеку"
+                                            }
                                         } catch (cancelled: CancellationException) {
                                             throw cancelled
                                         } catch (_: Exception) {
