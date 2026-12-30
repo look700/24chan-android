@@ -598,22 +598,35 @@ internal fun StaticImagePage(
 @Composable
 internal fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository: MediaRepository, active: Boolean) {
     var retry by remember(item.file.path) { mutableIntStateOf(0) }
-    var bytes by remember(item.file.path, item.localFilePath) { mutableStateOf<ByteArray?>(null) }
+    var mediaFile by remember(item.file.path, item.localFilePath) { mutableStateOf<File?>(null) }
+    var ownsTemporaryFile by remember(item.file.path, item.localFilePath) { mutableStateOf(false) }
     var loading by remember(item.file.path) { mutableStateOf(true) }
     var failed by remember(item.file.path, item.localFilePath) { mutableStateOf(false) }
+
+    DisposableEffect(mediaFile, ownsTemporaryFile) {
+        val fileToDelete = mediaFile.takeIf { ownsTemporaryFile }
+        onDispose { fileToDelete?.delete() }
+    }
+
     LaunchedEffect(boardId, item.file.path, item.localFilePath, retry, active) {
+        mediaFile = null
+        ownsTemporaryFile = false
         if (!active) {
-            bytes = null
             loading = false
+            failed = false
             return@LaunchedEffect
         }
         loading = true
         failed = false
-        bytes = null
         try {
-            bytes = item.localFilePath?.let { path ->
-                withContext(Dispatchers.IO) { File(path).takeIf { it.isFile }?.readBytes() }
-            } ?: repository.loadOriginal(boardId, item.file.path)
+            val localFile = item.localFilePath?.let(::File)?.takeIf { it.isFile }
+                ?: repository.localOriginalFile(boardId, item.file.path)
+            if (localFile != null && localFile.isFile) {
+                mediaFile = localFile
+            } else {
+                mediaFile = repository.downloadOriginalPreviewFile(boardId, item.file.path)
+                ownsTemporaryFile = true
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -622,10 +635,11 @@ internal fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository:
             loading = false
         }
     }
+
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when {
-            bytes != null -> AsyncImage(
-                model = bytes!!,
+            mediaFile != null -> AsyncImage(
+                model = mediaFile,
                 contentDescription = item.file.name,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit
@@ -636,9 +650,7 @@ internal fun AnimatedGifPage(boardId: String, item: ThreadMediaItem, repository:
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("Не удалось загрузить GIF", color = Color.White)
-                OutlinedButton(onClick = { retry++ }) {
-                    Text("Повторить", color = Color.White)
-                }
+                OutlinedButton(onClick = { retry++ }) { Text("Повторить", color = Color.White) }
             }
         }
     }

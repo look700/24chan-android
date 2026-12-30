@@ -198,7 +198,7 @@ internal fun settingsIcon(id: String): androidx.compose.ui.graphics.vector.Image
         "privacy" -> VisibilityOff
         "security" -> Lock
         "storage" -> Storage
-        "downloads" -> androidx.compose.material.icons.filled.Download
+        "downloads" -> Icons.Filled.Storage
         "backup" -> Backup
         "posting" -> Edit
         else -> Info

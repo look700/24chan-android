@@ -135,6 +135,7 @@ internal fun Media3PlayerPage(
             ?: repository.resolveMediaUrl(boardId, item.file.path)?.let(Uri::parse)
     }
     var retry by remember(item.file.path) { mutableIntStateOf(0) }
+    var inlinePlaybackRequested by remember(item.file.path) { mutableStateOf(false) }
     var playbackError by remember(item.file.path) { mutableStateOf(false) }
     var playbackState by remember(item.file.path) { mutableIntStateOf(Player.STATE_IDLE) }
     var isPlaying by remember(item.file.path) { mutableStateOf(false) }
@@ -147,8 +148,8 @@ internal fun Media3PlayerPage(
     val memory = remember { SecurePrefs.open(context, "playback-memory") }
     val memoryKey = "$boardId/${item.file.path}"
     val paranoiaMode = settings.getBoolean("paranoia", false) || settings.getBoolean("paranoia_cleanup_pending", false)
-    val exoPlayer = remember(uri, retry, active) {
-        if (uri == null || !active) null else {
+    val exoPlayer = remember(uri, retry, active, inlinePlaybackRequested) {
+        if (uri == null || !active || (inline && !inlinePlaybackRequested)) null else {
             val httpFactory = OkHttpDataSource.Factory(repository.playbackCallFactory(boardId))
                 .setUserAgent(app.chan24.android.data.GenericUserAgent.VALUE)
             val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
@@ -170,7 +171,7 @@ internal fun Media3PlayerPage(
                         val saved = memory.getLong(memoryKey, 0L)
                         if (saved > 0L) seekTo(saved)
                     }
-                    playWhenReady = !inline
+                    playWhenReady = true
                     prepare()
                 }
         }
@@ -241,6 +242,21 @@ internal fun Media3PlayerPage(
                 Text("Не удалось воспроизвести файл. Формат или кодек может не поддерживаться устройством.", color = Color.White)
                 OutlinedButton(onClick = { playbackError = false; retry++ }) {
                     Text("Повторить", color = Color.White)
+                }
+            } else if (exoPlayer == null) {
+                Box(
+                    Modifier.fillMaxWidth().height(220.dp)
+                        .background(Color.Black.copy(alpha = 0.88f), MaterialTheme.shapes.medium),
+                    contentAlignment = Alignment.Center
+                ) {
+                    IconButton(
+                        onClick = { inlinePlaybackRequested = true },
+                        modifier = Modifier.size(64.dp)
+                            .background(Color.White.copy(alpha = 0.16f), CircleShape)
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = "Воспроизвести",
+                            tint = Color.White, modifier = Modifier.size(38.dp))
+                    }
                 }
             } else if (exoPlayer != null) {
                 Box(Modifier.fillMaxWidth().height(220.dp)) {
