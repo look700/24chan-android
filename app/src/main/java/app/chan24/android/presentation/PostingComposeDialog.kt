@@ -76,6 +76,8 @@ internal fun TwoChanPostingDialog(
     val appPrefs = remember { SecurePrefs.open(context, "app-settings") }
     val paranoia = remember { appPrefs.getBoolean("paranoia", false) }
     val draftStore = remember { ComposeDraftStore.getInstance(context) }
+    val savedMediaStore = remember { SavedMediaStore.getInstance(context) }
+    var showSavedMediaPicker by remember { mutableStateOf(false) }
     val key = "draft:"+board+":"+thread
     val reviewKey = "uncertain:"+board+":"+thread
     var name by rememberSaveable { mutableStateOf(SecurePrefs.open(context, "app-settings").getString("postName","") ?: "") }
@@ -389,6 +391,7 @@ internal fun TwoChanPostingDialog(
                         }
                     }
                     OutlinedButton(onClick={picker.launch(arrayOf("image/*","video/*","audio/*","application/octet-stream"))},enabled=files.size<4 && !busy) { Text("Добавить файлы") }
+                    OutlinedButton(onClick={ showSavedMediaPicker = true },enabled=files.size<4 && !busy) { Text("Из медиатеки") }
                     if(captchaVisible && captchaStep!=null) {
                         Text("Выберите эмодзи с картинки (нажато: $clicks)",style=MaterialTheme.typography.titleSmall)
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -562,6 +565,26 @@ internal fun TwoChanPostingDialog(
                 }, enabled = !paranoia && draftRecords.size < 50) { Text("Новый черновик") }
             },
             dismissButton = { TextButton(onClick = { showDraftLibrary = false }) { Text("Готово") } }
+        )
+    }
+
+    if (showSavedMediaPicker) {
+        SavedMediaPickerDialog(
+            store = savedMediaStore,
+            onDismiss = { showSavedMediaPicker = false },
+            onSelected = { entry ->
+                showSavedMediaPicker = false
+                scope.launch {
+                    runCatching {
+                        require(files.size < PostingValidation.MAX_FILES) { "Допустимо не более четырёх файлов." }
+                        val attachment = readSavedPostingAttachment(savedMediaStore, entry)
+                        require(files.sumOf { it.bytes.size.toLong() } + attachment.bytes.size <= PostingValidation.MAX_TOTAL_BYTES) {
+                            "Общий размер вложений не должен превышать 40 МБ."
+                        }
+                        files = files + attachment
+                    }.onFailure { message = it.localizedMessage ?: "Не удалось добавить файл." }
+                }
+            }
         )
     }
 

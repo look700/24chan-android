@@ -62,6 +62,9 @@ internal fun FourChanPostingDialog(board:String,thread:Int,initialText:String,on
     val inFlightKey="submission-in-flight:"+board+":"+thread
     var submissionNeedsReview by rememberSaveable { mutableStateOf(draftPrefs.getBoolean(reviewKey,false)) }
     var submissionInProgress by remember { mutableStateOf(false) }
+    val savedMediaStore = remember { SavedMediaStore.getInstance(context) }
+    var showSavedMediaPicker by remember { mutableStateOf(false) }
+    var pendingSavedMediaUri by remember { mutableStateOf<Uri?>(null) }
     var manualPostNumber by rememberSaveable(board, thread) { mutableStateOf("") }
     val submissionStarted = remember(board, thread) { AtomicBoolean(false) }
     LaunchedEffect(board,thread) { draftPrefs.edit().remove(inFlightKey).apply() }
@@ -118,7 +121,14 @@ internal fun FourChanPostingDialog(board:String,thread:Int,initialText:String,on
                             override fun onShowFileChooser(v:WebView?, cb:android.webkit.ValueCallback<Array<Uri>>?, params:FileChooserParams?):Boolean {
                                 if(this@apply.tag is android.webkit.ValueCallback<*>) (this@apply.tag as android.webkit.ValueCallback<Array<Uri>>).onReceiveValue(null)
                                 this@apply.tag=cb
-                                launcher.launch(arrayOf("image/*","video/*","audio/*"))
+                                val savedUri = pendingSavedMediaUri
+                                if (savedUri != null) {
+                                    pendingSavedMediaUri = null
+                                    cb?.onReceiveValue(arrayOf(savedUri))
+                                    this@apply.tag = null
+                                } else {
+                                    launcher.launch(arrayOf("image/*","video/*","audio/*"))
+                                }
                                 return true
                             }
                         }
@@ -204,7 +214,33 @@ internal fun FourChanPostingDialog(board:String,thread:Int,initialText:String,on
                 }, modifier = Modifier.weight(1f).fillMaxWidth())
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.End) {
                     if(submissionInProgress) Text("Отправка…",Modifier.padding(12.dp),style=MaterialTheme.typography.labelSmall)
+                    TextButton(onClick={ showSavedMediaPicker = true },enabled=!submissionInProgress && !loading) { Text("Из медиатеки") }
                     TextButton(onClick={webView?.reload()},enabled=!submissionInProgress) { Text("Обновить") }
+                }
+                if (showSavedMediaPicker) {
+                    SavedMediaPickerDialog(
+                        store = savedMediaStore,
+                        onDismiss = { showSavedMediaPicker = false },
+                        onSelected = { entry ->
+                            showSavedMediaPicker = false
+                            runCatching {
+                                val local = savedMediaStore.localFile(entry.boardId, entry.path)
+                                    ?: throw IllegalStateException("Локальный файл больше недоступен.")
+                                val uri = androidx.core.content.FileProvider.getUriForFile(
+                                    context, context.packageName + ".fileprovider", local
+                                )
+                                context.grantUriPermission(context.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                pendingSavedMediaUri = uri
+                                val view = webView ?: throw IllegalStateException("Форма публикации ещё не готова.")
+                                view.evaluateJavascript('(function(){var input=document.querySelector("input[type=file]");if(input){input.click();return true;}return false;})()') { result ->
+                                    if (result != "true") {
+                                        pendingSavedMediaUri = null
+                                        error = "Не удалось открыть поле вложения на 4chan. Сначала нажмите кнопку добавления файла в форме."
+                                    }
+                                }
+                            }.onFailure { error = it.localizedMessage ?: "Не удалось добавить файл." }
+                        }
+                    )
                 }
                 if(submissionNeedsReview) {
                     AlertDialog(
