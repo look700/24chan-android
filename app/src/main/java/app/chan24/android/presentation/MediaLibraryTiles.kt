@@ -4,6 +4,7 @@ import app.chan24.android.data.SecurePrefs
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -118,18 +119,37 @@ internal fun MediaLibraryTile(
     source: String,
     details: String,
     onOpen: () -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onSelectionToggle: () -> Unit = {},
     trailing: @Composable (() -> Unit)? = null
 ) {
     val extension = name.substringAfterLast('.', "").lowercase()
     val isVideo = isVideoMedia(kind, extension)
     val videoPoster = rememberVideoPoster(thumbnail.takeIf { isVideo })
-    ElevatedCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+    ElevatedCard(
+        Modifier.fillMaxWidth().combinedClickable(
+            onClick = { if (selectionMode) onSelectionToggle() else onOpen() },
+            onLongClick = { if (!selectionMode) onSelectionToggle() }
+        ),
+        colors = if (selected) CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+        ) else CardDefaults.elevatedCardColors()
+    ) {
         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Box(
                 Modifier.fillMaxWidth().height(cardMinHeight.coerceAtLeast(88.dp))
                     .padding(bottom = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
+                if (selectionMode) {
+                    Checkbox(
+                        checked = selected,
+                        onCheckedChange = { onSelectionToggle() },
+                        modifier = Modifier.align(Alignment.TopEnd)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape)
+                    )
+                }
                 if (isVideo && videoPoster != null) {
                     Image(
                         bitmap = videoPoster,

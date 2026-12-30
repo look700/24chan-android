@@ -4,6 +4,7 @@ import app.chan24.android.data.SecurePrefs
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -183,6 +184,10 @@ fun MediaLibraryScreen(
     var selectedMedia by remember { mutableStateOf<SelectedMedia?>(null) }
     var selectedDetails by remember { mutableStateOf<MediaLibraryDetails?>(null) }
     var pendingRemoval by remember { mutableStateOf<SavedMediaEntry?>(null) }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedSavedIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
+    var bulkMoveDialog by remember { mutableStateOf(false) }
+    var bulkDeleteDialog by remember { mutableStateOf(false) }
     val savedFolders by store.folders.collectAsStateWithLifecycle()
     var folderFilter by rememberSaveable { mutableStateOf("all") }
     var folderDialog by remember { mutableStateOf<String?>(null) }
@@ -215,6 +220,8 @@ fun MediaLibraryScreen(
         }
     }
     LaunchedEffect(section, rememberLastSection) {
+        selectionMode = false
+        selectedSavedIds = emptySet()
         query = ""
         filter = "all"
         selectedBoard = ""
@@ -430,6 +437,10 @@ fun MediaLibraryScreen(
                         }
                     }
                     if (section == "saved") {
+                        TextButton(onClick = {
+                            selectionMode = !selectionMode
+                            selectedSavedIds = emptySet()
+                        }) { Text(if (selectionMode) "Готово" else "Выбрать") }
                         Box {
                             IconButton(onClick = { folderMenuExpanded = true }) {
                                 Icon(androidx.compose.material.icons.Icons.Filled.Folder, contentDescription = "Папки")
@@ -526,9 +537,20 @@ fun MediaLibraryScreen(
                                 showName = showFileNames,
                                 showSourceInfo = showSourceInfo,
                                 cardMinHeight = gridSize.dp,
+                                selectionMode = selectionMode,
+                                selected = item.id in selectedSavedIds,
+                                onSelectionToggle = {
+                                    selectionMode = true
+                                    selectedSavedIds = if (item.id in selectedSavedIds) selectedSavedIds - item.id
+                                        else selectedSavedIds + item.id
+                                },
                                 source = "${item.boardId} · тред №${item.threadNumber} · пост №${item.postNumber}",
                                 details = "${item.sizeKb} КБ · ${item.kind.name.lowercase()}",
                                 onOpen = {
+                                    if (selectionMode) {
+                                        selectedSavedIds = if (item.id in selectedSavedIds) selectedSavedIds - item.id
+                                            else selectedSavedIds + item.id
+                                    } else {
                                     val viewerItems = visibleSaved.map { entry ->
                                         ThreadMediaItem(
                                             postNumber = entry.postNumber,
@@ -549,6 +571,7 @@ fun MediaLibraryScreen(
                                         threadNumber = item.threadNumber,
                                         threadTitle = item.threadTitle
                                     )
+                                    }
                                 },
                                 trailing = {
                                     MediaLibraryTileActions(
@@ -575,6 +598,24 @@ fun MediaLibraryScreen(
                         }
                     }
                     FastScrollArrows(savedGridState)
+                    if (selectionMode && selectedSavedIds.isNotEmpty()) {
+                        Surface(
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                            shape = MaterialTheme.shapes.extraLarge,
+                            tonalElevation = 6.dp,
+                            shadowElevation = 4.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("${selectedSavedIds.size} выбрано", style = MaterialTheme.typography.labelLarge)
+                                TextButton(onClick = { bulkMoveDialog = true }) { Text("В папку") }
+                                TextButton(onClick = { bulkDeleteDialog = true }) { Text("Удалить") }
+                            }
+                        }
+                    }
                     }
                 }
                 "downloaded" -> when {
@@ -755,6 +796,48 @@ fun MediaLibraryScreen(
                 }) { Text(if (mode == "delete") "Удалить папку" else "Сохранить") }
             },
             dismissButton = { TextButton(onClick = { folderDialog = null; folderError = null }) { Text("Отмена") } }
+        )
+    }
+    if (bulkMoveDialog) {
+        AlertDialog(
+            onDismissRequest = { bulkMoveDialog = false },
+            title = { Text("Переместить файлы (${selectedSavedIds.size})") },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        scope.launch { store.moveToFolder(selectedSavedIds, null) }
+                        bulkMoveDialog = false
+                        selectedSavedIds = emptySet()
+                        selectionMode = false
+                    }) { Text("Без папки") }
+                    savedFolders.forEach { folder ->
+                        TextButton(onClick = {
+                            scope.launch { store.moveToFolder(selectedSavedIds, folder.id) }
+                            bulkMoveDialog = false
+                            selectedSavedIds = emptySet()
+                            selectionMode = false
+                        }) { Text(folder.name) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { bulkMoveDialog = false }) { Text("Отмена") } }
+        )
+    }
+    if (bulkDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { bulkDeleteDialog = false },
+            title = { Text("Удалить файлы?") },
+            text = { Text("${selectedSavedIds.size} файлов будут удалены из медиатеки и локального хранилища.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val entries = saved.filter { it.id in selectedSavedIds }
+                    bulkDeleteDialog = false
+                    selectedSavedIds = emptySet()
+                    selectionMode = false
+                    scope.launch { entries.forEach { store.remove(it) } }
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { bulkDeleteDialog = false }) { Text("Отмена") } }
         )
     }
     movingEntry?.let { item ->
