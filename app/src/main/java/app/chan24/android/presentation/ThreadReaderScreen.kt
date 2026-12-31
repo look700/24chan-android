@@ -209,6 +209,13 @@ fun ThreadReaderScreen(
         }
     }
 
+    // Перевод отправляет текст постов в Google Translate: спрашиваем разрешение.
+    // В режиме паранойи согласие не запоминается и спрашивается каждый раз.
+    var translationConsent by remember(paranoia) {
+        mutableStateOf(!paranoia && appPrefs.getBoolean("translationConsent", false))
+    }
+    var askTranslationConsent by remember { mutableStateOf(false) }
+
     fun toggleThreadTranslation() {
         if (translatingThread) {
             translationNotice = "Перевод уже выполняется."
@@ -225,6 +232,10 @@ fun ThreadReaderScreen(
         }
         if (postsToTranslate.isEmpty()) {
             showTranslation = translatedPosts.isNotEmpty()
+            return
+        }
+        if (!translationConsent) {
+            askTranslationConsent = true
             return
         }
         translatingThread = true
@@ -758,6 +769,28 @@ fun ThreadReaderScreen(
             }
             }
         }
+    }
+    if (askTranslationConsent) {
+        AlertDialog(
+            onDismissRequest = { askTranslationConsent = false },
+            title = { Text("Перевод через Google") },
+            text = {
+                Text(
+                    "Для перевода текст постов будет отправлен на серверы Google Translate. " +
+                        "Google увидит этот текст и IP-адрес устройства. Продолжить?" +
+                        if (paranoia) "\n\nВ режиме паранойи согласие не запоминается." else ""
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askTranslationConsent = false
+                    translationConsent = true
+                    if (!paranoia) appPrefs.edit().putBoolean("translationConsent", true).apply()
+                    toggleThreadTranslation()
+                }) { Text("Перевести") }
+            },
+            dismissButton = { TextButton(onClick = { askTranslationConsent = false }) { Text("Отмена") } }
+        )
     }
     if (showCollectionPicker) {
         AlertDialog(
