@@ -499,8 +499,12 @@ private fun StaticImagePage(
             )
             val maxX = ((image.width * fitScale * nextScale - viewportSize.width) / 2f).coerceAtLeast(0f)
             val maxY = ((image.height * fitScale * nextScale - viewportSize.height) / 2f).coerceAtLeast(0f)
-            offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
-            offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
+            // Compose reports the raw finger delta. A modest gain makes panning
+            // feel responsive on high-density phones and when the image is deeply zoomed,
+            // while the fitted-image bounds below still prevent exposing empty space.
+            val panGain = 1.55f
+            offsetX = (offsetX + pan.x * panGain).coerceIn(-maxX, maxX)
+            offsetY = (offsetY + pan.y * panGain).coerceIn(-maxY, maxY)
         } else {
             offsetX = 0f
             offsetY = 0f
